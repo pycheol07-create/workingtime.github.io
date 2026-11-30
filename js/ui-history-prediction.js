@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=1b36ec3984ba-16eb76b5';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=3dd44ee165b1-68f6c921';
+import { getSubscribedDate } from './app-sync.js?v=06908b8d72f9-68f6c921';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
@@ -19,7 +19,7 @@ import { LEGACY_SIM_TASKS, legacySimTasksOf, namesOf, timeTaskExcludeOf, DEFAULT
          isDefaultNextDayDep, defaultPrecursorMapOf, transmitTaskIdOf } from './lib/forecast-task-ids.js?v=28bd3f560a2f-d1a439bd';
 import { summarizeTransmitChunks, transmitValueFor, transmitNoneFor, lastWorkedDayBefore, lockedTransmitNone, mergeTransmitByDate, TRANSMIT_SOURCES,
          parsePickMarks, PICK_MARK_TASKS, PICK_MARK_KEEP_DAYS } from './lib/ship-transmit.js?v=7beb8439d0b6-0878ef61';
-import { setPickMark, PICK_MARKS_PATH } from './pick-mark-store.js?v=df8e083fc411-e1c6fc04';
+import { setPickMark, PICK_MARKS_PATH } from './pick-mark-store.js?v=8a9afa964433-a70d2e6b';
 import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
 import { precursorOffGate, noneNextStats, noneNextObs, precursorStateOfDay as precursorStateOfDayLib, looksRecorded } from './lib/cadence-gate.js?v=174fc3ed4bb2-634081b5';
 import { DELIVERY_CHANNELS, channelScope } from './revenue-channels.js?v=553320652df2-c473a26d';
@@ -32,7 +32,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=3dd44ee165b1-a9403e97';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=06908b8d72f9-a9403e97';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -2399,7 +2399,7 @@ const paintDayApply = (task, dayValue) => {
 const PICK_MARK_TIP_TAIL = '\n\n· 그날 아침에 이미 얼린 계획(자동 계획 스냅샷)은 바뀌지 않습니다.'
     + '\n· 17:40 이후에 표시했다면 그날 이 업무 처리량 칸에 그날 전송분이 들어갔는지 확인하세요.';
 const myEmail = () => String(State.auth?.currentUser?.email || '').trim().toLowerCase();
-const canWritePickMark = () => can(State.appState?.perm, 'data.forecast') || can(State.appState?.perm, 'ship.platform');
+const canWritePickMark = () => can(State.appState?.perm, 'data.forecast') || can(State.appState?.perm, 'ship.edit');   // 플랫폼 출고는 편집 권한(2026-11-30)
 const paintPickMark = (task, source, res) => {
     const b = document.getElementById(`sim-pick-${task.id}`);
     if (!b) return;

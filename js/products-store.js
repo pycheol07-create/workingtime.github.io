@@ -23,6 +23,7 @@ const STORES = ['chunks', 'notes', 'loc', 'kv'];
 /** 페이지 전체가 같이 쓰는 상태 (products.js 가 db·auth·user·isAdmin 을 채운다) */
 export const S = {
     db: null, auth: null, user: null, email: '', isAdmin: false,
+    canEdit: false,   // 상품 관리 편집 권한(products.edit, 권한 개편 2 — 2026-11-30). 없으면 메모·기본정보·원가·공급처·올리기를 하지 않는다
     meta: null,                          // ProductCatalog/META 데이터
     products: new Map(),                 // pid → 상품 객체(ver, bid 포함)
     owner: new Map(),                    // 상품코드(S) → pid

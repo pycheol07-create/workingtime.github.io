@@ -8,8 +8,8 @@
 import {
     doc, getDoc, getDocs, collection, query, where, orderBy, limit
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { S, countRead, fmtDateTime, tsMs } from './products-store.js?v=aea0e7b95eb8-44ec7d98';
-import { esc, toast } from './products.js?v=f5fb82f264ad-749f10a1';
+import { S, countRead, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';
+import { esc, toast } from './products.js?v=c402f278d679-3fbb3f7d';
 import { costBucketIds, costBucketId } from './lib/product-bucket.js?v=842897a6efab-a72f5a26';
 import { parseCostJson, diffCostObj, emptyCost, FIELD_LABEL, MEMO_MAX, isSupCode } from './lib/product-excel-rows.js?v=acc096d72726-b7ba4cab';
 import { normalizePrice, round2, fmt2 } from './lib/product-price.js?v=960affe3b8e6-35ad98ac';
@@ -104,6 +104,11 @@ export function renderCostCard(container, pid, p, onSaved) {
             <button class="d-btn d-btn-primary pd-btn-lg" data-f="save" ${C.costs ? '' : 'disabled'}>원가 저장</button></div>`;
 
     const q = (f) => container.querySelector(`[data-f="${f}"]`);
+    if (!S.canEdit) {   // 보기 전용(products.edit 없음) — 원가는 보기만
+        container.querySelectorAll('input, select, textarea').forEach(i => { i.disabled = true; });
+        q('save')?.remove();
+        return;
+    }
     const num = (el) => { const v = el.value.trim(); return v === '' ? null : Number(v.replace(/,/g, '')); };
     // 한쪽을 고치면 반대쪽을 환율로 다시 계산한다 (src 기억)
     let src = base ? (base.src === 'usd' ? 'usd' : 'cny') : 'cny';
@@ -252,6 +257,11 @@ export function renderSuppliers(main) {
                 <tr data-new="1"><td class="pd-inh">새 코드</td><td>${inp('name', '', '이름')}</td><td>${inp('contact', '', '담당자')}</td><td>${inp('phone', '', '연락처')}</td><td>${inp('memo', '', '메모')}</td><td></td><td></td>
                 <td><button class="d-btn d-btn-sm d-btn-primary" data-act="add">추가</button></td></tr>
             </tbody></table></div></section>`;
+    if (!S.canEdit) {   // 보기 전용 — 대장은 보기만
+        main.querySelectorAll('tbody input, tbody select').forEach(i => { i.disabled = true; });
+        main.querySelectorAll('tbody button[data-act], tr[data-new]').forEach(b => b.remove());
+        return;
+    }
     main.querySelector('tbody').addEventListener('click', async (e) => {
         const b = e.target.closest('button[data-act]'); if (!b) return;
         const tr = b.closest('tr');

@@ -31,7 +31,7 @@ import { currentPerm } from './feature-gate.js?v=4950f627c21f-a5458f75';
 import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
 import { buildSuppliesReport, suppliesExcelRows, SUPPLIES_FEATURE } from './lib/ops-supplies.js?v=f5cbd8a554cf-1a2dc6de';
 import { kstToday } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';
-import { loadSuppliesReportData } from './ops-supplies-store.js?v=4f1046e123eb-971a2162';
+import { loadSuppliesReportData } from './ops-supplies-store.js?v=caec76b263e3-971a2162';
 // 📥 입고 오차 장(2026-11-27) — 데이터 관리 권한(data.analysis)일 때만. 숫자는 운영 리포트 '통계' 탭 입고 오차 장과 같은 js/lib/ops-inbound-diff.js(→ inbound-diff.js)
 //   결산 장 순서(11/27 사용자 결정) = … 경영 지표 → 입고 오차 → 검수 이력 → 비품 → 운영 마일스톤 → 종합 의견
 import { buildInboundDiffReport, inboundDiffExcelRows, INBOUND_DIFF_FEATURE, INBOUND_DIFF_MAX_DOCS } from './lib/ops-inbound-diff.js?v=624ad11b88d5-b9e1dbc8';

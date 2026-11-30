@@ -10,11 +10,11 @@
 //   원가는 전용 열(EZ_COST_COLS)·글 단가 해석(diffEzCost). 기본정보 반영 뒤 [원가 단계로 이어서] 로 같은 내용(메모리)을 원가에 쓴다.
 //   새 공급처는 반영 직전 확인 후 대장에 이름 빈칸으로 등록(ensureSuppliers). 설계: 이지어드민상품엑셀_설계.md
 // ⚠️ 원가 값을 console 에 찍지 말 것 — 시간·행 수만.
-import { S, applyLocalProduct } from './products-store.js?v=aea0e7b95eb8-44ec7d98';
-import { C, ledgerCodes, loadLedger } from './products-cost.js?v=f5fb82f264ad-b46a7823';
-import { esc, toast, route, renderBasis } from './products.js?v=f5fb82f264ad-749f10a1';
-import { costChangeText } from './products-cost.js?v=f5fb82f264ad-b46a7823';
-import { catalogChangeText } from './products-detail.js?v=f5fb82f264ad-fd063a19';
+import { S, applyLocalProduct } from './products-store.js?v=242b0d96a46a-cc078cfc';
+import { C, ledgerCodes, loadLedger } from './products-cost.js?v=c402f278d679-4abda8f9';
+import { esc, toast, route, renderBasis } from './products.js?v=c402f278d679-3fbb3f7d';
+import { costChangeText } from './products-cost.js?v=c402f278d679-4abda8f9';
+import { catalogChangeText } from './products-detail.js?v=c402f278d679-a8e8fef3';
 import { writeBucket, writeCatalogSummary, ensureSuppliers } from './products-write.js?v=c12131c8d88b-699dc490';
 import { catalogBucketId, costBucketId, CATALOG_BUCKETS } from './lib/product-bucket.js?v=842897a6efab-a72f5a26';
 import {
@@ -81,7 +81,7 @@ let wired = false;
  * opts.aoa : 이지어드민 기본정보 단계에서 읽어 둔 내용 — 원가 단계로 이어갈 때(파일을 다시 고르지 않음)
  */
 export function openUpload(kind, { aoa: givenAoa = null, fname: givenName = '' } = {}) {
-    if (!S.isAdmin) return;
+    if (!S.isAdmin || !S.canEdit) return;   // 편집 권한(products.edit) 없으면 올리지 않는다
     if (!wired) {
         $('pd-modal-close').addEventListener('click', closeModal);
         $('pd-modal').addEventListener('click', (e) => { if (e.target.id === 'pd-modal') closeModal(); });

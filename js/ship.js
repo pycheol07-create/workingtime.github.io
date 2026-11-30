@@ -843,7 +843,7 @@ function renderMasterVersions() {
     box.innerHTML = `<table class="sp-bat-t"><thead><tr><th>원본 저장</th><th class="n">상품 줄</th><th>올림</th><th></th></tr></thead><tbody>${m.vers.map(v => {
         const isCur = v.id === m.cur;
         const right = isCur ? `<span class="pd-pill accent">지금 씀</span>${m.rolled ? ' <span class="pd-pill">⟲ 되돌림</span>' : ''}`
-            : `<button class="d-btn d-btn-sm" data-mroll="${esc(v.id)}"${can ? '' : ` disabled${S.canShip ? '' : ' title="「플랫폼 출고」 권한이 필요합니다"'}`}>이 판으로 되돌리기</button>`;
+            : `<button class="d-btn d-btn-sm" data-mroll="${esc(v.id)}"${can ? '' : ` disabled${S.canShip ? '' : ' title="「플랫폼 출고 편집」 권한이 필요합니다"'}`}>이 판으로 되돌리기</button>`;
         return `<tr${isCur ? ' class="is-mine"' : ''}><td>${esc(kstShort(v.srcMs))}</td><td class="n">${fmt(v.rows)}</td>
             <td>${esc(`${kstShort(v.atMs)}${v.by ? ` ${v.by}` : ''}`)}</td><td class="x">${right}</td></tr>`;
     }).join('')}</tbody></table>${m.rolled && m.rolledBy ? `<div class="pd-note">${esc(`⟲ ${m.rolledBy}${m.rolledAtMs ? ` ${kstShort(m.rolledAtMs)}` : ''} 되돌림 — 다음에 더 새 원본이 올라오면 그 판을 씁니다.`)}</div>` : ''}
@@ -878,7 +878,7 @@ async function rollbackMasterTo(id) {
         toast('되돌렸습니다 — 다음 만들기부터 이 판을 씁니다');
     } catch (e) {
         console.warn('[플랫폼 출고] 앱 저장본 되돌리기 실패:', (e && e.code) || (e && e.name) || 'unknown');
-        toast(e && e.code === 'permission-denied' ? '되돌릴 권한이 없습니다(「플랫폼 출고」 권한 또는 규칙 게시 전).' : `되돌리지 못했습니다 — ${errText(e)}`, 6000);
+        toast(e && e.code === 'permission-denied' ? '되돌릴 권한이 없습니다(「플랫폼 출고 편집」 권한 또는 규칙 게시 전).' : `되돌리지 못했습니다 — ${errText(e)}`, 6000);
     }
     try { await refreshMasterApp(); } catch (_) { /* 표시만 */ }
     renderMasterVersions();
@@ -978,7 +978,7 @@ function renderTransmit() {
     let cls = 'info', text;
     if (!S.settingsRead) { cls = 'warn'; text = '공용 설정을 읽지 못했습니다 — 기본값(봉투 30·25, 지정상품 꺼짐, 전송 끔)으로 만듭니다.'; }
     else text = S.txHelp ? txHelpText() : '';   // 전송 켬/끔은 머리줄 작은 표시(sp-tx-badge)로 — 2026-11-24 사용자 요청. 본문 띠는 경고·배지를 눌렀을 때 설명만
-    if (!S.canShip) { cls = 'warn'; text = (text ? text + ' · ' : '') + '이 계정은 「플랫폼 출고」 권한이 없어 설정 저장·전송이 막힙니다.'; }
+    if (!S.canShip) { cls = 'warn'; text = (text ? text + ' · ' : '') + '이 계정은 「플랫폼 출고 편집」 권한이 없어 설정 저장·전송이 막힙니다.'; }
     el.className = `pd-alert ${cls}`;
     el.textContent = text;
     el.hidden = !text;
@@ -987,7 +987,7 @@ function renderTransmit() {
 
 function txHelpText() {
     if (transmitOn()) return '전송 켬 — 2단계를 마치면 로케이션 관리에 실제 출고 수량과 봉 수를 보냅니다. 같은 건을 exe 로 또 보내지 마세요.';
-    if (S.settings.transmit && !S.canShip) return '전송 끔 — 이 계정은 「플랫폼 출고」 권한이 없어 전송하지 않습니다.';
+    if (S.settings.transmit && !S.canShip) return '전송 끔 — 이 계정은 「플랫폼 출고 편집」 권한이 없어 전송하지 않습니다.';
     return '전송 끔 — 로케이션 실적·봉 수 기록은 exe 가 합니다(설정에서 켤 수 있음).';
 }
 
@@ -2241,7 +2241,7 @@ async function transmit(location, packs, now, madeOk = false) {
         return null;
     }
     if (!S.canShip) {
-        logLine('⚠ 「플랫폼 출고」 권한이 없어 로케이션 전송·봉 수 기록을 하지 않았습니다 — 만든 파일은 정상입니다.');
+        logLine('⚠ 「플랫폼 출고 편집」 권한이 없어 로케이션 전송·봉 수 기록을 하지 않았습니다 — 만든 파일은 정상입니다.');
         return null;
     }
     let T = null;
@@ -2501,6 +2501,7 @@ async function refreshSettings() {
  */
 async function run(opts = {}) {
     if (S.busy || (S.queueRunning && opts.queue !== true)) return;   // 섞어 올리기 중에는 큐에서 온 호출만
+    if (!S.canShip) { toast('「플랫폼 출고 편집」 권한이 없어 파일을 만들지 않습니다(보기만) — 관리자에게 요청하세요'); return; }
     const auto = opts.auto === true;
     const tab = S.tab, step = S.step[tab];
     if (!auto) newLogGroup({ kind: 'run', tab, step });
@@ -2779,7 +2780,7 @@ function openSettings() {
         <div class="pd-actions" style="margin-top:0;">
             <span class="pd-note">${st.updatedAt ? `마지막 저장 ${esc(savedText(st.updatedAt) || st.updatedAt)}` : '아직 저장한 적 없음(기본값)'}</span>
             <div class="pd-grow"></div>
-            <button id="sp-s-save" class="d-btn d-btn-primary" ${canSave ? '' : 'disabled title="「플랫폼 출고」 권한이 필요합니다"'}>저장(모두에게 적용)</button>
+            <button id="sp-s-save" class="d-btn d-btn-primary" ${canSave ? '' : 'disabled title="「플랫폼 출고 편집」 권한이 필요합니다"'}>저장(모두에게 적용)</button>
         </div>`;
     const tbody = $('sp-s-rules');
     $('sp-s-add').addEventListener('click', () => {
@@ -2810,7 +2811,7 @@ function openSettings() {
             console.warn('[플랫폼 출고] 설정 저장 실패:', (e && e.code) || 'unknown');
             err.hidden = false;
             err.textContent = e && e.code === 'permission-denied'
-                ? '저장 권한이 없습니다 — 「플랫폼 출고」 권한(전송 켜기는 관리자)이 필요하거나 규칙이 아직 게시되지 않았습니다.'
+                ? '저장 권한이 없습니다 — 「플랫폼 출고 편집」 권한(전송 켜기는 관리자)이 필요하거나 규칙이 아직 게시되지 않았습니다.'
                 : `저장하지 못했습니다: ${errText(e)}`;
             btn.disabled = false; btn.textContent = '저장(모두에게 적용)';
         }
@@ -2837,7 +2838,10 @@ async function checkPerm(user) {
     const memberName = memberNameFor(cfg.memberEmails, user.email);
     if (memberName && S.auth.currentUser && S.auth.currentUser.uid === user.uid) setShellContext({ signedIn: true, uid: user.uid, memberName });
     const r = resolve(cfg, user.email);
-    return { isAdmin: r.isAdmin, canShip: can(r, 'ship.platform'), memberName: memberName || null };
+    // 편집 권한(ship.edit, 권한 개편 2 — 2026-11-30): 없으면 보기만 — 파일 만들기·전송·설정·원본·양식을 하지 않는다.
+    //   관리자 전용 동작(비우기·양식·전송 켜기)도 편집 권한이 있을 때만(관리자 제한으로 끌 수 있다)
+    const canShip = can(r, 'ship.edit');
+    return { isAdmin: r.isAdmin && canShip, canShip, memberName: memberName || null };
 }
 
 async function restoreFromPc() {

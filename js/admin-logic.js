@@ -1,6 +1,6 @@
 // === js/admin-logic.js ===
 import { cleanPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { getAllDashboardDefinitions, readMenuItem } from './admin-ui.js?v=0c10d50bf978-6be52dcb';
+import { getAllDashboardDefinitions, readMenuItem } from './admin-ui.js?v=6003c017ea02-6be52dcb';
 import { withBuiltinMenus } from './menu-catalog.js?v=88c6f872f513-bda14b1d';
 import { buildResignedEmails } from './lib/resigned-emails.js?v=8d914278963b-7abcef2d';
 import { resolve as resolvePerm, menuNamesFor } from './lib/perm.js?v=512d710c6e6b-8fec5531';

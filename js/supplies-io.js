@@ -17,13 +17,25 @@ import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512
 import { findByBarcode } from './lib/supplies-units.js?v=38146ad5b84d-33598b26';
 import { isLive, atMs } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';
 import { ledgerErrorText } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
-import { newBatchId, loadStock, watchCart, cartPress, cartSend, cartClear, cartEntryId, ledgerEntryOnServer, loadLedger, commitRevert } from './supplies-ledger-store.js?v=bd8190f12a34-0854dfa3';
+import { newBatchId, loadStock, watchCart, cartPress, cartSend, cartClear, cartEntryId, ledgerEntryOnServer, loadLedger, commitRevert } from './supplies-ledger-store.js?v=5c8e52c2a6b5-2b92609d';
 import {
     safeItems, searchItems, favoriteItems, looksLikeBarcode, hangulBarcodeHint, burstCode, cardSummary, fmt, baseUnit, SESSION_KEY,
     dropdownGroups, speechText, slotId, slotOf, countsDesc, pressSlot, unpressSlot, slotRows, otherDirCount, slotEmptiedBy, agoText, slotIsOld,
     kstDayStartMs, kstTimeText, historyRows
 } from './lib/supplies-io.js?v=167eae41e003-f29708e5';
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { canFeature, currentPerm, denyNotice } from './feature-gate.js?v=4950f627c21f-a5458f75';
+// 편집 권한(supplies.edit, 2026-11-30) — 누름·전송·비우기·되돌리기는 이 화면 전체가 편집이다. 저장소(supplies-ledger-store.js)도 한 번 더 본다.
+//   판정 전(권한 확인 중·실패)은 권한 문제로 안내하지 않는다(리뷰 — 느린 망에서 편집자가 '관리자에게 요청'을 보지 않게)
+const IO_EDIT_SEL = '#si-units button, #si-save, #si-reset, [data-clear], [data-revert]';
+window.addEventListener('click', (e) => {
+    const t = e.target && e.target.closest ? e.target.closest(IO_EDIT_SEL) : null;
+    if (!t || canFeature('supplies.edit')) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (currentPerm()) denyNotice('supplies.edit');
+    else setMsg('권한을 확인하는 중입니다 — 잠시 뒤 다시 눌러 주세요(계속되면 새로고침).', false);
+}, true);
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const { db, auth } = initializeFirebase();
@@ -448,7 +460,7 @@ async function clearSlot(itemId, dirX = dir) {
         try { r = await cartClear(db, dirX, itemId, me, seenRev); }
         catch (e) {
             console.warn('[supplies-io] 비우기 실패:', e && e.code);
-            alertBox('비우지 못했습니다 — 연결을 확인한 뒤 다시 해 주세요.', { title: '비우기', isError: true });
+            alertBox(e && e.code === 'permission-denied' ? '권한이 없어 비우지 못했습니다(비품 관리 편집 권한 확인).' : '비우지 못했습니다 — 연결을 확인한 뒤 다시 해 주세요.', { title: '비우기', isError: true });
             return;
         }
         if (r.ok) { setMsg(`${nameOf(itemId)} 누적을 비웠습니다.`, true); return; }

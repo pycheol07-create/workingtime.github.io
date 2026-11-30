@@ -15,13 +15,14 @@ import { onAuthStateChanged, signInWithEmailAndPassword } from "https://www.gsta
 import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
-import { S, loadAll, countRead, fmtDateTime, tsMs } from './products-store.js?v=aea0e7b95eb8-44ec7d98';
-import { renderList, exportCatalog } from './products-list.js?v=f5fb82f264ad-ae157e02';
-import { renderDetail, renderCatalogLog } from './products-detail.js?v=f5fb82f264ad-fd063a19';
-import { loadCosts, renderSuppliers, renderCostLog } from './products-cost.js?v=f5fb82f264ad-b46a7823';
-import { openUpload } from './products-excel.js?v=f5fb82f264ad-8f20252b';
+import { S, loadAll, countRead, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';
+import { renderList, exportCatalog } from './products-list.js?v=c402f278d679-ae157e02';
+import { renderDetail, renderCatalogLog } from './products-detail.js?v=c402f278d679-a8e8fef3';
+import { loadCosts, renderSuppliers, renderCostLog } from './products-cost.js?v=c402f278d679-4abda8f9';
+import { openUpload } from './products-excel.js?v=c402f278d679-f51959ed';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
+import { resolve as resolvePerm, can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
 
 const $ = (id) => document.getElementById(id);
 const APP_BASE = 'artifacts/team-work-logger-v2';
@@ -171,6 +172,8 @@ async function checkAdmin(user) {
     const snap = await getDocFromServer(doc(S.db, APP_BASE + '/config/mainConfig'));
     countRead('관리자 확인');
     const roles = (snap.exists() && snap.data().memberRoles) || {};
+    // 편집 권한 — 같은 문서로 계산(추가 읽기 없음). 관리자도 관리자 제한(permAdminDeny)으로 끌 수 있다
+    S.canEdit = can(resolvePerm(snap.exists() ? snap.data() : {}, user.email), 'products.edit');
     // 공통 상단바 개인 알림(P2) — 같은 문서의 memberEmails 로 이름을 찾아 넘긴다(추가 읽기 없음). 이름은 메모리에만.
     const memberName = memberNameFor(snap.exists() ? snap.data().memberEmails : null, user.email);
     if (memberName && auth.currentUser && auth.currentUser.uid === user.uid) setShellContext({ signedIn: true, uid: user.uid, memberName });
@@ -184,7 +187,7 @@ async function start(user) {
     S.email = (user.email || '').toLowerCase();
     setLoading(true, '불러오는 중…');
     try { S.isAdmin = await checkAdmin(user); }
-    catch (e) { console.error('[products] 관리자 확인 실패:', e && e.code); S.isAdmin = false; toast('권한을 확인하지 못해 팀원 화면으로 엽니다'); }
+    catch (e) { console.error('[products] 관리자 확인 실패:', e && e.code); S.isAdmin = false; S.canEdit = false; toast('권한을 확인하지 못해 보기 전용으로 엽니다'); }
     document.body.classList.toggle('is-admin', S.isAdmin);
     if (!S.isAdmin) document.querySelectorAll('.pd-adm').forEach(el => el.remove());   // 팀원 화면엔 관리자 버튼·탭 자체를 두지 않는다
     $('pd-app').style.display = 'block';
@@ -196,9 +199,11 @@ async function start(user) {
     $('pd-back').addEventListener('click', () => { if (!okLeave()) return; if (history.length > 1 && document.referrer.includes('products.html')) history.back(); else location.hash = ''; });
     $('pd-refresh').addEventListener('click', () => { if (okLeave()) refresh(); });
     $('pd-export').addEventListener('click', () => exportCatalog());
-    if (S.isAdmin) {
+    if (S.isAdmin && S.canEdit) {
         $('pd-up-catalog').addEventListener('click', () => openUpload('catalog'));
         $('pd-up-cost').addEventListener('click', () => openUpload('cost'));
+    } else {
+        $('pd-up-catalog')?.remove(); $('pd-up-cost')?.remove();   // 편집 권한 없는 관리자 — 올리기 버튼 없음
     }
     // 해시 이동(목록 링크·브라우저 뒤로)도 편집 중이면 묻는다 — 남으면 주소만 되돌린다(pushState 는 hashchange 를 안 낸다).
     // replaceState 로 되돌리면 [뒤로]를 취소했을 때 목록 기록 칸이 덮여 사라진다 — 새 칸을 쌓는다

@@ -25,13 +25,14 @@ import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
+import { onPerm, canFeature, guardClicks, denyNotice } from './feature-gate.js?v=4950f627c21f-a5458f75';
 import { kstDateTime } from './lib/kst-time.js?v=1f1e277244a9-6fe98384';
 import { checkStockAdjust } from './lib/supplies-stock-check.js?v=bece1017afad-45058477';
 import { normalizeItemUnits, validateUnits, unitButtons, checkBaseQty, findByBarcode, MAX_BARCODES, MAX_UNITS, MAX_UNIT_QTY } from './lib/supplies-units.js?v=38146ad5b84d-33598b26';
 import { isLive, atMs, stockOf, isLowBy, ezLeftover, resumeBatchId, ledgerWho, cutoverStale, cutoverStartBlock, liveOnBlock } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';
 import { ledgerErrorText, ITEM_ID_RE } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
 import { nextSupplyCodes, findDuplicateCode, isBlankCode, isEzCode, codeChanged } from './lib/supplies-codes.js?v=a9e176f7d66f-13c66d6f';
-import { newBatchId, loadStock, loadStockOf, loadLedger, commitLines, commitCount, commitRevert } from './supplies-ledger-store.js?v=bd8190f12a34-0854dfa3';
+import { newBatchId, loadStock, loadStockOf, loadLedger, commitLines, commitCount, commitRevert } from './supplies-ledger-store.js?v=5c8e52c2a6b5-2b92609d';
 import {
     effectiveStatus, statusBadge, depleteText, depleteSortValue, reorderText, reorderSortValue, reorderDaysLeft, recommendText, isStale, parseQty, mdw, basisText,
     leadTimeText, expectedDateFor, orderSummaryText, appOnlyWarning, packsProgressText, safetySuggestion, alertReasons, sortAlertRows,
@@ -65,6 +66,17 @@ let ordersOk = false;       // 발주 상태를 읽었나 — 못 읽었으면 [
 let forecastOk = false;     // 이번 불러오기에서 예측을 읽었나 — #alerts 0건 안내('최신 알림을 확인하지 못했습니다')에 쓴다
 let firstLoadDone = false;  // 로그인 뒤 첫 불러오기가 끝났나 — #alerts 를 그 전에 처리하지 않게
 let isAdmin = false;        // 기준 물량 선택 표시용(화면 수준 — 규칙으로는 막지 않는다)
+// 편집 권한(supplies.edit, 권한 개편 2 — 2026-11-30). 판정(js/page-gate.js) 전·없으면 보기만:
+//   비품 추가·수정·삭제·재고 반영·발주·안전재고·기준 물량·전환을 하지 않는다. 원장 쓰기는 supplies-ledger-store.js 도 본다.
+let canEdit = false;
+const EDIT_FEATURE = 'supplies.edit';
+const EDIT_CLICKS = '#btn-add-item, #btn-save-item, #btn-delete-item, #btn-save-stock, #btn-barcode-add, #btn-ledger-cutover, #btn-ledger-off, #btn-cutover-save, [data-fc-order], [data-fc-receive], [data-fc-cancel], [data-fc-safety], [data-revert]';
+const roError = () => { const e = new Error('비품 관리 편집 권한이 없습니다(보기만 할 수 있습니다)'); e.code = 'permission-denied'; return e; };
+guardClicks({ [EDIT_CLICKS]: EDIT_FEATURE });
+onPerm(() => {
+    canEdit = canFeature(EDIT_FEATURE);
+    document.documentElement.classList.toggle('sp-ro', !canEdit);
+});
 // 재고 기준(2026-11-26 2단계)
 let suppliesSettings = null; // persistent_data/suppliesSettings(없으면 null = 꺼짐)
 let settingsOk = null;       // 스위치를 읽었나(null = 아직) — 못 읽었으면(false) 재고 반영을 막는다(어느 쪽에 써야 할지 모름)
@@ -327,7 +339,7 @@ async function load() {
                 size: '', vendor: '', vendorContact: '', orderUnit: '', ezCode: '',
                 leadTimeDays: 0, leadTimeUnit: 'day', lastOrderDate: '', memo: '', logs: [], ...s
             }));
-            await persist();
+            if (canEdit) await persist();   // 보기 전용이면 화면에만(편집 권한 있는 사람이 처음 열 때 만든다)
         }
     } catch (e) {
         if (e && e.handled) return;   // 처음 만들기 저장이 충돌 — persist 가 이미 안내하고 다시 불러왔다
@@ -381,6 +393,7 @@ async function loadForecast() {
 // opts.assignCode — 상세 저장하는 비품 객체(items 안의 것). 비품코드가 비었으면(앱 기준일 때만) 트랜잭션 안에서 SP 번호를 붙인다(실패하면 부른 쪽이 되돌린다)
 // opts.checkCode — 코드 칸을 바꿨다(그때만 겹침 검사 — 이미 겹친 옛 코드가 있어도 다른 칸 수정은 막지 않는다)
 async function persist(opts = {}) {
+    if (!canEdit) throw roError();
     const updatedAt = new Date().toISOString();
     let written = null;
     try {
@@ -1657,6 +1670,7 @@ class OrderConflict extends Error {}
  *  서버가 그 사이 입고(received)로 바꾼 것을 옛 화면이 덮어쓰지 않게. log 도 같은 트랜잭션에서 쓴다.
  *  makeValue(cur)·makeLog(cur) 는 트랜잭션에서 읽은 현재 값으로 만든다. */
 async function writeOrder(id, expect, makeValue, makeLog) {
+    if (!canEdit) throw roError();
     let fresh = null, value = null;
     try {
         await runTransaction(db, async (tx) => {
@@ -1699,7 +1713,7 @@ async function runForecastAction(fn) {
             return;
         }
         renderForecastBox();
-        showError('fc-error', '저장 실패: ' + ((e && (e.code || e.message)) || e));
+        showError('fc-error', '저장 실패: ' + ((e && (e.code === 'permission-denied' ? (e.message || e.code) : (e.code || e.message))) || e));
     }
 }
 
@@ -1740,6 +1754,7 @@ async function forecastCancel() {
 
 /** 비품 칸 하나(안전재고·기준 물량)를 저장 — saveStock 과 같은 충돌 처리(창은 닫지 않는다). */
 async function saveItemFields(patch) {
+    if (!canEdit) { denyNotice(EDIT_FEATURE); return; }
     const it = items.find(x => x.id === stockTargetId);
     if (!it) return;
     const next = { ...it, ...patch, updatedAt: new Date().toISOString(), updatedBy: currentUser };
@@ -1866,7 +1881,7 @@ let cutoverPlan = null;          // { resume: 이어 할 batchId | null } — op
 const kstOf = (v) => { const ms = atMs(v); return Number.isFinite(ms) ? kstDateTime(new Date(ms).toISOString()) : '시각 모름'; };
 
 async function openCutover() {
-    if (!isAdmin) return;
+    if (!isAdmin || !canEdit) return;
     const bad = items.filter(it => !ITEM_ID_RE.test(String(it.id || '')));
     if (bad.length) {
         return showAlert(`비품 ${bad.length}건의 내부 번호 모양이 맞지 않아 전환할 수 없습니다(${bad.slice(0, 5).map(it => it.name).join(', ')}${bad.length > 5 ? ' …' : ''}).\n개발 담당에게 알려 주세요.`, { title: '전환할 수 없음', isError: true });
@@ -1910,7 +1925,7 @@ const CUTOVER_BLOCK_TEXT = {
 };
 
 async function runCutover() {
-    if (cutoverRunning || !isAdmin) return;
+    if (cutoverRunning || !isAdmin || !canEdit) return;
     const rows = [...document.querySelectorAll('#cutover-body input[data-cut-id]')];
     const want = [], badRows = [], skippedNames = [];
     for (const el of rows) {
@@ -2009,7 +2024,7 @@ async function runCutover() {
 }
 
 async function ledgerOff() {
-    if (!isAdmin || !ledgerLive) return;
+    if (!isAdmin || !canEdit || !ledgerLive) return;
     if (!(await showConfirm('이지어드민 기준으로 되돌리면 이 화면 재고가 비품 문서 값(이지어드민 자동 반영)으로 돌아갑니다.\n앱에서 한 입출고는 그 값에 들어 있지 않습니다. 비상용입니다.\n앱 입출고 기록은 지워지지 않습니다.',
         { title: '이지어드민 기준으로 되돌릴까요?', okText: '되돌리기', danger: true }))) return;
     selfSwitching = true;

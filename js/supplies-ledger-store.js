@@ -4,6 +4,16 @@
 // 같은 묶음(batchId)을 두 번 보내면 — 기록 id 가 같아 이미 있으면 그 묶음은 '이미 저장됨' 으로 끝낸다(중복 저장 없음).
 import { doc, getDoc, getDocFromServer, collection, getDocs, query, where, orderBy, limit, startAfter, runTransaction, serverTimestamp, Timestamp, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { planBatch, planCount, planRevert, splitLines } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
+import { canFeature } from './feature-gate.js?v=4950f627c21f-a5458f75';
+
+// 편집 권한(supplies.edit, 권한 개편 2 — 2026-11-30) — 원장·누적 칸 쓰기 전에 본다(판정 전·없으면 거부).
+//   서버 규칙(R2)이 거부할 때와 같은 모양(permission-denied)으로 던져 부르는 쪽의 기존 오류 처리를 탄다.
+const needEdit = () => {
+    if (canFeature('supplies.edit')) return;
+    const e = new Error('비품 관리 편집 권한이 없습니다(보기만 할 수 있습니다)');
+    e.code = 'permission-denied';
+    throw e;
+};
 
 const BASE = ['artifacts', 'team-work-logger-v2'];
 export const LEDGER_COLL = 'suppliesLedger';
@@ -77,6 +87,7 @@ function writeStock(tx, db, e, prevRev) {
  * @returns {Promise<{ parts: { ok, already?, errors?, entries? }[] }>}
  */
 export async function commitLines(db, lines, dir, me, batchId) {
+    needEdit();
     const parts = [];
     // 먼저 묶음 전체를 지금 재고로 검사 — 나눠 보내다 뒤 덩어리에서 재고 부족이 드러나 앞 덩어리만 저장되는 일을 줄인다(경쟁은 남음)
     const allIds = [...new Set((Array.isArray(lines) ? lines : []).map(l => String(l && l.itemId || '')))];
@@ -132,6 +143,7 @@ export async function commitLines(db, lines, dir, me, batchId) {
 
 /** 실사 — 센 수량으로 맞춤. 같으면 기록 없이 { ok:true, entry:null } */
 export async function commitCount(db, itemId, counted, me, batchId) {
+    needEdit();
     return runTransaction(db, async (tx) => {
         const s = await tx.get(stockRef(db, itemId));
         const now = s.exists() ? (Number(s.data().qty) || 0) : 0;
@@ -147,6 +159,7 @@ export async function commitCount(db, itemId, counted, me, batchId) {
 
 /** 되돌림 — orig = 원 기록 { id, itemId, kind, qty }. 이미 되돌렸으면 { ok:false, reason:'already' } */
 export async function commitRevert(db, orig, me) {
+    needEdit();
     return runTransaction(db, async (tx) => {
         const s = await tx.get(stockRef(db, orig.itemId));
         const now = s.exists() ? (Number(s.data().qty) || 0) : 0;
@@ -180,6 +193,7 @@ export function watchCart(db, onData, onErr) {
  * @returns {Promise<{ ok:boolean, why?:string, qty?:number }>}
  */
 export async function cartPress(db, dir, itemId, me, compute) {
+    needEdit();
     return runTransaction(db, async (tx) => {
         const s = await tx.get(cartRef(db, dir, itemId));
         let now = 0;
@@ -198,6 +212,7 @@ export async function cartPress(db, dir, itemId, me, compute) {
  * 스위치가 꺼져 있어도 된다(규칙도 비우기만 허용) — 다시 켰을 때 옛 칸이 전송되지 않게.
  */
 export async function cartClear(db, dir, itemId, me, seenRev) {
+    needEdit();
     return runTransaction(db, async (tx) => {
         const s = await tx.get(cartRef(db, dir, itemId));
         const d = slotData(s);
@@ -218,6 +233,7 @@ export async function cartClear(db, dir, itemId, me, seenRev) {
  */
 export const cartEntryId = (batchId, itemId) => `${batchId}-0-${itemId}`;
 export async function cartSend(db, dir, itemId, me, batchId, seenRev) {
+    needEdit();
     const bid = `${batchId}-0`;
     return runTransaction(db, async (tx) => {
         const s = await tx.get(cartRef(db, dir, itemId));

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" class="sp-ro"><!-- sp-ro = 편집 권한 판정 전·없음(보기만) — js/supplies.js onPerm 이 뗀다 -->
 <head>
     <meta charset="UTF-8">
     <script src="js/theme-boot.js?v=cc87c43d70fe-c7b53f24"></script>
@@ -16,6 +16,11 @@
     <script>tailwind.config = { darkMode: 'class' }</script>
     <link rel="stylesheet" href="css/tool-d.css?v=42e2cf86318c-72bcd33f">
     <style>
+        /* 보기 전용(편집 권한 supplies.edit 없음) — 쓰는 단추를 숨긴다. 눌러도 js 가 한 번 더 막는다 */
+        html.sp-ro #btn-io-page, html.sp-ro #btn-add-item, html.sp-ro #btn-save-item, html.sp-ro #btn-delete-item, html.sp-ro #btn-save-stock,
+        html.sp-ro #btn-barcode-add, html.sp-ro #btn-ledger-cutover, html.sp-ro #btn-ledger-off, html.sp-ro #btn-cutover-save,
+        html.sp-ro [data-fc-order], html.sp-ro [data-fc-receive], html.sp-ro [data-fc-cancel], html.sp-ro [data-fc-safety],
+        html.sp-ro [data-revert], html.sp-ro #fc-order-qty, html.sp-ro #fc-driver { display: none !important; }
         body { font-family: 'SUIT', 'Noto Sans KR', 'Malgun Gothic', sans-serif; }
         /* 칸마다 최소 폭(th의 min-width)을 두므로 표는 내용 폭을 따르되, 좁을 땐 영역을 꽉 채운다. */
         .sup-table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 13px; }
@@ -391,7 +396,7 @@
         </div>
     </div>
 
-    <script type="module" src="js/supplies.js?v=77666f3fba2a-68604547"></script>
+    <script type="module" src="js/supplies.js?v=b1fe1ac03ca2-82cbb96d"></script>
     <script type="module" src="js/page-gate.js?v=ddc59cd0f19c-d1e977d0" data-perm-page="supplies.view"></script>
     <script type="module" src="js/app-shell.js?v=674f3d5aa71b-1454a9a2"></script>
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>

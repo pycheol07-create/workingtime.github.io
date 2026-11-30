@@ -26,7 +26,7 @@ const ICON_CLOSE = svg('<path d="M6 6l12 12M18 6L6 18"/>');
 
 // 검수 모듈은 누를 때 불러온다 — 이 파일은 ui-main-board.js 가 싣는데, 정적 import 로 잇으면 모듈 순환이 생긴다(이미 실린 모듈이라 바로 온다)
 const ITEMS = [
-    { key: 'supplies-io', label: '비품 입·출고', href: 'supplies-io.html', ok: () => has('supplies.view'),
+    { key: 'supplies-io', label: '비품 입·출고', href: 'supplies-io.html', ok: () => has('supplies.edit'),
       icon: svg('<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/>') },
     { key: 'scan', label: '부족수량 스캔', sub: '입고 스캐너', href: 'scan.html', ok: () => has('scan.view'),
       icon: svg('<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/>') },
@@ -35,10 +35,10 @@ const ITEMS = [
     { key: 'locrec', label: '변경추천표', ok: () => locRecAllowed(), run: () => openLocRecFromDash(),
       icon: svg('<path d="M7 7h11l-3-3M17 17H6l3 3"/>') },
     { key: 'insp', label: '샘플검수 매니저', ok: () => true,
-      run: () => import('./inspection-logic.js?v=746d3a1c9109-aad5f436').then(m => m.openInspectionManager()),
+      run: () => import('./inspection-logic.js?v=9ceac1029852-aad5f436').then(m => m.openInspectionManager()),
       icon: svg('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>') },
     { key: 'total-insp', label: '전량검수 매니저', ok: () => true,
-      run: () => import('./total-inspection-logic.js?v=77862270da0b-9fc94c2e').then(m => m.openTotalInspection()),
+      run: () => import('./total-inspection-logic.js?v=c7a18787eb67-9fc94c2e').then(m => m.openTotalInspection()),
       icon: svg('<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>') }
 ];
 

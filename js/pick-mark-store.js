@@ -2,7 +2,7 @@
 // '전날 피킹까지 함' 표시 쓰기(2026-11-25) — 업무 예상 계획 화면의 직진배송·에이블리배송 줄 버튼(js/ui-history-prediction.js)이 부른다.
 // 문서 모양·판정은 js/lib/ship-transmit.js('전날 피킹까지 함' 절) — 여기는 쓰기만.
 //   artifacts/team-work-logger-v2/persistent_data/shipPickMarks  { marks: { D: { 업무id: { at, by } } }, updatedAt }
-//   쓰기 권한: firestore.rules — data.forecast 또는 ship.platform. 지우기(문서 통째)는 막혀 있다.
+//   쓰기 권한: firestore.rules — data.forecast 또는 ship.edit(2026-11-30 R2 전엔 ship.platform). 지우기(문서 통째)는 막혀 있다.
 //   켜기는 오늘(D === 오늘)만 — 규칙도 오늘(KST) 날짜 칸만 새로 쓰게 하고 at == 서버 시각·by == 로그인 이메일을 본다.
 //   되돌리기(끄기)는 날짜와 상관없이 되고, 표시한 사람·관리자로 막는 것은 화면에서만(사용자 결정 — 규칙은 보지 않는다).
 // ⚠️ by 에는 로그인 이메일을 쓴다. 로그·토스트에 내지 않는다(로그에는 날짜·업무 id·e.code 만).

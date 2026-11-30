@@ -6,10 +6,10 @@
 // 메모: 전원 편집. 열 때 본 at 과 지금 at 이 다르면 충돌 확인창. 직전 5개 보관(되돌리기).
 // 기본정보 편집: 관리자만(D5). 같은 트랜잭션 헬퍼(버킷 + META rev + 이력, ver 비교).
 import { doc, getDoc, getDocs, collection, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { S, countRead, locOf, fmtDateTime, tsMs, applyLocalProduct, putLocalNote, noteHistory, supNameOfProduct } from './products-store.js?v=aea0e7b95eb8-44ec7d98';
-import { esc, toast, setHead, isLocOld } from './products.js?v=f5fb82f264ad-749f10a1';
-import { statusPill } from './products-list.js?v=f5fb82f264ad-ae157e02';
-import { renderCostCard, renderCostHistory } from './products-cost.js?v=f5fb82f264ad-b46a7823';
+import { S, countRead, locOf, fmtDateTime, tsMs, applyLocalProduct, putLocalNote, noteHistory, supNameOfProduct } from './products-store.js?v=242b0d96a46a-cc078cfc';
+import { esc, toast, setHead, isLocOld } from './products.js?v=c402f278d679-3fbb3f7d';
+import { statusPill } from './products-list.js?v=c402f278d679-ae157e02';
+import { renderCostCard, renderCostHistory } from './products-cost.js?v=c402f278d679-4abda8f9';
 import { writeBucket, saveNote, NoteConflict } from './products-write.js?v=c12131c8d88b-699dc490';
 import { catalogBucketId, CATALOG_BUCKETS } from './lib/product-bucket.js?v=842897a6efab-a72f5a26';
 import { diffProduct, FIELD_LABEL, NAME_MAX, TEXT_MAX } from './lib/product-excel-rows.js?v=acc096d72726-b7ba4cab';
@@ -74,7 +74,7 @@ function renderInfo(info, optsEl, pid, p, rerender, editing = false) {
     const src = p.src === 'ui' ? '화면 편집' : '엑셀';
     info.innerHTML = `<div class="pd-row"><h2 class="pd-h2 pd-grow">기본정보</h2>
             <span class="pd-sub">${p.at ? `${fmtDateTime(p.at)} ${src} · ${esc(p.by)}` : ''}</span>
-            ${S.isAdmin && !editing ? '<button class="d-btn" data-act="edit">편집</button>' : ''}</div>
+            ${S.isAdmin && S.canEdit && !editing ? '<button class="d-btn" data-act="edit">편집</button>' : ''}</div>
         ${p.gone ? `<div class="pd-alert risk" style="margin-top:12px">전체 목록 업로드에서 빠진 상품입니다(${esc(fmtDateTime(p.goneAt))}). 지우지 않고 보관합니다 — 다시 올리면 돌아옵니다.</div>` : ''}
         ${editing ? `<div class="pd-grid4">
             <label class="pd-field span2">상품명${inp('name', p.name, `maxlength="${NAME_MAX}"`)}</label>
@@ -109,7 +109,7 @@ function renderInfo(info, optsEl, pid, p, rerender, editing = false) {
             <button class="d-btn pd-btn-lg" data-act="cancel">취소</button><button class="d-btn d-btn-primary pd-btn-lg" data-act="save">기본정보 저장</button></div>`
         : (S.isAdmin ? '' : '<div class="pd-note" style="margin-top:10px">기본정보는 관리자가 엑셀 업로드·화면 편집으로 고칩니다.</div>')}`;
 
-    if (!S.isAdmin) return;
+    if (!S.isAdmin || !S.canEdit) return;
     info.querySelector('[data-act="edit"]')?.addEventListener('click', () => renderInfo(info, optsEl, pid, p, rerender, true));
     if (!editing) return;
     optsEl.querySelector('[data-act="cancel"]').addEventListener('click', () => renderInfo(info, optsEl, pid, p, rerender, false));
@@ -168,6 +168,12 @@ function renderMemo(el, pid) {
                 <div class="chg">검수: ${esc(x.inspect) || '–'}<br>포장: ${esc(x.pack) || '–'}</div></li>`).join('')}</ol></details>` : ''}
         <div class="pd-actions"><span class="pd-note" data-f="msg"></span><button class="d-btn d-btn-primary pd-btn-lg" data-act="save">메모 저장</button></div>`;
     const ta = (f) => el.querySelector(`[data-f="${f}"]`);
+    if (!S.canEdit) {   // 보기 전용(products.edit 없음) — 메모는 읽기만
+        el.querySelectorAll('textarea').forEach(t => { t.readOnly = true; });
+        el.querySelectorAll('[data-h], [data-act="save"]').forEach(b => b.remove());
+        el.querySelector('[data-f="msg"]').textContent = '상품 관리 편집 권한이 없어 보기만 합니다';
+        return;
+    }
     el.querySelectorAll('[data-h]').forEach(b => b.addEventListener('click', () => {
         const x = n.h[+b.dataset.h];
         ta('inspect').value = x.inspect || ''; ta('pack').value = x.pack || '';

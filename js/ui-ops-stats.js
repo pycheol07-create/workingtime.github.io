@@ -16,7 +16,7 @@ import { STATS_SECTIONS } from './lib/ops-report-route.js?v=84b67615cb52-4715e3b
 import { buildInspReport, INSP_LOG_MAX } from './lib/ops-insp.js?v=fe78bbb6adc1-f4bf8003';
 import { mdw } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';
 import { loadInspData, invalidateInspData } from './ops-insp-store.js?v=03eafdd886ea-b6677284';
-import { renderOpsSupplies, leaveOpsSupplies, isSuppliesLoading, suppliesSummary, setSuppliesReloadHook } from './ui-ops-supplies.js?v=c8dd5abe9b16-55e3ccef';
+import { renderOpsSupplies, leaveOpsSupplies, isSuppliesLoading, suppliesSummary, setSuppliesReloadHook } from './ui-ops-supplies.js?v=595d08fe949b-55e3ccef';
 import { renderOpsInboundDiff, leaveOpsInboundDiff, isInboundDiffLoading, inboundSummary, setInboundReloadHook } from './ui-ops-inbound-diff.js?v=1ee217fda9b9-084944bd';
 
 const $ = (id) => document.getElementById(id);
