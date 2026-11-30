@@ -6,9 +6,9 @@ import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-she
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { menuConfigOf } from './lib/perm.js?v=c1e53d91da8e-49afeea3';
-import { verifyPermSave, autoAssignedCount, renameEmails } from './lib/perm-model.js?v=84f63a17f29d-4f0ab0b3';
-import { getPermModel } from './admin-perm.js?v=cd31857b73b1-24b13b70';
+import { menuConfigOf } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { verifyPermSave, autoAssignedCount, renameEmails } from './lib/perm-model.js?v=5acd7b1efc47-80de1c55';
+import { getPermModel } from './admin-perm.js?v=772b1af6e226-ca7b0148';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { ensureTaskIds, newTaskId, isSystemTaskId, SYSTEM_TASKS, taskIdOf } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { planTaskWidget, widgetTaskChoices, duplicateTasks, migrateDashboardTaskItems, taskWidgetId } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';
@@ -33,13 +33,13 @@ import {
     findDeadMenuItems,
     countNamelessMenuRows,
     MOVE_BTNS
-} from './admin-ui.js?v=ad2529a2111d-6be52dcb';
+} from './admin-ui.js?v=a1dce61b0951-6be52dcb';
 
 import {
     collectConfigFromDOM,
     validateConfig,
     detectEmailRenames
-} from './admin-logic.js?v=d78de740ca67-c20881d5';
+} from './admin-logic.js?v=a6743ff79256-c15002f3';
 
 let db, auth;
 let appConfig = {};

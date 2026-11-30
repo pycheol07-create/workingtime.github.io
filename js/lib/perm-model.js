@@ -4,8 +4,9 @@
 //     모델이 없으면 저장을 막고(admin.js), 모델이 있으면 저장 전에 '손대지 않은 사람의 기능 집합이 그대로인지' 검사한다.
 // ※ 순수 모듈(DOM 없음). 이메일 키는 소문자. 테스트: tests/perm.test.js
 
-import { ALL_FEATURE_IDS, PRESET_ROLES, DEFAULT_ROLE_ID, isFeatureId, FEATURE_BY_ID } from './feature-catalog.js?v=b88b1c1e60c1-81ffd467';
-import { resolve, combine, roleFeatures, overridesOf, bestRole, diffFromRole, menuNamesFor, sameSet, normEmail, featureForMenuItem } from './perm.js?v=c1e53d91da8e-49afeea3';
+import { ALL_FEATURE_IDS, PRESET_ROLES, DEFAULT_ROLE_ID, isFeatureId, FEATURE_BY_ID, EDIT_OF, EDIT_FOR } from './feature-catalog.js?v=d867173fc4e3-66196886';
+import { resolve, combine, roleFeatures, overridesOf, bestRole, diffFromRole, menuNamesFor, sameSet, normEmail, featureForMenuItem,
+    PERM_SCHEMA, schemaOf, upgradeIds, adminDenyOf } from './perm.js?v=512d710c6e6b-8fec5531';
 
 const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 const grantable = (id) => isFeatureId(id) && FEATURE_BY_ID[id].grantable;
@@ -32,11 +33,21 @@ export const sanitizeRoles = (roles) => {
 
 const presetCopy = () => sanitizeRoles(JSON.parse(JSON.stringify(PRESET_ROLES)));
 
+/** 보기/편집 짝 맞추기(권한 개편 2) — 편집을 켜면 보기도 켜고, 보기를 끄면 편집도 끈다. set 을 고쳐 돌려준다. */
+const pairOn = (set, id, on) => {
+    if (on) { set.add(id); if (EDIT_OF[id]) set.add(EDIT_OF[id]); }
+    else { set.delete(id); if (EDIT_FOR[id]) set.delete(EDIT_FOR[id]); }
+    return set;
+};
+
 /** 모델 만들기. people = 화면 목록과 같은 범위 [{ email, kind:'member'|'system' }] (퇴사자 제외).
  *  옛 형식만 있는 사람(source legacy·none)은 예외가 가장 적은 역할을 골라 자동 배정한다(auto=true) — 기능 집합은 그대로다. */
 export const createPermModel = (cfg, people) => {
     const c = cfg || {};
+    const old = schemaOf(c) < PERM_SCHEMA;   // 보기/편집 나누기 전 저장값 — 역할·예외를 끌어올린다(resolve 와 같은 규칙)
+    const up = (list) => (old ? upgradeIds(list) : list);
     const saved = sanitizeRoles(c.permRoles);
+    if (old) Object.values(saved).forEach(r => { r.features = ALL_FEATURE_IDS.filter(x => upgradeIds(r.features).includes(x)); });
     const hasRoles = Object.keys(saved).length > 0;
     const roles = hasRoles ? saved : presetCopy();
     const defaultRole = own(roles, c.permDefaultRole) ? c.permDefaultRole
@@ -57,13 +68,16 @@ export const createPermModel = (cfg, people) => {
         if (r.source === 'role' || (r.isAdmin && own(c.permAssign, e))) {
             roleId = typeof (c.permAssign || {})[e] === 'string' ? c.permAssign[e] : '';
             const ov = overridesOf(c, e);
-            allow = ov.allow; deny = ov.deny.filter(grantable);
+            allow = up(ov.allow); deny = up(ov.deny).filter(grantable);
         } else if (!r.isAdmin) {
             const b = bestRole(roles, r.set, { exclude: AUTO_EXCLUDE_ROLES });
             roleId = b.roleId; allow = b.allow; deny = b.deny; auto = true;
         }
-        m.persons[e] = { email: e, kind: p.kind === 'system' ? 'system' : 'member', admin: r.isAdmin,
-                         roleId, allow, deny, auto, origAdmin: r.isAdmin, origSet: r.set };
+        const kind = p.kind === 'system' ? 'system' : 'member';
+        // 관리자 제한 — 시스템 계정은 제한하지 않는다(업무마감봇·업무예상알림 프로필). 저장된 값이 있어도 화면에서 버린다
+        const adminDeny = r.isAdmin && kind === 'member' ? adminDenyOf(c, e) : [];
+        m.persons[e] = { email: e, kind, admin: r.isAdmin,
+                         roleId, allow, deny, adminDeny, auto, origAdmin: r.isAdmin, origSet: r.set };
         m.order.push(e);
     }
     return m;
@@ -75,7 +89,7 @@ export const autoAssignedCount = (m) => m.order.filter(e => m.persons[e].auto &&
 export const effectiveSet = (m, email) => {
     const p = m && m.persons[normEmail(email)];
     if (!p) return new Set();
-    if (p.admin) return new Set(ALL_FEATURE_IDS);
+    if (p.admin) { const d = new Set(p.adminDeny || []); return new Set(ALL_FEATURE_IDS.filter(id => !d.has(id))); }
     return combine(roleFeatures(m.roles, p.roleId || ''), p.allow, p.deny);
 };
 
@@ -92,6 +106,7 @@ export const setAdmin = (m, email, on) => {
     const e = normEmail(email), p = m.persons[e];
     if (!p) return;
     p.admin = !!on;
+    p.adminDeny = [];   // 관리자 제한은 관리자일 때만 — 내리거나 올리면 비운다(다시 올려도 되살아나지 않는다)
     // 관리자에서 내리면 역할 없음에서 시작한다(권한이 저절로 늘지 않게) — 관리자가 역할을 고른다
     if (!p.admin && p.roleId == null) { p.roleId = ''; p.allow = []; p.deny = []; }
     touch(m, e);
@@ -106,12 +121,25 @@ export const setRole = (m, email, roleId) => {
     touch(m, e);
 };
 
-/** 기능 하나 켜기/끄기 — 결과 집합에서 역할과의 차이를 다시 계산해 예외로 둔다. */
+/** 관리자를 제한할 수 있나 — 관리자 + 팀원(시스템 계정은 안 됨). */
+export const canRestrictAdmin = (m, email) => {
+    const p = m && m.persons[normEmail(email)];
+    return !!(p && p.admin && p.kind !== 'system');
+};
+
+/** 기능 하나 켜기/끄기 — 결과 집합에서 역할과의 차이를 다시 계산해 예외로 둔다.
+ *  관리자면 관리자 제한(adminDeny)을 고친다(시스템 계정·관리자 전용은 무시). 보기/편집 짝을 같이 맞춘다. */
 export const setFeature = (m, email, id, on) => {
     const e = normEmail(email), p = m.persons[e];
-    if (!p || p.admin || !grantable(id)) return;
-    const set = effectiveSet(m, e);
-    if (on) set.add(id); else set.delete(id);
+    if (!p || !grantable(id)) return;
+    if (p.admin) {
+        if (p.kind === 'system') return;
+        const set = pairOn(effectiveSet(m, e), id, on);
+        p.adminDeny = ALL_FEATURE_IDS.filter(x => grantable(x) && !set.has(x));
+        touch(m, e);
+        return;
+    }
+    const set = pairOn(effectiveSet(m, e), id, on);
     const d = diffFromRole(roleFeatures(m.roles, p.roleId || ''), set);
     p.allow = d.allow; p.deny = d.deny;
     touch(m, e);
@@ -119,7 +147,8 @@ export const setFeature = (m, email, id, on) => {
 
 export const resetToRole = (m, email) => {
     const e = normEmail(email), p = m.persons[e];
-    if (!p || p.admin) return;
+    if (!p) return;
+    if (p.admin) { p.adminDeny = []; touch(m, e); return; }   // 관리자 = 제한 없이 전체로
     p.allow = []; p.deny = [];
     touch(m, e);
 };
@@ -129,6 +158,8 @@ export const usersOfRole = (m, roleId) => m.order.filter(e => !m.persons[e].admi
 /** 기능을 가진 일반(관리자 아님) 사람 수 — 관리자는 따로 센다. */
 export const holdersOf = (m, id) => m.order.filter(e => !m.persons[e].admin && effectiveSet(m, e).has(id)).length;
 export const adminCount = (m) => m.order.filter(e => m.persons[e].admin).length;
+/** 기능을 가진 관리자 수(관리자 제한 반영). */
+export const adminHoldersOf = (m, id) => m.order.filter(e => m.persons[e].admin && effectiveSet(m, e).has(id)).length;
 
 export const nextRoleId = (m) => {
     let i = 1;
@@ -166,8 +197,7 @@ export const deleteRole = (m, roleId) => {
 export const setRoleFeature = (m, roleId, id, on) => {
     const r = m.roles[roleId];
     if (!r || !grantable(id)) return;
-    const s = new Set(r.features);
-    if (on) s.add(id); else s.delete(id);
+    const s = pairOn(new Set(r.features), id, on);
     r.features = ALL_FEATURE_IDS.filter(x => s.has(x));
     m.touchedRoles.add(roleId);
 };
@@ -193,12 +223,21 @@ export const permFieldsForSave = (m, groups, cfgBefore) => {
         memberRoles: {}, memberMenuAccess: {},
         permRoles: sanitizeRoles(m.roles), permDefaultRole: m.defaultRole,
         permAssign: {}, permOverrides: {}, permEnforce: m.enforce,
-        permRev: (Number(m.baseRev) || 0) + 1
+        permSchema: PERM_SCHEMA, permAdminDeny: {},
+        permRev: (Number(m.baseRev) || 0) + 1,
+        // 새 코드 저장 표시 — 규칙이 '권한 칸을 바꾸면 permSchemaRev == permRev' 를 요구한다(옛 탭은 이 칸을 몰라 옛 값을 옮겨 적으므로 거부된다.
+        //   옛 코드는 모르는 편집 id 를 지운 채 저장해 편집 권한이 사라지게 하므로 막아야 한다 — 리뷰 1, 2026-11-30)
+        permSchemaRev: (Number(m.baseRev) || 0) + 1
     };
     for (const e of m.order) {
         const p = m.persons[e];
         out.memberRoles[e] = p.admin ? 'admin' : 'user';
-        if (p.admin) { out.memberMenuAccess[e] = []; continue; }   // 관리자는 제한 없음(예전과 같은 값)
+        if (p.admin) {
+            out.memberMenuAccess[e] = [];   // 관리자 메뉴는 resolve 가 정한다(예전과 같은 값)
+            const d = p.kind === 'system' ? [] : uniq(p.adminDeny || []).filter(grantable);
+            if (d.length) out.permAdminDeny[e] = ALL_FEATURE_IDS.filter(x => d.includes(x));
+            continue;
+        }
         out.permAssign[e] = String(p.roleId || '');
         const allow = uniq(p.allow).filter(grantable), deny = uniq(p.deny).filter(grantable);
         if (allow.length || deny.length) out.permOverrides[e] = { allow, deny };
@@ -229,7 +268,7 @@ export const verifyPermSave = (m, newCfg, renames = []) => {
     let mismatch = 0, changed = 0, stale = 0;
     for (const r of (renames || [])) {
         const from = normEmail(r.from);
-        if (['memberRoles', 'permAssign', 'permOverrides'].some(k => own(newCfg && newCfg[k], from))) stale++;
+        if (['memberRoles', 'permAssign', 'permOverrides', 'permAdminDeny'].some(k => own(newCfg && newCfg[k], from))) stale++;
     }
     const resigned = (newCfg && newCfg.resignedEmails) || {};
     for (const e of m.order) {

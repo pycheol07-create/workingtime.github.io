@@ -4,16 +4,17 @@
 // admin-logic.collectConfigFromDOM 이 getPermModel() 로 권한 칸을 만든다(DOM 을 긁지 않는다).
 // ※ 봇이 읽는 div[role=dialog]·data-act 는 쓰지 않는다(관리자 페이지라 봇이 열지는 않지만 같은 규칙을 지킨다).
 
-import { FEATURES as ALL_FEATURES, FEATURE_GROUPS, FEATURE_BY_ID, RETIRED_FEATURE_IDS } from './lib/feature-catalog.js?v=b88b1c1e60c1-81ffd467';
+import { FEATURES as ALL_FEATURES, FEATURE_GROUPS, FEATURE_BY_ID, RETIRED_FEATURE_IDS } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
 // 권한 화면에는 없앤 기능(RETIRED_FEATURE_IDS — 기존 부족수량관리 등)을 안 보인다. 저장된 권한은 그대로 둔다(모델이 지우지 않음)
 const FEATURES = ALL_FEATURES.filter(f => !RETIRED_FEATURE_IDS.includes(f.id));
-import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=c1e53d91da8e-49afeea3';
+import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=512d710c6e6b-8fec5531';
 import {
     createPermModel, autoAssignedCount, effectiveSet, resolvedOf, setAdmin, setRole, setFeature, resetToRole,
-    usersOfRole, holdersOf, adminCount, addRole, renameRole, deleteRole, setRoleFeature, setDefaultRole, setEnforce
-} from './lib/perm-model.js?v=84f63a17f29d-4f0ab0b3';
-import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=8219e3fbbda6-bda14b1d';
-import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=e8be6a31f3ef-c9741504';
+    usersOfRole, holdersOf, adminCount, addRole, renameRole, deleteRole, setRoleFeature, setDefaultRole, setEnforce,
+    canRestrictAdmin, adminHoldersOf
+} from './lib/perm-model.js?v=5acd7b1efc47-80de1c55';
+import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=88c6f872f513-bda14b1d';
+import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=13bea4915752-c9741504';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 
 let model = null;
@@ -148,7 +149,12 @@ function draw() {
     container.innerHTML = head + body;
 }
 
-function featureGrid(isOn, decorate, act, extraAttr) {
+// 아직 효과 없는 기능(권한 개편 2 — 관리자 제한·일반 직원 모두 — 화면·규칙이 편집 id 를 보기 전). 화면 단계가 끝나면 목록에서 뺀다
+const ADMIN_PENDING_IDS = new Set(ALL_FEATURES.filter(f => f.editOf || f.id === 'data.planEdit').map(f => f.id));
+const ADMIN_PENDING_TAG = (id) => (ADMIN_PENDING_IDS.has(id)
+    ? '<span class="ml-1 text-[10px] text-gray-400" title="화면별 작업이 끝나면 적용됩니다">(준비 중)</span>' : '');
+
+function featureGrid(isOn, decorate, act, extraAttr, extraTag = ADMIN_PENDING_TAG) {   // 일반 직원도 보기만/편집 구분은 화면 작업 뒤에 효과
     return FEATURE_GROUPS.map(g => {
         const feats = GRANTABLE.filter(f => f.group === g.id);
         if (!feats.length) return '';
@@ -157,7 +163,7 @@ function featureGrid(isOn, decorate, act, extraAttr) {
             <div class="flex flex-wrap gap-x-4 gap-y-1 flex-1">
             ${feats.map(f => `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none text-xs ${esc(decorate(f).cls)}" title="${esc(f.id)}">
                 <input type="checkbox" class="w-4 h-4" data-pm-act="${act}" data-id="${esc(f.id)}" ${extraAttr} ${isOn(f.id) ? 'checked' : ''}>
-                <span>${esc(f.label)}</span>${DANGER_BADGE[f.danger] || ''}${decorate(f).tag}${ADMIN_ONLY_TAG(f.id)}</label>`).join('')}
+                <span>${esc(f.label)}</span>${DANGER_BADGE[f.danger] || ''}${decorate(f).tag}${ADMIN_ONLY_TAG(f.id)}${extraTag(f.id)}</label>`).join('')}
             </div></div>`;
     }).join('');
 }
@@ -175,16 +181,28 @@ function drawPeople() {
         const p = model.persons[u.email];
         if (!p) return '';
         const nAllow = p.allow.filter(id => !RETIRED_FEATURE_IDS.includes(id)).length, nDeny = p.deny.filter(id => !RETIRED_FEATURE_IDS.includes(id)).length;   // 펼친 칸에 없는 기능은 세지 않는다
-        const ex = p.admin ? '' : `${nAllow ? `<span class="text-green-600 dark:text-green-400 font-bold">+${nAllow}</span>` : ''} ${nDeny ? `<span class="text-red-600 dark:text-red-400 font-bold">-${nDeny}</span>` : ''}`.trim();
+        const restrictable = canRestrictAdmin(model, u.email);
+        const nAdminDeny = p.admin ? (p.adminDeny || []).filter(id => !RETIRED_FEATURE_IDS.includes(id)).length : 0;
+        const ex = p.admin ? (nAdminDeny ? `<span class="text-red-600 dark:text-red-400 font-bold">-${nAdminDeny}</span>` : '') : `${nAllow ? `<span class="text-green-600 dark:text-green-400 font-bold">+${nAllow}</span>` : ''} ${nDeny ? `<span class="text-red-600 dark:text-red-400 font-bold">-${nDeny}</span>` : ''}`.trim();
         const roleCell = p.admin
-            ? '<span class="text-sm font-bold text-blue-700 dark:text-blue-300">관리자(전체)</span>'
+            ? (nAdminDeny ? `<span class="text-sm font-bold text-amber-700 dark:text-amber-300" title="관리자인데 막은 기능이 있습니다">관리자(제한 ${esc(nAdminDeny)})</span>`
+                : `<span class="text-sm font-bold text-blue-700 dark:text-blue-300">관리자(전체)</span>${restrictable ? '' : '<span class="block text-[10px] text-gray-400">자동화 계정은 제한할 수 없습니다</span>'}`)
             : `<select class="pm-role-select w-full p-2 border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 rounded-md text-sm font-bold dark:text-white" data-pm-act="role" data-email="${esc(u.email)}">${roleOptions(p.roleId || '')}</select>`;
-        const open = openEmail === u.email && !p.admin;
+        const open = openEmail === u.email && (!p.admin || restrictable);
         const prev = previewEmail === u.email;
         const r = model.roles[p.roleId || ''];
         const rf = new Set(roleFeatures(model.roles, p.roleId || ''));
         const set = effectiveSet(model, u.email);
-        const detail = open ? `<div class="mt-3 p-3 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700">
+        const detail = open && p.admin ? `<div class="mt-3 p-3 rounded-lg bg-amber-50/60 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <span class="text-[11px] text-gray-600 dark:text-gray-300">관리자 세부 제한 — 체크를 풀면 이 관리자도 그 기능을 쓰지 못합니다. 편집을 끄면 보기만 됩니다. <b>설정·관리</b>는 끌 수 없고, 일반으로 내리면 제한은 지워집니다.<br>
+                        ⚠️ <b>(준비 중)</b> 표시 기능은 화면별 작업이 끝나기 전이라 아직 막히지 않습니다. 관리자는 이 화면에서 제한을 풀 수 있으므로 실수 방지용입니다(관리자끼리의 보안 장치는 아님).</span>
+                    <button type="button" class="text-xs font-bold text-gray-600 dark:text-gray-300 hover:underline px-2 py-1 rounded" data-pm-act="reset" data-email="${esc(u.email)}">전체로 되돌리기</button>
+                </div>
+                ${featureGrid(id => set.has(id), f => (set.has(f.id)
+                    ? { cls: 'text-gray-700 dark:text-gray-300', tag: '' }
+                    : { cls: 'text-red-600 dark:text-red-400 line-through', tag: '<span class="text-red-600 font-bold no-underline">−</span>' }), 'feat', `data-email="${esc(u.email)}"`, ADMIN_PENDING_TAG)}
+            </div>` : open ? `<div class="mt-3 p-3 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <span class="text-[11px] text-gray-500 dark:text-gray-400">회색 = 역할(${esc(r ? r.name : '역할 없음')})에서 온 것 · <span class="text-green-600 font-bold">+</span> 더한 것 · <span class="text-red-600 font-bold">−</span> 뺀 것</span>
                     <button type="button" class="text-xs font-bold text-gray-600 dark:text-gray-300 hover:underline px-2 py-1 rounded" data-pm-act="reset" data-email="${esc(u.email)}">역할대로 되돌리기</button>
@@ -218,7 +236,7 @@ function drawPeople() {
                 </div>
                 <div class="md:w-16 shrink-0 text-sm" title="역할에서 더한 것 / 뺀 것">${ex || '<span class="text-gray-400">-</span>'}</div>
                 <div class="flex gap-2 md:ml-auto">
-                    ${p.admin ? '' : `<button type="button" data-pm-act="expand" data-pm-nodirty data-email="${esc(u.email)}" class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline px-2 py-1 rounded">${open ? '세부 예외 ▴' : '세부 예외 ▾'}</button>`}
+                    ${p.admin && !restrictable ? '' : `<button type="button" data-pm-act="expand" data-pm-nodirty data-email="${esc(u.email)}" class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline px-2 py-1 rounded">${p.admin ? (open ? '세부 제한 ▴' : '세부 제한 ▾') : (open ? '세부 예외 ▴' : '세부 예외 ▾')}</button>`}
                     <button type="button" data-pm-act="preview" data-pm-nodirty data-email="${esc(u.email)}" class="text-xs font-bold text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 px-2 py-1 rounded">${prev ? '미리보기 닫기' : '미리보기 ›'}</button>
                 </div>
             </div>
@@ -242,7 +260,7 @@ function drawPreview(email) {
     const danger = FEATURES.filter(f => f.kind !== 'page' && f.danger >= 1 && r.set.has(f.id)).map(f => f.label + (f.danger >= 2 ? ' (!!)' : ''));
     const noRule = FEATURES.filter(f => f.danger >= 1 && f.rule === 'no' && r.set.has(f.id)).map(f => f.label);
     return `<div class="pm-preview mt-3 p-3 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-900/20 text-xs text-gray-700 dark:text-gray-200 space-y-2">
-        <div class="font-bold text-blue-800 dark:text-blue-200">미리보기 — 저장 전 화면 기준${r.isAdmin ? ' · 관리자는 전체 기능' : ''}</div>
+        <div class="font-bold text-blue-800 dark:text-blue-200">미리보기 — 저장 전 화면 기준${r.isAdmin ? (r.set.size < ALL_FEATURES.length ? ' · 관리자(막은 기능 제외)' : ' · 관리자는 전체 기능') : ''}</div>
         <div><b class="inline-block w-36">① 보이는 메뉴(사이드바)</b>${list(names('sidebar'))}</div>
         <div><b class="inline-block w-36">　 보이는 메뉴(상단 메뉴)</b>${list(names('shell'))}</div>
         <div><b class="inline-block w-36">② 들어갈 수 있는 페이지</b>${list(pages)}</div>
@@ -293,8 +311,8 @@ function drawFeatures() {
         <td class="py-1.5 pr-3">${esc(groupLabel[f.group] || f.group)}</td>
         <td class="py-1.5 pr-3">${f.grantable ? (DANGER_BADGE[f.danger] || '-') : '-'}</td>
         <td class="py-1.5 pr-3">${f.grantable ? esc(RULE_TEXT[f.rule] || f.rule) : '관리자 전용'}</td>
-        <td class="py-1.5 pr-3 text-right">${esc(f.grantable ? holdersOf(model, f.id) + '명' : '-')}</td></tr>`).join('');
-    return `<div class="text-xs text-gray-500 dark:text-gray-400 mb-2">읽기 전용. '가진 사람'은 일반 계정 수입니다(관리자 ${admins}명은 전부 가짐). '규칙으로 막음'은 Firestore 규칙 게시 뒤의 목표입니다.</div>
+        <td class="py-1.5 pr-3 text-right">${esc(f.grantable ? holdersOf(model, f.id) + '명' + (adminHoldersOf(model, f.id) < admins ? ` · 관리자 ${adminHoldersOf(model, f.id)}/${admins}` : '') : '-')}</td></tr>`).join('');
+    return `<div class="text-xs text-gray-500 dark:text-gray-400 mb-2">읽기 전용. '가진 사람'은 일반 계정 수입니다(관리자 ${admins}명은 막은 기능이 없으면 전부 가짐 — 막은 기능이 있으면 '관리자 가진 수/전체'로 표시). '규칙으로 막음'은 Firestore 규칙 게시 뒤의 목표입니다.</div>
         <div class="overflow-x-auto"><table id="pm-features" class="w-full text-sm text-gray-700 dark:text-gray-200">
         <thead><tr class="text-left text-[11px] text-gray-500 border-b border-gray-200 dark:border-gray-600">
             <th class="py-1.5 pr-3">ID</th><th class="py-1.5 pr-3">이름</th><th class="py-1.5 pr-3">화면</th><th class="py-1.5 pr-3">위험</th><th class="py-1.5 pr-3">규칙으로 막음</th><th class="py-1.5 pr-3 text-right">가진 사람</th></tr></thead>
@@ -333,12 +351,13 @@ async function onChange(e) {
     const email = t.dataset.email;
     if (act === 'admin') {
         setAdmin(model, email, t.value === 'admin');
-        if (t.value === 'admin' && openEmail === email) openEmail = null;
+        if (openEmail === email) openEmail = null;   // 펼친 칸의 뜻(예외 ↔ 관리자 제한)이 바뀌므로 닫는다
     } else if (act === 'role') {
         setRole(model, email, t.value);
     } else if (act === 'feat') {
-        if (!(await confirmDanger(t.dataset.id, t.checked))) { t.checked = false; return; }
-        warnAdminOnlyNow(t.dataset.id, t.checked);
+        const isAdm = !!(model.persons[email] && model.persons[email].admin);
+        if (!isAdm && !(await confirmDanger(t.dataset.id, t.checked))) { t.checked = false; return; }   // 관리자는 제한을 푸는 것 — 원래 가진 권한
+        if (!isAdm) warnAdminOnlyNow(t.dataset.id, t.checked);
         setFeature(model, email, t.dataset.id, t.checked);
     } else if (act === 'role-feat') {
         if (!(await confirmDanger(t.dataset.id, t.checked))) { t.checked = false; return; }

@@ -27,8 +27,8 @@ import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660c
 import { periodSpeeds, lastDayIdOf, opsSummary, OEE_LEVELS } from './lib/ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 // 📦 비품 장(2026-11-27) — 데이터 관리 권한(data.analysis)일 때만. 숫자는 운영 리포트 '통계' 탭 비품 장과 같은 js/lib/ops-supplies.js
-import { currentPerm } from './feature-gate.js?v=7eaa46dbb8e9-a5458f75';
-import { can } from './lib/perm.js?v=c1e53d91da8e-49afeea3';
+import { currentPerm } from './feature-gate.js?v=4950f627c21f-a5458f75';
+import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
 import { buildSuppliesReport, suppliesExcelRows, SUPPLIES_FEATURE } from './lib/ops-supplies.js?v=f5cbd8a554cf-1a2dc6de';
 import { kstToday } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';
 import { loadSuppliesReportData } from './ops-supplies-store.js?v=4f1046e123eb-971a2162';

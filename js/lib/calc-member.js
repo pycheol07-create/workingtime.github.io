@@ -50,7 +50,7 @@ export const calcAccess = ({ cfg, cfgDenied, probe, email } = {}) => {
 // 사용자 결정: 공용 설정은 '권한 받은 직원만 저장'(관리자 + calculator.view), 계산은 누구나 한다 → 권한이 없어도 막지 않는다
 //   (permEnforce 'block' 이어도 보기 전용으로 연다).
 // 판정은 firestore.rules hasFeature() 와 같은 식으로 직접 계산한다(화면 허용 = 서버 허용):
-//   관리자(memberRoles[e] == 'admin' · 퇴사 아님)
+//   관리자(memberRoles[e] == 'admin' · 퇴사 아님) && permAdminDeny[e] 에 없음(2026-11-30 관리자 제한)
 //   || (memberRoles 에 있음 && 퇴사(resignedEmails) 아님 && permOverrides[e].deny 에 없음
 //       && (permOverrides[e].allow 에 있음 || permRoles[permAssign[e]].features 에 있음))
 //   옛 메뉴 권한(memberMenuAccess)은 보지 않는다(규칙이 모른다). 값 모양이 틀리면 규칙은 평가 오류 → 거부이므로 여기서도 readonly.
@@ -63,7 +63,14 @@ export const calcPermDecision = (cfg, email) => {
     const c = isMap(cfg) ? cfg : {};
     const roles = isMap(c.memberRoles) ? c.memberRoles : {};
     if (!e || !own(roles, e) || own(isMap(c.resignedEmails) ? c.resignedEmails : {}, e)) return 'readonly';
-    if (roles[e] === 'admin') return 'allow';
+    if (roles[e] === 'admin') {
+        // 관리자 제한(permAdminDeny, 권한 개편 2 — 규칙 hasFeature 관리자 분기와 같은 식). 모양이 틀리면 규칙은 평가 오류 → 거부
+        const allAd = c.permAdminDeny === undefined ? {} : c.permAdminDeny;
+        if (!isMap(allAd)) return 'readonly';
+        const ad = own(allAd, e) ? allAd[e] : [];
+        if (!Array.isArray(ad)) return 'readonly';
+        return ad.includes(CALC_FEATURE) ? 'readonly' : 'allow';
+    }
     const allOv = c.permOverrides === undefined ? {} : c.permOverrides;
     if (!isMap(allOv)) return 'readonly';
     const ov = own(allOv, e) ? allOv[e] : {};

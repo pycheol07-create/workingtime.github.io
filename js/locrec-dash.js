@@ -8,8 +8,8 @@
 // ⚠️ 창에는 role="dialog" · data-act 를 쓰지 않는다(업무마감봇 화면 보호 — js/locrec-table.js).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast } from './utils.js?v=65bb3512764f-e315797c';
-import { can } from './lib/perm.js?v=c1e53d91da8e-49afeea3';
-import { LOCREC_TASK } from './lib/feature-catalog.js?v=b88b1c1e60c1-81ffd467';
+import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { LOCREC_TASK } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
 import { isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 

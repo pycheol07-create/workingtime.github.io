@@ -10,9 +10,9 @@
 // ⚠️ 시트에 .fixed.inset-0 + justify-center 모양을 쓰지 않는다 — js/modal-esc.js 가 모달로 보고 ESC 로 닫으려 든다. ESC 는 여기서 처리한다.
 // 색·모양은 css/dash-d.css(#quick-menu-*) — 토큰을 쓰므로 다크 모드는 html.dark 토큰을 따른다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { can } from './lib/perm.js?v=c1e53d91da8e-49afeea3';
-import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=fa20c3bb2e8b-9d529bbc';
-import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=fe8561c391bc-a54bc4d0';
+import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=99a0aa3b592d-9d529bbc';
+import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=e1321dfa3e98-a54bc4d0';
 
 const BTN_ID = 'quick-menu-btn';
 const SHEET_ID = 'quick-menu-sheet';

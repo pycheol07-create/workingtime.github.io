@@ -35,7 +35,7 @@ import { db, auth } from './firebase-init.js?v=7663f422f4f2-68a37bf2';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut,
     GoogleAuthProvider, signInWithPopup, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, terminate, clearIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { calcAccess, calcPermDecision } from '../js/lib/calc-member.js?v=c183d5dee613-a836f50f';
+import { calcAccess, calcPermDecision } from '../js/lib/calc-member.js?v=c01f48ccf536-ac0a877f';
 import { clearLocalCaches, FIRESTORE_CLEAR_FAILED_MSG } from '../js/lib/local-caches.js?v=2392e97b29e2-2b8f0af8';
 import { clearShellMenuCache } from '../js/app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 

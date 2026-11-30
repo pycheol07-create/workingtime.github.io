@@ -20,6 +20,9 @@
 //   rule      'yes' | 'partial' | 'no' — Firestore 규칙으로도 막는가(관리 화면 표시용. 규칙은 4·7단계에서 게시)
 //   grantable false = 관리자 전용(역할·예외로 줘도 무시)
 //   legacyAdminOnly  옛 ADMIN_ONLY_* 범위 — 옛 권한을 끌어올 때 일반 직원에게 주지 않는다(예전에도 화면이 막고 있었다)
+//   editOf    func: 이 기능이 '편집'인 입장 기능 id(권한 개편 2, 2026-11-30 — 보기/편집 나누기).
+//             편집이 있으면 보기도 있다(관리 화면 모델이 같이 켜고 끈다). permSchema 2 전에 저장된 권한은
+//             perm.js upgradeIds 가 '입장이 있으면 편집도'로 끌어올린다(예전엔 들어가면 다 고칠 수 있었다).
 
 import { MIBAL2_LIVE, MIBAL2_MENU_NAME, MIBAL2_TRIAL_MENU_NAME, MIBAL2_LIVE_MENU_NAME, MIBAL2_OLD_MENU_NAME, MIBAL2_OLD_PLAIN_MENU_NAME, MIBAL2_OLD_RETIRED_MENU_NAME } from './mibal2-mode.js?v=1dd1153363a5-6723d239';
 import { TASK } from './task-ids.js?v=9c41e71742ef-83b1f46d';
@@ -42,7 +45,7 @@ export const FEATURE_GROUPS = [
 
 const F = (id, label, group, kind, page, extra = {}) => ({
     id, label, group, kind, page,
-    menu: null, sub: [], danger: 0, rule: 'no', grantable: true, legacyAdminOnly: false,
+    menu: null, sub: [], danger: 0, rule: 'no', grantable: true, legacyAdminOnly: false, editOf: null,
     ...extra
 });
 
@@ -66,6 +69,8 @@ export const FEATURES = [
         sub: ['tab=ops&sub=productivity&detail=tables', 'tab=ops&sub=productivity&owner=1', 'tab=ops&sub=cost', 'tab=ops&sub=cost&settle=1', 'tab=rawdata&sub=personal', 'tab=rawdata&sub=management', 'tab=milestones'] }),
     F('data.editRecords',    '이력 기록 추가·수정·삭제', 'data', 'func', 'history.html', { legacyAdminOnly: true, danger: 2 }),
     F('data.editAttendance', '출퇴근·근태 수정',         'data', 'func', 'history.html', { legacyAdminOnly: true, danger: 2 }),
+    // 운영 계획(예산·목표·월별 실적 입력) 편집 — 2026-11-30 새로 나눔(예전엔 관리자면 누구나). 입장(data.view)과 짝이 아니다
+    F('data.planEdit',       '운영 계획 편집(예산·목표·월 실적)', 'data', 'func', 'history.html', { legacyAdminOnly: true, danger: 1 }),
 
     // 로케이션 관리
     F('location.view',       '로케이션 관리 입장',  'location', 'page', 'location.html', { menu: '로케이션 관리' }),
@@ -85,18 +90,28 @@ export const FEATURES = [
     // 신규 단독 운영(live, js/lib/mibal2-mode.js) 때는 이름에서 '시험' 을 뺀다 — 예전 이름은 menuAliases 로 그대로 잇는다
     F('china.mibal2',    MIBAL2_MENU_NAME, 'china', 'page', 'china-mibal2.html', { menu: MIBAL2_MENU_NAME,
         menuAliases: MIBAL2_LIVE ? ['미발계산기(신규·시험)', MIBAL2_TRIAL_MENU_NAME] : ['미발계산기(신규·시험)', MIBAL2_LIVE_MENU_NAME] }),
+    F('china.edit',      '부족수량관리 편집(출고일·갱신·작업 마감·초기화·입고확인 수정)', 'china', 'func', 'china-mibal2.html', { editOf: 'china.mibal2', danger: 2 }),
     F('scan.view',       '입고 스캐너',           'scan',       'page', 'scan.html',              { menu: '입고 스캐너', danger: 1 }),
+    F('scan.edit',       '입고 스캐너 편집(전송·보류 해제·위치 기록)', 'scan', 'func', 'scan.html', { editOf: 'scan.view', danger: 1 }),
     F('products.view',   '상품 관리',             'products',   'page', 'products.html',          { menu: '상품 관리' }),
+    F('products.edit',   '상품 관리 편집(메모·기본정보·원가 저장, 올리기)', 'products', 'func', 'products.html', { editOf: 'products.view', danger: 1 }),
     F('supplies.view',   '비품 관리',             'supplies',   'page', 'supplies.html',          { menu: '비품 관리' }),
+    F('supplies.edit',   '비품 관리 편집(입출고·수정·발주)', 'supplies', 'func', 'supplies.html', { editOf: 'supplies.view', danger: 1 }),
     F('worktime.view',   '출퇴근 기록표',         'worktime',   'page', 'worktime.html',          { menu: '출퇴근 기록표' }),
+    F('worktime.edit',   '출퇴근 기록표 편집(기록·인원·시급·별도수당)', 'worktime', 'func', 'worktime.html', { editOf: 'worktime.view', danger: 1 }),
     F('calculator.view', '통합 계산기',           'calculator', 'page', 'calculator/index.html',  { menu: '통합 계산기' }),
+    F('calculator.edit', '통합 계산기 공용 설정 저장', 'calculator', 'func', 'calculator/index.html', { editOf: 'calculator.view' }),
     F('manual.view',     '업무 매뉴얼',           'manual',     'page', 'manual.html',            { menu: '업무 매뉴얼',
         menuAliases: ['업무 매뉴얼 및 도구'] }),   // 화면 이름 변경 2026-10-21('도구' 기능 삭제) — 저장된 dashboardMenu·memberMenuAccess 의 옛 이름은 그대로
+    F('manual.edit',     '업무 매뉴얼 편집(작성·수정·삭제·사진)', 'manual', 'func', 'manual.html', { editOf: 'manual.view' }),
     // 기안서(2026-11-05) — 근태사유서·사유서·시말서 작성·제출, 관리자 결재. 남의 기안서 읽기·결재는 규칙(ApprovalDocs)이 막는다(입장은 화면만)
     F('approval.view',   '기안서',                'approval',   'page', 'approval.html',          { menu: '기안서', rule: 'partial' }),
+    // 편집 = 작성·제출·회수·삭제·증빙 추가(관리자는 양식·기본 결재선). 결재(승인·반려·대결)는 편집과 따로 — 결재선에 든 사람이면 그대로(사용자 결정 2026-11-30)
+    F('approval.edit',   '기안서 편집(작성·제출·회수·삭제, 관리자 양식)', 'approval', 'func', 'approval.html', { editOf: 'approval.view', rule: 'partial' }),
     // 플랫폼 출고(2026-11-10 웹 이식) — 직진배송·에이블리 1·2단계 파일 만들기 + 로케이션 실적(ZikjinData)·봉 수(integrations/zabPacks) 전송.
     //   전송·공용 설정(persistent_data/shipPlatformSettings) 쓰기는 규칙이 이 기능으로 막는다. 전송 켜기(transmit)는 관리자만(규칙). 입장은 화면만
     F('ship.platform',   '플랫폼 출고',           'ship',       'page', 'ship.html',              { menu: '플랫폼 출고', danger: 1, rule: 'partial' }),
+    F('ship.edit',       '플랫폼 출고 편집(파일 만들기·전송·설정·원본)', 'ship', 'func', 'ship.html', { editOf: 'ship.platform', danger: 1, rule: 'partial' }),
 
     // 관리자 페이지 — 역할로 나눠 주지 않는다(mainConfig·adminPrivate 규칙이 isAdmin 이다)
     F('admin.view',      '설정·관리',             'admin',      'page', 'admin.html',             { menu: '설정·관리', grantable: false,
@@ -114,6 +129,9 @@ export const RETIRED_FEATURE_IDS = MIBAL2_LIVE ? ['china.mibal'] : [];
 export const FEATURE_BY_ID = Object.fromEntries(FEATURES.map(f => [f.id, f]));
 export const ALL_FEATURE_IDS = FEATURES.map(f => f.id);
 export const GRANTABLE_IDS = FEATURES.filter(f => f.grantable).map(f => f.id);
+// 보기/편집 짝(권한 개편 2) — EDIT_OF[편집 id] = 입장 id, EDIT_FOR[입장 id] = 편집 id
+export const EDIT_OF = Object.fromEntries(FEATURES.filter(f => f.editOf).map(f => [f.id, f.editOf]));
+export const EDIT_FOR = Object.fromEntries(FEATURES.filter(f => f.editOf).map(f => [f.editOf, f.id]));
 
 /** 예전 기본 메뉴 이름(menuAliases)이고 같은 페이지로 가는 메뉴면 지금 이름, 아니면 null. page = 링크 경로(linkPath). */
 export const renamedMenuName = (name, page) => {
@@ -147,9 +165,9 @@ export const PRESET_ROLES = {
     basic:    { name: '기본 직원',         order: 1, features: [...BASIC] },
     refill:   { name: '채우기 담당',       order: 2, features: [...BASIC, 'location.refill'] },
     location: { name: '로케이션 담당',     order: 3, features: [...BASIC, 'dash.quantity', ...LOCATION_ALL] },
-    inbound:  { name: '입고·중국 담당',    order: 4, features: [...BASIC, 'scan.view', 'products.view', 'supplies.view'] },
+    inbound:  { name: '입고·중국 담당',    order: 4, features: [...BASIC, 'scan.view', 'scan.edit', 'products.view', 'products.edit', 'supplies.view', 'supplies.edit'] },
     // 2026-11-10 플랫폼 출고 웹 이식 — 기본 직원 + 플랫폼 출고. ⚠️ 역할을 이미 저장한 설정(mainConfig.permRoles)에는 저절로 생기지 않는다(관리 화면에서 추가)
-    ship:     { name: '플랫폼 출고 담당',   order: 5, features: [...BASIC, 'ship.platform'] },
+    ship:     { name: '플랫폼 출고 담당',   order: 5, features: [...BASIC, 'ship.platform', 'ship.edit'] },
     bot:      { name: '자동화(시스템 계정)', order: 6, features: ['data.view', 'data.forecast'] }
 };
 export const DEFAULT_ROLE_ID = 'basic';

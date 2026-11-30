@@ -5,28 +5,28 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/f
 import { waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeFirebase, loadAppConfig, loadLeaveSchedule, loadPrivateConfig, applyPrivateConfig } from './config.js?v=f37aaf429f84-7da08469';
 import { displayCurrentDate, showToast } from './utils.js?v=65bb3512764f-e315797c';
-import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=c8c66d353f57-a84d3554';
-import { initializeAppListeners } from './app-listeners.js?v=f13e4734cd6e-60136d0c';
+import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=3dd44ee165b1-a84d3554';
+import { initializeAppListeners } from './app-listeners.js?v=5c33a0465048-60136d0c';
 import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { renderLongRunWarning } from './long-run-warn.js?v=5b49c7c10800-1d9ce55a';
-import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=06bbc88b1956-5cd27cd7';
+import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=13df9a493271-5cd27cd7';
 import { subscribeNotices, unsubscribeNotices } from './notice-logic.js?v=d3eff32efbc4-c08a5845';
 
 // ✅ 분리된 모듈 가져오기
-import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=f13e4734cd6e-be3588c4';
+import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=5c33a0465048-be3588c4';
 import { setupNotificationListeners } from './app-notifications.js?v=2ea8413ffd18-af702167';
-import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=c8c66d353f57-68f6c921';
-import { healYesterdayOnStartup } from './history-data-manager.js?v=c8c66d353f57-a9403e97';
+import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=3dd44ee165b1-68f6c921';
+import { healYesterdayOnStartup } from './history-data-manager.js?v=3dd44ee165b1-a9403e97';
 import { initWorkCalendarWidget } from './widget-calendar.js?v=c6c6aeb64375-58fcf375';
 import { subscribeLeaveSchedule, unsubscribeLeaveSchedule } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { subscribeEzadmin, unsubscribeEzadmin } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
 import { unsubscribeShipAuto } from './ship-auto-sync.js?v=18944e3040fa-fe881227';
 import { subscribeIncomingSchedule, unsubscribeIncomingSchedule } from './widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
-import { startSuppliesAlert, stopSuppliesAlert } from './supplies-alert-dash.js?v=3ed4b83fc4a4-e04c17d7';
+import { startSuppliesAlert, stopSuppliesAlert } from './supplies-alert-dash.js?v=b386df765fe4-e04c17d7';
 import { setShellContext, clearShellMenuCache, onBeforeLeaveSave } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { parseOpenHash } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
-import { resolve as resolvePerm, can, menuConfigOf } from './lib/perm.js?v=c1e53d91da8e-49afeea3';
+import { resolve as resolvePerm, can, menuConfigOf } from './lib/perm.js?v=512d710c6e6b-8fec5531';
 
 // 이 모듈은 대시보드(index)와 데이터 관리(history.html)가 함께 쓴다. 대시보드에서만 할 일은 이것으로 가른다.
 const IS_DASHBOARD = !!(document.body && document.body.dataset.shell === 'index');

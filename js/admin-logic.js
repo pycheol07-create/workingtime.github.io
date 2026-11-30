@@ -1,17 +1,17 @@
 // === js/admin-logic.js ===
 import { cleanPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { getAllDashboardDefinitions, readMenuItem } from './admin-ui.js?v=ad2529a2111d-6be52dcb';
-import { withBuiltinMenus } from './menu-catalog.js?v=8219e3fbbda6-bda14b1d';
+import { getAllDashboardDefinitions, readMenuItem } from './admin-ui.js?v=a1dce61b0951-6be52dcb';
+import { withBuiltinMenus } from './menu-catalog.js?v=88c6f872f513-bda14b1d';
 import { buildResignedEmails } from './lib/resigned-emails.js?v=8d914278963b-7abcef2d';
-import { resolve as resolvePerm, menuNamesFor } from './lib/perm.js?v=c1e53d91da8e-49afeea3';
-import { permFieldsForSave } from './lib/perm-model.js?v=84f63a17f29d-4f0ab0b3';
+import { resolve as resolvePerm, menuNamesFor } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { permFieldsForSave } from './lib/perm-model.js?v=5acd7b1efc47-80de1c55';
 import { collectTaskIds, applyTaskRenames, validateTaskNames, newTaskId } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { deletedTasks, purgeDeletedTasks, followWidgetTitles, takenDeletedNames, taskIdOfWidget, migrateDashboardTaskItems,
     withTaskWidgetCompat } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';
 
 // 권한 칸 — DOM 을 긁지 않고 권한 화면의 메모리 모델(js/lib/perm-model.js)에서 만든다(권한 개편 R-a).
 export const PERM_SAVE_KEYS = ['memberRoles', 'memberMenuAccess', 'permRoles', 'permAssign', 'permOverrides',
-    'permDefaultRole', 'permEnforce', 'permRev'];
+    'permDefaultRole', 'permEnforce', 'permRev', 'permSchema', 'permAdminDeny', 'permSchemaRev'];
 
 /** 팀원 탭에서 이메일만 고친 사람을 찾는다(같은 행 = 같은 이름, 시스템 계정은 같은 계정 이름).
  *  → { renames:[{from,to}], ambiguous }. ambiguous 면 저장을 막는다(admin.js) — 옛 이메일이 사라지면서 모르는 새 이메일이
@@ -224,8 +224,13 @@ export function collectConfigFromDOM(currentConfig, permModel = null, taskInfo =
     }
     newConfig.permAssign = { ...(newConfig.permAssign || {}) };
     newConfig.permOverrides = { ...(newConfig.permOverrides || {}) };
-    const dropPerm = (email) => { delete newConfig.permAssign[email]; delete newConfig.permOverrides[email]; };
+    newConfig.permAdminDeny = { ...(newConfig.permAdminDeny || {}) };
+    const dropPerm = (email) => { delete newConfig.permAssign[email]; delete newConfig.permOverrides[email]; delete newConfig.permAdminDeny[email]; };
     const systemEmails = new Set(newConfig.systemAccounts.map(a => String(a.email || '').toLowerCase()));
+    // 시스템 계정(업무마감봇·업무예상알림 프로필)은 관리자 제한을 두지 않는다 — 봇이 조용히 막히지 않게(권한 개편 2)
+    systemEmails.forEach(e => { delete newConfig.permAdminDeny[e]; });
+    // 관리자가 아니면 관리자 제한이 없다(모델이 비우지만 모델 없이 저장할 때도 같은 모양으로)
+    Object.keys(newConfig.permAdminDeny).forEach(e => { if ((newConfig.memberRoles || {})[e] !== 'admin') delete newConfig.permAdminDeny[e]; });
 
     // 퇴사자 이메일은 이 기본값 부여에서 제외한다.
     // 권한 화면에서 퇴사자를 뿌렸기 때문에, 제외하지 않으면 아래 루프가

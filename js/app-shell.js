@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=e496089a1dfb-1454a9a2"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=674f3d5aa71b-1454a9a2"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -20,7 +20,7 @@
 // 2026-11-27: 레일·메뉴 서랍의 '데이터 관리'에 마우스를 올리면 대시보드처럼 2차 메뉴(데이터 관리 화면 목록)가 옆에 펼쳐진다
 //   (js/history-flyout.js attachFlyout 한 벌, 마우스 화면만 — 처음 쓸 때 늦게 불러온다). 항목 → history.html#tab=…(같은 화면이면 해시만).
 
-import { visibleMenuFor } from './menu-catalog.js?v=8219e3fbbda6-bda14b1d';
+import { visibleMenuFor } from './menu-catalog.js?v=88c6f872f513-bda14b1d';
 import { PAGE_DEFAULTS, HOME_FILE, resolveMenuGroups, absUrl, pageFileOf, currentTitle, shellLinkTarget, buildDestinations, menuLabel } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { rank } from './hangul-search.js?v=081b2de73c15-baed8498';
 import { isAutomation, loadDismissed, addDismissed, pickPopup, findOpenModal, notiLink, notiLinkLabel, sortUnreadFirst } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';

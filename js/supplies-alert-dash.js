@@ -9,7 +9,7 @@
 // ⚠️ 새 요소에 role="dialog" · data-act 를 쓰지 않는다(업무마감봇 화면 보호).
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { can } from './lib/perm.js?v=c1e53d91da8e-49afeea3';
+import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
 import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { sidebarLinkTarget } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { mdw } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';

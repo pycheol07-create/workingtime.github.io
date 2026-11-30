@@ -13,8 +13,10 @@
 //   permRev          number                            저장마다 +1
 //   permEnforce      'warn'|'block'                    페이지 가드 모드(5단계)
 //   memberMenuAccess { email: [메뉴 이름] }            파생값(옛 코드 호환)
+//   permSchema       2                                 없거나 1 = 보기/편집 나누기 전(권한 개편 2, 2026-11-30)
+//   permAdminDeny    { email: [id] }                   관리자인데 막은 기능(관리자만 · 시스템 계정·관리자 전용은 불가)
 
-import { FEATURES, FEATURE_BY_ID, ALL_FEATURE_IDS, ACTION_MENU_NAMES, isFeatureId, childFeaturesOf } from './feature-catalog.js?v=b88b1c1e60c1-81ffd467';
+import { FEATURES, FEATURE_BY_ID, ALL_FEATURE_IDS, ACTION_MENU_NAMES, isFeatureId, childFeaturesOf, EDIT_FOR } from './feature-catalog.js?v=d867173fc4e3-66196886';
 
 const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 export const normEmail = (email) => String(email || '').trim().toLowerCase();
@@ -41,6 +43,29 @@ export const featureForMenuItem = (item) => {
         if (byLink) return byLink.id;
     }
     return featureByMenuName(item.name);
+};
+
+// ── 보기/편집 나누기(권한 개편 2) ──
+export const PERM_SCHEMA = 2;
+export const schemaOf = (cfg) => Number(cfg && cfg.permSchema) || 1;
+/** 옛 형식(permSchema<2) 목록 끌어올리기 — 입장 id 가 있으면 짝 편집 id 를 더한다(예전엔 들어가면 고칠 수도 있었다).
+ *  역할·allow·deny 세 목록에 같이 쓰면 '역할 ∪ allow − deny' 결과도 같은 규칙으로 끌어올려진다. 순서는 그대로, 중복 없음. */
+export const upgradeIds = (list) => {
+    const out = [];
+    for (const id of idList(list)) {
+        if (!out.includes(id)) out.push(id);
+        const ed = EDIT_FOR[id];
+        if (ed && !out.includes(ed)) out.push(ed);
+    }
+    return out;
+};
+const upIf = (cfg) => (schemaOf(cfg) < PERM_SCHEMA ? upgradeIds : idList);
+
+/** 관리자 제한 — 관리자인데 막은 기능(grantable 만 — 관리자 전용 admin.view 는 막을 수 없다). 모양이 틀리면 빈 목록. */
+export const adminDenyOf = (cfg, email) => {
+    const all = (cfg && cfg.permAdminDeny) || {};
+    const v = own(all, email) ? all[email] : null;
+    return idList(v).filter(grantable);
 };
 
 /** 역할 기능 ∪ allow − deny (deny 우선). 관리자 전용·모르는 id 는 버린다. */
@@ -108,11 +133,16 @@ export const resolve = (cfg, email, opts = {}) => {
     if (!e) return base;
     if (own(c.resignedEmails, e)) return { ...base, resigned: true, source: 'resigned' };
     const role = own(opts, 'role') ? opts.role : (c.memberRoles || {})[e];
-    if (role === 'admin') return { ...base, isAdmin: true, source: 'admin', set: new Set(ALL_FEATURE_IDS) };
+    if (role === 'admin') {
+        // 관리자 = 전체 − 관리자 제한(permAdminDeny). 칸이 없으면 예전처럼 전체(봇 계정 포함 — 시스템 계정은 저장 때 제한을 버린다)
+        const deny = new Set(adminDenyOf(c, e));
+        return { ...base, isAdmin: true, source: 'admin', set: new Set(ALL_FEATURE_IDS.filter(id => !deny.has(id))) };
+    }
     if (own(c.permAssign, e)) {
         const roleId = typeof c.permAssign[e] === 'string' ? c.permAssign[e] : '';
         const ov = overridesOf(c, e);
-        return { ...base, source: 'role', roleId, set: combine(roleFeatures(c.permRoles, roleId), ov.allow, ov.deny) };
+        const up = upIf(c);
+        return { ...base, source: 'role', roleId, set: combine(up(roleFeatures(c.permRoles, roleId)), up(ov.allow), up(ov.deny)) };
     }
     const legacy = legacyFeatures(c, e);
     if (legacy) return { ...base, source: 'legacy', set: legacy };
@@ -206,7 +236,7 @@ export const sameSet = (a, b) => {
 
 // 다른 화면이 셸에 넘길 메뉴 설정 — 권한 계산에 쓰는 칸만(이메일 키 원본을 캐시에 남기지 않는 것은 셸이 지킨다).
 export const PERM_CONFIG_KEYS = ['dashboardMenu', 'memberMenuAccess', 'memberRoles', 'resignedEmails',
-    'permRoles', 'permAssign', 'permOverrides', 'permDefaultRole', 'permRev', 'permEnforce'];
+    'permRoles', 'permAssign', 'permOverrides', 'permDefaultRole', 'permRev', 'permEnforce', 'permSchema', 'permAdminDeny', 'permSchemaRev'];
 export const menuConfigOf = (appConfig) => {
     const c = appConfig || {};
     const out = {};
