@@ -6,7 +6,7 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { terminate, clearIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { clearLocalCaches, FIRESTORE_CLEAR_FAILED_MSG } from './lib/local-caches.js?v=dd0883f5e13b-6584de42';
+import { clearLocalCaches, FIRESTORE_CLEAR_FAILED_MSG } from './lib/local-caches.js?v=2392e97b29e2-2b8f0af8';
 
 export function setupAuthListeners() {
 

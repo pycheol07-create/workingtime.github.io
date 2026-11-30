@@ -28,7 +28,7 @@
 //   같은 트랜잭션에서 공개 사본도 쓴다(읽기 둘을 먼저 하고 그다음 쓰기 — Firestore 트랜잭션 규칙).
 //   rev = 원본 문서의 rev(저장마다 +1, 이 파일이 처음부터 써 온 칸). 사본 rev 는 원본 rev 와 같게 둔다.
 // 이름: mainConfig.memberEmails(이름 → 이메일) 역매핑 → systemAccounts → '알 수 없음'. 이메일은 이력에 넣지 않는다.
-import { db, auth } from './firebase-init.js?v=df991b49355b-68a37bf2';
+import { db, auth } from './firebase-init.js?v=7663f422f4f2-68a37bf2';
 import { doc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {

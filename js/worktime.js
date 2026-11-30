@@ -13,7 +13,7 @@
 //     별도수당(2026-11-30) = { id, label, cny(위안, 빼면 음수), at, by } — 위안화 환산 금액에 더해 '합계(위안)' 를 만든다
 //   → 달마다 문서를 나눈다. 한 문서에 몇 년치를 쌓으면 화면을 열 때마다 전부 읽는다.
 
-import { initializeFirebase } from './config.js?v=242bb63abbe9-dd1665a9';
+import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome, onBeforeLeaveSave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { escapeHtml as esc, showConfirm } from './utils.js?v=65bb3512764f-e315797c';

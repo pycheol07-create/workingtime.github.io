@@ -23,7 +23,7 @@
 import { onAuthStateChanged, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, getDocs, getDocFromServer, collection, query, where, orderBy, limit, addDoc, setDoc, deleteDoc,
     runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { initializeFirebase, updateLeaveSchedule } from './config.js?v=242bb63abbe9-dd1665a9';
+import { initializeFirebase, updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { isPersistentLeaveType, OTHER_LEAVE_TYPE } from './state.js?v=c7f5fc984ef9-a2ce38c0';   // state.js 는 import 가 없어 이 화면에서 써도 앱 전체를 끌어오지 않는다
 import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=ba90ac6102a8-6bfd2204';

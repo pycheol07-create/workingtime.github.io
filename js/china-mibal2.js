@@ -53,6 +53,7 @@ import { createFixBar, afterClick } from './inbound-fix-bar.js?v=baa4e9239f99-10
 import { mibal2Access, MIBAL2_DENIED_MSG } from './lib/mibal2-access.js?v=6f7eedd4058c-15eed051';
 import { subscribeInbound, setupScanTools } from './china-mibal2-scan.js?v=f9a153190a95-895aaef7';
 import { setupLocMode } from './china-mibal2-loc.js?v=687dec82f987-d01edb35';
+import { createZoneFeed } from './zone-feed.js?v=734b0f70aac0-00071a5b';   // ZONE_ 공유 구독(열 때·위치값 받기 직전 한 벌)
 import { isMibal2Live } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
 import { liveDatesFrom } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { stableSig, ARCHIVE_COLL } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';
@@ -73,6 +74,8 @@ import { COLS_PICK_KEY, LEGACY_COLS_KEY, DEFAULT_ON, REQUIRED, pickableCols, nor
     COL_ORDER_KEY, normalizeOrder, orderFromStorage, serializeOrder, isDefaultOrder, moveCol, stepCol } from './lib/mibal2-cols.js?v=572b94a9239e-d28a8d4c';
 
 const { db, auth } = initializeFirebase();
+// ZONE_ 문서는 이 공유 구독 한 벌로 받는다(js/zone-feed.js, 2026-11-30) — 열 때(loadLocations)와 위치값 받기 직전(live loadSource)이 같은 구독을 쓴다
+const zoneFeed = db ? createZoneFeed(db) : null;
 const LIVE = isMibal2Live();   // 단독 운영인가(지금은 false — 에뮬레이터 시험 주소 ?emu=1&live=1 에서만 true)
 const ALL_GRACE_DAYS = 36500;  // live 작업 마감 계산용 — 유예를 사실상 끈다
 
@@ -257,10 +260,48 @@ async function loadEditedCells() {
     editedCells = snap.exists() ? (snap.data().cells || {}) : {};
 }
 async function loadLocations() {
-    // location.js:524 와 같은 범위(ZONE_ 문서). 한 번만 읽는다(실시간 구독 안 함). 대표 자리 규칙은 buildLocIndex.
-    const qs = await getDocs(query(collection(db, 'Locations'), where(documentId(), '>=', 'ZONE_'), where(documentId(), '<=', 'ZONE_\uf8ff')));
-    locIndex = buildLocIndex(qs.docs.map(ds => ({ id: ds.id, data: ds.data() || {} })));
+    // 로케이션관리와 같은 범위(js/zone-feed.js zoneQuery). 열 때 한 번 받아 쓴다(locIndex 는 중간에 바꾸지 않는다). 대표 자리 규칙은 buildLocIndex.
+    //   서버 확인된 자료를 기다린다(LOC_WAIT_MS). 넘기면 사본이 있으면 사본으로 그리고('서버 확인 전' 안내), 서버 확인되는 대로 한 번 다시 채워 다시 계산한다.
+    //   사본으로 보는 동안(locSynced=false)은 live 쓰기(스캐너 반영·중간 저장·마감·미발 기록)를 막는다 — 위치가 반영 자료에 들어가므로.
+    //   구독은 위치값 받기 직전(live loadSource)과 같이 쓰고 25분 쉬면 끊는다
+    try {
+        locIndex = buildLocIndex(await zoneFeed.whenSynced(LOC_WAIT_MS));
+        locSynced = true;
+        return;
+    } catch (e) {
+        if (!lateLocWait) {
+            lateLocWait = zoneFeed.whenSynced(0).then((docs) => {
+                locIndex = buildLocIndex(docs);
+                locSynced = true;
+                console.log('[mibal2] 로케이션 자료를 늦게 서버에서 받아 다시 계산');
+                showToast('✅ 로케이션 자료를 서버에서 받아 다시 계산했습니다');
+                recomputeAndRender();
+                if (locTools) locTools.refresh();
+            }).catch((e2) => { lateLocWait = null; console.warn('[mibal2] 로케이션 자료 늦은 받기 실패:', e2 && e2.code); });
+        }
+        const c = zoneFeed.peek();
+        if (c && c.docs.length) {
+            locIndex = buildLocIndex(c.docs);
+            console.warn('[mibal2] 로케이션 사본으로 표시(서버 확인 전) — 쓰기 막음');
+            showToast('⚠️ 로케이션 자료: 저장된 사본 표시 중 — 서버 확인 전(확인되면 다시 계산합니다)');
+            return;
+        }
+        throw e;
+    }
 }
+// 서버 확인 기다림 30초. 🧪 에뮬레이터 주소(localhost + ?emu=1 로 켠 탭)에서만 sessionStorage 'test.locWaitMs' 로 줄일 수 있다(tools/loc-cache-check.py)
+const LOC_WAIT_MS = (() => {
+    try {
+        if (['localhost', '127.0.0.1'].includes(location.hostname) && sessionStorage.getItem('useFirebaseEmulator') === '1') {
+            const v = Number(sessionStorage.getItem('test.locWaitMs'));
+            if (v > 0) return v;
+        }
+    } catch (e) { /* 기본값 */ }
+    return 30000;
+})();
+let locSynced = false;          // locIndex 가 서버 확인된 자료인가(사본이면 false — live 쓰기 막음)
+let lateLocWait = null;         // 시간을 넘긴 뒤 서버 확인을 기다리는 약속(한 번만)
+window.__mibal2LocState = () => ({ synced: locSynced, late: !!lateLocWait });   // 시험·점검용 — 참거짓뿐
 /**
  * 기존 미발(비교값). 수집기 loadOldInputs_ 도 같은 규칙.
  * '기존 화면의 미발' = tableData.mibalQty(china-stock-goods.js:2262). 이것은 어디에도 그대로 저장되지 않는다.
@@ -1758,9 +1799,10 @@ const sharedSigOf = (snaps) => stableSig(snaps.map(x => (x.exists() ? x.data() :
 async function loadLiveTools() {
     if (!LIVE) return null;
     try {
-        const mod = await import('./china-mibal2-live.js?v=51aa04a16382-9f0ef47d');
+        const mod = await import('./china-mibal2-live.js?v=19ee242eb54d-a657ec5e');
         return mod.startLive({
-            db, showToast, setLoading, errText,
+            db, zoneFeed, showToast, setLoading, errText,
+            locReady: () => locSynced,   // 로케이션 자료가 서버 확인된 것인가(사본이면 쓰기 막음)
             isAdmin: () => accessIsAdmin,
             memberName: () => myMemberName,
             myEmail: () => String((auth && auth.currentUser && auth.currentUser.email) || '').toLowerCase(),   // 긴급 문서 계약 칸(byEmail·enabledBy)에만

@@ -7,9 +7,9 @@
 // 기본정보 편집: 관리자만(D5). 같은 트랜잭션 헬퍼(버킷 + META rev + 이력, ver 비교).
 import { doc, getDoc, getDocs, collection, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { S, countRead, locOf, fmtDateTime, tsMs, applyLocalProduct, putLocalNote, noteHistory, supNameOfProduct } from './products-store.js?v=aea0e7b95eb8-44ec7d98';
-import { esc, toast, setHead, isLocOld } from './products.js?v=04287016d652-749f10a1';
-import { statusPill } from './products-list.js?v=04287016d652-ae157e02';
-import { renderCostCard, renderCostHistory } from './products-cost.js?v=04287016d652-b46a7823';
+import { esc, toast, setHead, isLocOld } from './products.js?v=f5fb82f264ad-749f10a1';
+import { statusPill } from './products-list.js?v=f5fb82f264ad-ae157e02';
+import { renderCostCard, renderCostHistory } from './products-cost.js?v=f5fb82f264ad-b46a7823';
 import { writeBucket, saveNote, NoteConflict } from './products-write.js?v=c12131c8d88b-699dc490';
 import { catalogBucketId, CATALOG_BUCKETS } from './lib/product-bucket.js?v=842897a6efab-a72f5a26';
 import { diffProduct, FIELD_LABEL, NAME_MAX, TEXT_MAX } from './lib/product-excel-rows.js?v=acc096d72726-b7ba4cab';

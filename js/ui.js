@@ -107,7 +107,7 @@ import {
     renderDashboardLayout,
     updateSummary,
     applyDynamicSidebar // ✨ 신규 임포트
-} from './ui-main.js?v=2ed184a0d434-d7b62405';
+} from './ui-main.js?v=c8c66d353f57-d7b62405';
 
 export {
     renderTaskAnalysis,
@@ -131,7 +131,7 @@ import {
     renderReportWeekly,
     renderReportMonthly,
     renderReportYearly
-} from './ui-history.js?v=2ed184a0d434-b575143a';
+} from './ui-history.js?v=c8c66d353f57-b575143a';
 
 export {
     renderWeeklyHistory,

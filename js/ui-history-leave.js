@@ -6,7 +6,7 @@ import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/
 // ✅ 엑셀 변환 함수 불러오기
 import { downloadLeaveLedgerExcel } from './history-excel.js?v=e8be3a9d5342-084171ab';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
-import { updateLeaveSchedule } from './config.js?v=242bb63abbe9-dd1665a9';
+import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 
 let currentYear = new Date().getFullYear();
 let fullLeaveConfig = {}; 

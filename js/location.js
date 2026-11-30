@@ -1,5 +1,5 @@
-import { initializeFirebase, loadAppConfig } from './config.js?v=242bb63abbe9-dd1665a9';
-import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, writeBatch, getDocs, query, where, documentId, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirebase, loadAppConfig } from './config.js?v=f37aaf429f84-7da08469';
+import { getFirestore, doc, setDoc, getDoc, getDocFromServer, collection, onSnapshot, writeBatch, getDocs, query, where, documentId, deleteField, serverTimestamp, waitForPendingWrites, terminate } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { escapeHtml as escAttr, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { cleanRaw, isCostCol, isDroppedHeader, supplierCodeOf } from './lib/sensitive-cols.js?v=e134acbb436b-50d4f3cd';
@@ -23,13 +23,14 @@ import { uploadStockView, ezStockView, stockSrcOf, countAuto, autoBadge } from '
 import { INCOMING_WAIT_MAX_MS, SHEET_REQ_DAILY_MAX, incomingReadAt, requestServerMs, judgeIncomingSnap, createRunGuard, guardedRun, once, waitTimeoutText } from './lib/incoming-wait.js?v=47c3cd807778-95e00b98';
 import { angleSizeOf, SERVER_DEFAULTS, makeRankers, isEtcLocObj } from './lib/loc-recommend.js?v=90dce1deb59d-df186d4d';
 import { comboOf, isExcludedSlot, slotDigits, parseCards } from './lib/loc-cards.js?v=436e88b31445-bac5ec02';   // 자리 → 'A-1' 조합(카드 이름·제외 조합 같은 규칙)
-import { initLocSetPanel } from './locset-panel.js?v=d64dd2391f86-fa73784a';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
+import { initLocSetPanel } from './locset-panel.js?v=e63ed01a706c-5ab2991f';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
 // 변경 추천 [처리함]이 옮긴 자리의 하루 표시(locRecMove)·오늘 재고 올리기 전 충돌 경고 — 계획·판정은 js/lib/locrec-apply.js
 import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesignatedEmpty } from './lib/locrec-apply.js?v=efd83832e415-5def8df3';
 import { dayKey as kstDayKey } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 // 마지막 출고일(integrations/locLastOut, 로케이션추천\최근출고.py) — 업로드 '마지막출고.배송일'과 더 최근 값으로 합친다(2026-11-20)
 import { normDay, parseLastOut, laterDay, ezLastOf, cleanupDecision } from './lib/last-out.js?v=36085d31f68f-09edcbbe';
 import { loadAll as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 목록 '공급처상품명' 열(2026-11-27, 기본 끔 — 켠 때만 읽음)
+import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';   // ZONE_ 범위 쿼리 한 벌(부족수량관리와 같은 글자)
 
 // 🔐 onclick="fn('...')" 안에 데이터를 넣을 때 반드시 통과시킬 것.
 //    작은따옴표만 막으면 상품명에 " < 역슬래시가 들어올 때 버튼이 동작하지 않거나
@@ -70,7 +71,17 @@ function isEtcLocation(d) {
     return String((d && d.category) || '피킹용').trim() === '기타' || /^비축/.test(id) || /^SAM/i.test(id);
 }
 
-const { db, auth } = initializeFirebase();
+// 오프라인 사본(IndexedDB) 사용(2026-11-30, 읽기 요금 줄이기) — 다시 열면 사본을 먼저 그리고 서버에서는 바뀐 문서만 받는다.
+//   그래서 화면이 '서버 확인 전' 일 수 있다 → 구독마다 서버 확인 여부를 기록하고(_syncState), Locations 쓰기는 확인된 뒤에만(requireSynced).
+//   구독은 로그인·입장 판정 뒤에 시작한다(로그아웃 PC 에서 사본이 그려지지 않게 — startRealtimeWhenAllowed). 사본은 로그아웃 때 지운다(js/lib/local-caches.js).
+//   로그아웃 상태 화면은 사본(IndexedDB)을 잡지 않는다 — 잡고 있으면 대시보드 로그아웃의 사본 지우기(clearIndexedDbPersistence)가 실패한다.
+//   그래서 이 브라우저에서 로그인한 채 이 화면을 연 적이 있을 때(LOC_PERSIST_KEY)만 사본을 켠다. 로그아웃을 보면 표시를 지우고,
+//   사본을 켠 화면이면 Firestore 를 닫은(terminate) 뒤 새로고침한다(다음은 메모리 캐시). 첫 로그인 뒤 처음 연 화면은 메모리 캐시다.
+//   표시는 로그아웃 때 js/lib/local-caches.js 도 지운다.
+const LOC_PERSIST_KEY = 'loc.fsPersist';
+const _persistOn = (() => { try { return localStorage.getItem(LOC_PERSIST_KEY) === '1'; } catch (e) { return false; } })();
+const { db, auth } = initializeFirebase({ persistent: _persistOn });
+window.__locPersistent = _persistOn;   // 시험용 — 참거짓뿐
 const LOC_COLLECTION = 'Locations';
 
 let originalData = []; 
@@ -283,9 +294,88 @@ function clearSyncError(key) {
     _renderSyncError();
 }
 
+// ── 서버 확인 여부(오프라인 사본, 2026-11-30) ──
+// 구독(key)별로 'cache'(사본만 — 서버 확인 전) | 'server'(서버와 맞음) | 'error'(구독이 끊김). 아직 안 받은 구독은 없음.
+// 하나라도 'cache' 면 위쪽에 '저장된 자료 표시 중 — 서버 확인 전' 띠. Locations 쓰기는 zones·config 가 'server' 일 때만.
+const _syncState = new Map();
+const _syncSeen = new Set();        // 첫 스냅샷을 받은 구독 — 그 뒤 문서 변화 없는(메타데이터만) 콜백은 다시 그리지 않는다
+const SYNC_WRITE_KEYS = ['zones', 'config'];
+const SYNC_WAIT_TEXT = '서버 자료를 확인하는 중입니다 — 잠시 뒤 다시 해 주세요.\n(인터넷 연결이 끊겼으면 연결된 뒤에. 계속되면 새로고침해 주세요)';
+function _renderCacheNote() {
+    const cacheOnly = [..._syncState.values()].includes('cache');
+    let el = document.getElementById('loc-cache-note');
+    if (!cacheOnly) { if (el) el.remove(); return; }
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'loc-cache-note';
+        el.setAttribute('role', 'status');
+        el.style.cssText = `position:fixed; left:0; right:0; z-index:2147483579; pointer-events:none;
+            padding:4px 12px; text-align:center; box-sizing:border-box;
+            background:var(--c-warn-soft,#FBF3E2); color:var(--c-warn-text,#7A5410); border-bottom:1px solid var(--c-warn,#C9932E);
+            font:600 12px/1.5 var(--font-sans,'SUIT','Noto Sans KR','Malgun Gothic',sans-serif);`;
+        el.textContent = '저장된 자료 표시 중 — 서버 확인 전 (재고 올리기·수정은 확인된 뒤에 됩니다)';
+        document.body.prepend(el);
+    }
+    const perm = document.getElementById('perm-gate-banner');
+    const err = document.getElementById('loc-sync-error');
+    const off = (perm ? perm.offsetHeight : 0) + (err ? err.offsetHeight : 0);
+    el.style.top = `calc(var(--as-h, 0px) + ${off}px)`;
+}
+/** 스냅샷을 받을 때 — 서버 확인 여부를 기록하고, 다시 그려야 하면 true(첫 스냅샷이거나 문서가 바뀜) */
+function takeSnapshot(key, snapshot) {
+    const prev = _syncState.get(key);
+    const next = snapshot.metadata.fromCache ? 'cache' : 'server';
+    _syncState.set(key, next);
+    if (prev !== next) _renderCacheNote();
+    if (!_syncSeen.has(key)) { _syncSeen.add(key); return true; }
+    return snapshot.docChanges().length > 0;
+}
+function markSyncError(key) {
+    _syncState.set(key, 'error');
+    _renderCacheNote();
+}
+const isSynced = (keys = SYNC_WRITE_KEYS) => keys.every(k => _syncState.get(k) === 'server');
+/** Locations 쓰기 전에 — 서버 확인 전이면 알리고 false(부르는 쪽은 멈춘다) */
+function requireSynced(keys = SYNC_WRITE_KEYS) {
+    if (isSynced(keys)) return true;
+    console.warn('[로케이션] 서버 확인 전이라 쓰기를 멈춤:', keys.map(k => `${k}=${_syncState.get(k) || 'none'}`).join(','));
+    showAlert(SYNC_WAIT_TEXT, { title: '잠시 뒤 다시 해 주세요' });
+    return false;
+}
+window.__locSyncState = () => Object.fromEntries(_syncState);   // 시험(tools/loc-cache-check.py)·점검용 — 값은 상태 글자뿐
+
+// ── 큰 덮어쓰기(업로드)의 끝 확인(2026-11-30 리뷰) ──
+// 오프라인 사본을 쓰면 서버에 닿지 못한 쓰기가 IndexedDB 에 남아, 연결되거나 다음에 화면을 열 때 뒤늦게 나간다(SDK 에 남은 쓰기를 보거나 버리는 기능은 없다).
+// 그래서 업로드의 쓰기는 WRITE_WAIT_MS 안에 서버 확인(commit·waitForPendingWrites)을 받아야 성공으로 보고, 넘기면 '끝나지 않았습니다' 안내를 낸다.
+// 업로드 중이거나 남은 쓰기가 있는 동안은 탭을 닫거나 새로고침할 때 브라우저 경고(beforeunload)를 띄운다.
+const WRITE_WAIT_MS = 60000;
+const UNFINISHED_TEXT = '업로드가 끝나지 않았습니다 — 망 확인 뒤 다시 올려 주세요.\n(남은 쓰기는 연결되면 이어서 나갑니다. 같은 파일을 다시 올려도 중복되지 않습니다)';
+let _writesBusy = 0;          // 업로드 진행 중인 수
+let _pendingTail = false;     // 시간을 넘겨 아직 서버 확인을 못 받은 쓰기가 남았는가
+function _watchPendingTail() {
+    if (_pendingTail) return;
+    _pendingTail = true;
+    waitForPendingWrites(db).then(() => { _pendingTail = false; }, () => { _pendingTail = false; });
+}
+/** p 가 WRITE_WAIT_MS 안에 안 끝나면 code 'write-timeout' 으로 throw(남은 쓰기는 지켜본다) */
+function _within(p) {
+    let t = null;
+    const timer = new Promise((_, no) => { t = setTimeout(() => { const e = new Error(UNFINISHED_TEXT); e.code = 'write-timeout'; no(e); }, WRITE_WAIT_MS); });
+    return Promise.race([p, timer]).finally(() => clearTimeout(t)).catch((e) => { if (e && e.code === 'write-timeout') _watchPendingTail(); throw e; });
+}
+const _commitWithin = (batch) => _within(batch.commit());
+/** 이 화면이 낸 쓰기가 모두 서버에 닿을 때까지(시간 제한) — 기다리지 않고 낸 쓰기(dupLocations 등)까지 */
+const _settleWrites = () => _within(waitForPendingWrites(db));
+window.addEventListener('beforeunload', (e) => {
+    if (_reloading) return;   // 로그아웃·계정 바뀜으로 새로고침할 때는 묻지 않는다(취소하면 닫힌 Firestore 로 남는다)
+    if (_writesBusy > 0 || _pendingTail) { e.preventDefault(); e.returnValue = ''; }
+});
+window.__locWritesBusy = () => ({ busy: _writesBusy, pending: _pendingTail });   // 시험용 — 숫자·참거짓뿐
+
 function setupRealtimeListenerB() {
-    onSnapshot(collection(db, 'ZikjinData'), (snapshot) => {
+    onSnapshot(collection(db, 'ZikjinData'), { includeMetadataChanges: true }, (snapshot) => {
         clearSyncError('zikjin');
+        if (!takeSnapshot('zikjin', snapshot)) return;   // 서버 확인만 바뀜 — 다시 그리지 않는다
         zikjinData = {};
         let maxAt = 0, rowCount = 0;
         snapshot.forEach(docSnap => {
@@ -319,10 +409,11 @@ function setupRealtimeListenerB() {
 
         updateZikjinInfoDisplay();
         applyFiltersAndSort();
-    }, (error) => { console.error("직진배송 오류:", error); showSyncError('zikjin', '플랫폼 출고', error); });
+    }, (error) => { console.error("직진배송 오류:", error); markSyncError('zikjin'); showSyncError('zikjin', '플랫폼 출고', error); });
 
-    onSnapshot(collection(db, 'WeeklyData'), (snapshot) => {
+    onSnapshot(collection(db, 'WeeklyData'), { includeMetadataChanges: true }, (snapshot) => {
         clearSyncError('weekly');
+        if (!takeSnapshot('weekly', snapshot)) return;
         weeklyData = {};
         snapshot.forEach(docSnap => { 
             let data = docSnap.data();
@@ -337,10 +428,11 @@ function setupRealtimeListenerB() {
             }
         });
         applyFiltersAndSort();
-    }, (error) => { console.error("주차별데이터 오류:", error); showSyncError('weekly', '주차별', error); });
+    }, (error) => { console.error("주차별데이터 오류:", error); markSyncError('weekly'); showSyncError('weekly', '주차별', error); });
 
-    onSnapshot(collection(db, 'IncomingData'), (snapshot) => {
+    onSnapshot(collection(db, 'IncomingData'), { includeMetadataChanges: true }, (snapshot) => {
         clearSyncError('incoming');
+        if (!takeSnapshot('incoming', snapshot)) return;
         incomingListMeta = { sheetAt: 0, appliedAt: 0 };
         snapshot.forEach(d => {
             const v = d.data() || {};
@@ -382,7 +474,7 @@ function setupRealtimeListenerB() {
         });
         if(document.getElementById('incoming-sidebar').classList.contains('open')) window.renderIncomingQueue();
         applyFiltersAndSort();
-    }, (error) => { console.error("입고예정데이터 오류:", error); showSyncError('incoming', '입고예정', error); });
+    }, (error) => { console.error("입고예정데이터 오류:", error); markSyncError('incoming'); showSyncError('incoming', '입고예정', error); });
 }
 
 // 🕒 재고 최신화 표시 (상단 헤더) — 파일 업로드 칸과 이지어드민 자동 칸을 따로 보여 준다(문구·색은 js/lib/ez-stock-view.js)
@@ -443,7 +535,7 @@ function setupLastOutListener() {
     onSnapshot(LAST_OUT_REF(), (snap) => {
         const data = snap.exists() ? snap.data() : null;
         _lastOut = data ? parseLastOut(data) : null;
-        _lastOutReady = true;
+        if (!snap.metadata.fromCache) _lastOutReady = true;   // 사본(서버 확인 전)이면 정리 때 서버에서 다시 읽는다(ensureLastOut)
         const sig = _lastOut && data ? String(data.codesJson || '') : '';
         if (sig === _lastOutSig) return;
         _lastOutSig = sig;
@@ -457,7 +549,7 @@ function setupLastOutListener() {
 async function ensureLastOut() {
     if (_lastOutReady) return;
     try {
-        const snap = await getDoc(LAST_OUT_REF());
+        const snap = await getDocFromServer(LAST_OUT_REF());
         if (!_lastOutReady) { _lastOut = snap.exists() ? parseLastOut(snap.data()) : null; _lastOutReady = true; }
     } catch (e) {
         console.warn('마지막 출고일 읽기 실패:', e && e.code);
@@ -760,10 +852,21 @@ function setupRealtimeListenerA() {
             if (typeof window.applyCustomTooltips === 'function') window.applyCustomTooltips();
         }
     }, (error) => { console.error("설정(INFO_CONFIG) 오류:", error); showSyncError('config', '설정', error); });
+    // INFO_CONFIG 서버 확인 여부만 따로 본다 — 같은 문서·같은 클라이언트의 구독은 SDK 가 한 번만 받으므로 읽기가 늘지 않는다.
+    //   (위 구독에 includeMetadataChanges 를 걸면 서버 확인만 바뀔 때도 머리글·표를 다시 그린다)
+    onSnapshot(doc(db, LOC_COLLECTION, 'INFO_CONFIG'), { includeMetadataChanges: true }, (snap) => {
+        const prev = _syncState.get('config');
+        _syncState.set('config', snap.metadata.fromCache ? 'cache' : 'server');
+        if (prev !== _syncState.get('config')) _renderCacheNote();
+    }, () => markSyncError('config'));
 
-    const qZones = query(collection(db, LOC_COLLECTION), where(documentId(), ">=", "ZONE_"), where(documentId(), "<=", "ZONE_\uf8ff"));
-    onSnapshot(qZones, (snapshot) => {
+    onSnapshot(zoneQuery(db), { includeMetadataChanges: true }, (snapshot) => {
         clearSyncError('zones');
+        if (!takeSnapshot('zones', snapshot)) {
+            // 문서는 그대로, 서버 확인만 바뀜 — 다시 그리지 않는다. 사본만 보던 사이 미뤄 둔 codeTag 자정 초기화는 지금
+            resetStaleCodeTags();
+            return;
+        }
         document.getElementById('firebase-guide').style.display = 'none';
         
         let tempLocMap = {}; 
@@ -803,19 +906,16 @@ function setupRealtimeListenerA() {
         _ezAutoSlots = countAuto(originalData);
         updateEzStockDisplay();
         
-        // ★ codeTag 자정 초기화 체크
-        const now = new Date();
-        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        // ★ codeTag 자정 초기화 체크 — 화면 표시는 늘 지우고, DB 초기화는 서버 확인된 뒤에만(resetStaleCodeTags)
+        const todayStart = _todayStartMs();
         originalData.forEach(loc => {
             if (loc.codeTag && loc.codeTagAt && loc.codeTagAt < todayStart) {
                 loc.codeTag = '';
                 loc.codeTagAt = 0;
-                // DB에서도 초기화 (비동기, 화면 렌더링 차단 안 함)
-                const zoneDocId = getZoneDocId(loc.id);
-                setDoc(doc(db, LOC_COLLECTION, zoneDocId), { [loc.id]: { codeTag: '', codeTagAt: 0 } }, { merge: true }).catch(() => {});
             }
         });
-        
+        resetStaleCodeTags();
+
         renderTableHeader(); 
         applyUrlSearchOnce();
         applyUrlOpenOnce();
@@ -829,13 +929,56 @@ function setupRealtimeListenerA() {
         
         const pop = document.getElementById('usage-popup');
         if (pop && pop.style.display === 'block') window.calculateAndRenderUsage();
-    }, (error) => { console.error("A창고 오류:", error); showSyncError('zones', 'A창고 로케이션', error); });
+    }, (error) => { console.error("A창고 오류:", error); markSyncError('zones'); showSyncError('zones', 'A창고 로케이션', error); });
 }
+
+const _todayStartMs = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(); };
+/** 어제 이전 codeTag 를 DB 에서도 지운다(비동기, 화면 렌더링 차단 안 함). 서버 확인 전(사본만)이면 하지 않는다 —
+ *  비교는 스냅샷 원본(rawLocMap). 사본만 보던 사이에는 서버 확인으로 넘어갈 때 다시 부른다. */
+function resetStaleCodeTags() {
+    if (!isSynced(['zones'])) return;
+    const todayStart = _todayStartMs();
+    for (const locId of Object.keys(rawLocMap)) {
+        const cur = rawLocMap[locId];
+        if (cur && cur.codeTag && cur.codeTagAt && cur.codeTagAt < todayStart) {
+            setDoc(doc(db, LOC_COLLECTION, getZoneDocId(locId)), { [locId]: { codeTag: '', codeTagAt: 0 } }, { merge: true }).catch(() => {});
+        }
+    }
+}
+
+// 실시간 구독은 로그인 + 입장 판정(js/page-gate.js 가 window.__perm 을 냄) 뒤에 한 번만 시작한다.
+//   로그아웃 상태면 판정이 안 나와 구독도 안 한다 → 오프라인 사본이 남아 있어도 화면에 그려지지 않는다.
+//   막힘(block) 판정이면 시작하지 않는다(안내 띠만인 warn 은 지금처럼 들여보낸다).
+//   시작한 뒤 계정이 바뀌거나 로그아웃되면 새로고침한다(다른 사람 화면에 앞 사람 자료가 남지 않게) — onAuthStateChanged 위쪽.
+let _listenUid = null;
+function startRealtimeWhenAllowed() {
+    onPerm((perm) => {
+        if (_listenUid || !perm) return;
+        const user = auth && auth.currentUser;
+        if (!user) return;
+        if (!canFeature(perm.page || 'location.view') && perm.mode === 'block') return;
+        _listenUid = user.uid;
+        setupRealtimeListenerA();
+        setupRealtimeListenerB();
+    });
+}
+let _reloading = false;
+onAuthStateChanged(auth, (user) => {
+    try { if (user) localStorage.setItem(LOC_PERSIST_KEY, '1'); else localStorage.removeItem(LOC_PERSIST_KEY); } catch (e) { /* 저장소 막힘 — 메모리 캐시로 남는다 */ }
+    if (_reloading) return;
+    if (!user && _persistOn) {
+        // 로그아웃 — 사본을 놓고(terminate) 새로고침한다. 새 화면은 메모리 캐시라 사본을 잡지 않는다(대시보드가 지울 수 있게)
+        _reloading = true;
+        const t = new Promise(ok => setTimeout(ok, 3000));
+        Promise.race([terminate(db).catch(() => {}), t]).finally(() => location.reload());
+        return;
+    }
+    if (_listenUid && (!user || user.uid !== _listenUid)) { _reloading = true; location.reload(); }
+});
 
 window.onload = () => {
     injectPuzzleStyle();
-    setupRealtimeListenerA();
-    setupRealtimeListenerB();
+    startRealtimeWhenAllowed();
     // 페어 캐시(OrderPairs·OrderStats 약 68문서)는 화면을 열 때 읽지 않는다(2026-11-04 Firestore 읽기 줄이기).
     //   쓰는 곳(입고대기 추천·일괄 적용·주문 분석 리포트)이 처음 필요할 때 window.ensureOrderPairsCache() 로 한 번 읽는다.
     // v4.4 종합 대시보드 UI는 제거됐으나, 대시보드의 '재고 회전율' 지표를 위해
@@ -1701,6 +1844,7 @@ function moveVisibleColumn(fromCol, toCol, placeAfter) {
 }
 
 async function saveVisibleColumnOrder(cols) {
+    if (!requireSynced()) return;
     try {
         await setDoc(doc(db, LOC_COLLECTION, 'INFO_CONFIG'), { visibleColumns: cols }, { merge: true });
         showToast('헤더 순서가 저장되었습니다.');
@@ -1786,6 +1930,7 @@ const locDigitCounts = () => {
 initLocSetPanel({ db, auth, combosOf: locCardCounts, digitCountsOf: locDigitCounts });
 
 window.saveHeaderSettings = async () => {
+    if (!requireSynced()) return;
     const checkboxes = document.querySelectorAll('.chk-header:checked');
     const checked = Array.from(checkboxes).map(cb => cb.value);
     // ★ 드래그로 정해둔 기존 순서를 보존 — 이미 보이던 컬럼은 현재 순서 유지, 새로 켠 컬럼만 뒤에 추가
@@ -2032,6 +2177,7 @@ function calcIncomingRecommendWith(code, excludeLocIds, planned) {
 // - 충돌 처리: 우선순위 높은 카드가 먼저 자리를 차지, 후순위 카드는 해당 자리를 제외하고 차순위 자리 재계산
 // - Firestore 저장 패턴은 기존 단일 선지정과 동일 (preAssigned, preAssignedCode 등)
 window.applyAllRecommendations = async function() {
+    if (!requireSynced(['zones', 'config', 'incoming'])) return;   // 지금 자리·입고대기를 서버와 맞춘 뒤에만(사본 기준으로 선지정하지 않게)
     try {
         await window.ensureOrderPairsCache();   // 추천 계산에 페어 캐시가 필요하다(화면을 열 때 읽지 않으므로)
         await locRecEnsure();                   // 오늘 변경 추천 예정 자리(권한 없는 화면은 이때 읽는다)
@@ -2591,6 +2737,7 @@ window.showCancelledPreAssignModal = function(items) {
 // ★ v3.96: 개별 선지정 해제
 window.releasePreAssign = async function(locId) {
     if (!locId) return;
+    if (!requireSynced()) return;
     if (!(await showConfirm(`[${locId}] 자리의 선지정을 해제하시겠습니까?`, { okText: '해제하기', danger: true }))) return;
     
     try {
@@ -2638,6 +2785,7 @@ window.releasePreAssign = async function(locId) {
 window.releaseAllCancelledPreAssigns = async function() {
     const items = window._cancelledPreAssignItems || [];
     if (items.length === 0) return;
+    if (!requireSynced()) return;
     if (window.__locBusy && !(await window.__locBusy.confirmIfUploading('일괄 수정'))) return;   // 업로드 중 확인
     if (!(await showConfirm(`총 ${items.length}건의 선지정을 모두 해제하시겠습니까?\n\n해제된 자리는 다시 빈 자리로 돌아갑니다.`, { okText: '모두 해제', danger: true }))) return;
     
@@ -2694,6 +2842,7 @@ window.saveCapacity2F = async function() {
     if (!input) return;
     const newVal = parseInt(input.value.replace(/,/g, ''), 10);
     if (isNaN(newVal) || newVal <= 0) { showAlert("올바른 수량을 입력해주세요."); return; }
+    if (!requireSynced()) return;
     try {
         await setDoc(doc(db, LOC_COLLECTION, 'INFO_CONFIG'), { capacity2F: newVal }, { merge: true });
         window.capacity2F = newVal;
@@ -3721,6 +3870,7 @@ window.handleRowClick = async function(event, locId) {
     if (window.isPreAssignMode && window.selectedPreAssignItem) {
         const loc = originalData.find(d => d.id === locId);
         if (!loc) return;
+        if (!requireSynced(['zones', 'config', 'incoming'])) return;   // 선지정·해제는 서버와 맞춘 자리·입고대기 상태로만
         const hasContent = (loc.code && loc.code !== loc.id && loc.code.trim() !== "") || (loc.name && loc.name.trim() !== "");
         
         const zoneDocId = getZoneDocId(locId);
@@ -4156,6 +4306,7 @@ const fileInputZikjin = document.getElementById('excel-upload-zikjin');
 if (fileInputZikjin) {
     fileInputZikjin.addEventListener('change', async function(e) {
         const file = e.target.files[0]; if (!file) return;
+        if (!requireSynced()) { e.target.value = ''; return; }
         window.showLoading('플랫폼 출고 파일을 읽는 중입니다...');
         try {
             const result = await universalExcelReader(file);
@@ -4174,6 +4325,7 @@ const fileInputWeekly = document.getElementById('excel-upload-weekly');
 if (fileInputWeekly) {
     fileInputWeekly.addEventListener('change', async function(e) {
         const file = e.target.files[0]; if (!file) return;
+        if (!requireSynced()) { e.target.value = ''; return; }
         window.showLoading('주차별 데이터를 분석 중입니다...');
         try {
             const result = await universalExcelReader(file);
@@ -4192,6 +4344,8 @@ const fileInputA = document.getElementById('excel-upload-a');
 if (fileInputA) {
     fileInputA.addEventListener('change', async function(e) {
         const file = e.target.files[0]; if (!file) return;
+        // 서버 확인 전(사본만)이면 시작하지 않는다 — '그대로인 자리 건너뛰기'(rawLocMap 비교)가 사본의 옛 값으로 틀리지 않게
+        if (!requireSynced()) { e.target.value = ''; return; }
         // 머리줄 [오늘 재고 올리기] — 덮어쓰기라 파일을 고른 뒤 한 번 더 묻는다(취소하면 아무것도 쓰지 않는다).
         // 파일을 먼저 읽어(읽기만, 쓰기 없음) 몇 줄을 덮어쓰는지 확인창에 보여 준다(UX 개선 7번).
         window.showLoading('오늘 재고 파일을 읽는 중입니다...');
@@ -4209,6 +4363,7 @@ if (fileInputA) {
                 if (_mvConf.length && !(await showConfirm(uploadConflictText(_mvConf)))) return;
                 if (!(await showConfirm(`오늘 재고 파일 「${file.name}」 ${result.rows.length.toLocaleString()}줄로 기존 로케이션 재고를 덮어씁니다.\n(파일에 없는 자리의 재고는 비워집니다 · 선지정된 자리는 보호됩니다)\n\n계속할까요?`,
                     { title: '로케이션 재고를 덮어쓸까요?', okText: '덮어쓰기', danger: true }))) return;
+                if (!requireSynced()) return;   // 확인창을 기다리는 사이 연결이 끊겼을 수 있다 — 업로드 상태 기록 전에 다시 본다
                 window.showLoading('일일 재고/상품 데이터를 최신화 중입니다...');
                 // 다른 사람 화면에 '오늘 재고 올리는 중' 띠 — 끝나면 done/failed. 기록 실패는 업로드를 막지 않는다
                 // 시작 기록은 트랜잭션 — 두 사람이 확인창을 동시에 눌러도 한쪽만 통과한다(남은 쪽은 여기서 막힘)
@@ -4217,8 +4372,8 @@ if (fileInputA) {
                 let _upOk = false;
                 try { _upOk = (await updateDatabaseA(result.rows, 'daily')) === true; }
                 finally { window.__locBusy.end(_upOk); }
-                // 🕒 데이터 최신화 시각 기록 (헤더 표시용)
-                try { await setDoc(doc(db, LOC_COLLECTION, 'INFO_CONFIG'), { lastDataUpdate: Date.now() }, { merge: true }); } catch(_) {}
+                // 🕒 데이터 최신화 시각 기록 (헤더 표시용) — 반영에 성공했을 때만
+                if (_upOk) { try { await _within(setDoc(doc(db, LOC_COLLECTION, 'INFO_CONFIG'), { lastDataUpdate: Date.now() }, { merge: true })); } catch(_) {} }
             }
             else { window.hideLoading(); _showUploadDiagnosisAlert(result.diagnosis, 'daily'); }
         } catch(err) { window.hideLoading(); console.error('오늘 재고 파일 처리 실패:', _errCode(err)); showAlert(`오늘 재고 파일을 읽거나 반영하지 못했습니다.\n파일 형식(xlsx·csv)과 인터넷 연결을 확인한 뒤 같은 파일을 다시 올려 주세요.\n(오류 코드: ${_errCode(err)})`, { isError: true, title: '파일을 반영하지 못했습니다' }); }
@@ -4230,6 +4385,7 @@ const fileInputPerm = document.getElementById('excel-upload-permanent');
 if (fileInputPerm) {
     fileInputPerm.addEventListener('change', async function(e) {
         const file = e.target.files[0]; if (!file) return;
+        if (!requireSynced()) { e.target.value = ''; return; }
         // 덮어쓰기라 파일을 읽은 뒤 검사하고 한 번 더 묻는다('오늘 재고 올리기'와 같은 방식 · js/lib/upload-check.js)
         window.showLoading('도면(동/위치) 파일을 읽는 중입니다...');
         try {
@@ -4244,6 +4400,7 @@ if (fileInputPerm) {
                 const newCnt = newLocIds(result.rows, originalData.map(d => d.id)).length;
                 if (!(await showConfirm(`도면 파일 「${file.name}」 ${chk.valid.toLocaleString()}줄로 동/위치/칸수를 덮어씁니다 · 없던 로케이션 ${newCnt.toLocaleString()}개가 새로 생깁니다.\n\n계속할까요?`,
                     { title: '도면 데이터를 덮어쓸까요?', okText: '덮어쓰기', danger: true }))) return;
+                if (!requireSynced()) return;
                 window.showLoading('도면(동/위치) 영구 데이터를 덮어쓰기 세팅 중입니다...');
                 const _bg = await window.__locBusy.begin('permanent');
                 if (_bg.busy) { window.hideLoading(); showAlert(uploadBlockText(_bg.busy)); return; }
@@ -4271,6 +4428,7 @@ const fileInputOrders = document.getElementById('excel-upload-orders');
 if (fileInputOrders) {
     fileInputOrders.addEventListener('change', async function(e) {
         const file = e.target.files[0]; if (!file) return;
+        if (!requireSynced()) { e.target.value = ''; return; }
         window.showLoading('주문 데이터를 분석 중입니다...');
         try {
             const result = await universalExcelReader(file);
@@ -4322,6 +4480,8 @@ async function fetchExistingProcessedOrders(keyMap) {
 
 // 주문 데이터 처리: 중복 검사 → 신규만 자동 누적 저장
 window.processOrderData = async function(rows) {
+    // 처리한 주문·짝 통계를 읽어 누적한다 — 사본만이면(오프라인 getDocs) 중복 판정이 틀린다
+    if (!requireSynced()) { window.hideLoading(); return; }
     try {
         window.showLoading('주문번호별로 그룹화 중...');
         // 1. 주문번호별 그룹화
@@ -4678,6 +4838,7 @@ window.openOrderAnalysisReport = async function() {
 
 // 누적 데이터 전체 초기화
 window.resetOrderAnalysis = async function() {
+    if (!requireSynced()) return;
     if (!(await showConfirm('함께 팔리는 상품 조합·통계·처리한 주문 기록이 모두 지워집니다. 되돌릴 수 없습니다. 계속할까요?',
         { title: '누적 데이터를 초기화할까요?', okText: '계속', danger: true }))) return;
     // 지워질 건수 — 이미 불러 둔 요약(_cachedOrderMeta)에 있을 때만 붙인다(여기서 새로 읽지 않음)
@@ -4712,7 +4873,10 @@ window.resetOrderAnalysis = async function() {
 
 async function updateDatabaseB(rows, collectionName, inputElement, silent = false) {
     let label = collectionName === 'ZikjinData' ? '플랫폼 출고' : (collectionName === 'WeeklyData' ? '주차별' : '데이터');
+    _writesBusy++;
     try {
+        // 서버 확인 전이면 멈춘다 — 아래 getDocs 가 사본을 읽어 남길 문서를 잘못 고르지 않게(오프라인이면 쓰기도 끝나지 않는다)
+        if (!isSynced()) { const err = new Error(SYNC_WAIT_TEXT); err.code = 'not-synced'; throw err; }
         // 걸러내기를 지우기보다 먼저 — 상품코드가 있는 줄이 하나도 없으면 기존 데이터를 지우지 않고 멈춘다(2026-10-20)
         const validRows = rows.filter(row => codeOfRowB(row));
         if (validRows.length === 0) {
@@ -4742,14 +4906,14 @@ async function updateDatabaseB(rows, collectionName, inputElement, silent = fals
             const batch = writeBatch(db);
             staleDocs.forEach(d => batch.delete(d.ref));
             setChunks(batch);
-            await batch.commit();
+            await _commitWithin(batch);
         } else {
             const delBatch = writeBatch(db);
             querySnapshot.docs.forEach(d => delBatch.delete(d.ref));
-            await delBatch.commit();
+            await _commitWithin(delBatch);
             const batch = writeBatch(db);
             setChunks(batch);
-            await batch.commit();
+            await _commitWithin(batch);
         }
 
         // 📌 전송 기록 메타 저장(언제/얼마나) — 플랫폼 출고·주차별
@@ -4757,24 +4921,29 @@ async function updateDatabaseB(rows, collectionName, inputElement, silent = fals
             const metaKey = collectionName === 'ZikjinData' ? 'zikjinMeta'
                 : (collectionName === 'WeeklyData' ? 'weeklyMeta' : null);
             if (metaKey) {
-                await setDoc(doc(db, LOC_COLLECTION, 'INFO_CONFIG'),
-                    { [metaKey]: { at: Date.now(), count: validRows.length } }, { merge: true });
+                await _within(setDoc(doc(db, LOC_COLLECTION, 'INFO_CONFIG'),
+                    { [metaKey]: { at: Date.now(), count: validRows.length } }, { merge: true }));
             }
         } catch (e) { console.warn('전송 기록 메타 저장 실패:', e); }
+        await _settleWrites();
 
         if (!silent) showToast(`[${label}] 저장 완료 — ${validRows.length}건을 ${chunkCount}번의 쓰기로 반영했습니다.`);
         
     } catch (error) { 
         console.error(`${label} 실패:`, error); 
-        if (!silent) await showAlert(`${label} 중 오류가 발생했습니다.`, { isError: true, title: '저장하지 못했습니다' }); 
+        if (!silent) await showAlert(error && error.code === 'write-timeout' ? UNFINISHED_TEXT : `${label} 중 오류가 발생했습니다.`, { isError: true, title: '저장하지 못했습니다' }); 
         throw error; 
     } finally { 
+        _writesBusy--;
         if(inputElement && !silent) inputElement.value = ''; 
         if (!silent) window.hideLoading(); 
     }
 }
 
 async function updateDatabaseA(rows, mode = 'daily') {
+    // 안전장치 — 아래 '그대로인 자리 건너뛰기'·빈 자리 비우기는 지금 화면 자료(originalData·rawLocMap)를 기준으로 한다. 사본만이면 멈춘다
+    if (!requireSynced()) { window.hideLoading(); return false; }
+    _writesBusy++;   // 아래 try 의 finally 에서 내린다(그 앞 dupLocations 부분은 기다림 없음)
     const totalRows = rows.length;
 
     // 🔎 '한 로케이션에 2+ 상품' 충돌 감지 (업로드 행 기준; 저장 시 같은 로케이션은 마지막 행만 남아 충돌이 사라지므로 여기서 포착)
@@ -4830,7 +4999,7 @@ async function updateDatabaseA(rows, mode = 'daily') {
         console.log('customHeaders:', customHeaders.length, '개 →', customHeaders);
         
         if (hasNewHeader) {
-            await setDoc(doc(db, LOC_COLLECTION, 'INFO_CONFIG'), { excelHeaders: newHeaders }, { merge: true });
+            await _within(setDoc(doc(db, LOC_COLLECTION, 'INFO_CONFIG'), { excelHeaders: newHeaders }, { merge: true }));
             window.excelHeaders = newHeaders;
             window.__excelHeadersHadDropped = false;
         }
@@ -5155,13 +5324,13 @@ async function updateDatabaseA(rows, mode = 'daily') {
             currentBatchLocCount++;
             
             if (currentBatchLocCount >= 200) { 
-                await batch.commit(); 
+                await _commitWithin(batch); 
                 batch = writeBatch(db); 
                 currentBatchLocCount = 0; 
             }
         }
         if (currentBatchLocCount > 0) {
-            await batch.commit();
+            await _commitWithin(batch);
         }
         
         // v4.4: 2F SKU 데이터 Firestore에 저장 (daily 모드에서만)
@@ -5175,7 +5344,7 @@ async function updateDatabaseA(rows, mode = 'daily') {
                     savedAt: new Date(),
                     sourceDate: toDateStr()
                 };
-                await setDoc(doc(db, 'artifacts', 'team-work-logger-v2', 'locationStock', 'twoFloorLatest'), twoFloorData);
+                await _within(setDoc(doc(db, 'artifacts', 'team-work-logger-v2', 'locationStock', 'twoFloorLatest'), twoFloorData));
                 console.log('[v4.4] 2F SKU 데이터 저장 완료: SKU', twoFloorCodes.size, '개 / 총 재고', twoFloorStockSum);
                 twoFloorMsgPart = `\n(2F 상품 ${twoFloorCodes.size}종 / 재고 ${twoFloorStockSum.toLocaleString()}장도 별도 집계됨)`;
                 
@@ -5203,6 +5372,8 @@ async function updateDatabaseA(rows, mode = 'daily') {
             }, 2000);  // onSnapshot으로 originalData 반영될 시간 확보
         }
         
+        await _settleWrites();   // 기다리지 않고 낸 쓰기(dupLocations 등)까지 서버에 닿았는지
+
         let _secNote = '';
         if (_droppedCostHeaders.length) _secNote += `\n(보안: 원가 열(${_droppedCostHeaders.join(', ')})은 저장하지 않았습니다)`;
         if (_supplierNamesRemoved) _secNote += `\n(보안: 공급처명·거래처 열의 이름 값 ${_supplierNamesRemoved}건을 지웠습니다 — 그 열은 코드만 저장)`;
@@ -5222,9 +5393,11 @@ async function updateDatabaseA(rows, mode = 'daily') {
         return true;   // 성공 — 업로드 상태(계약 B) done 판정용
     } catch (error) { 
         console.error("실패:", error); 
+        if (error && error.code === 'write-timeout') { showAlert(UNFINISHED_TEXT, { isError: true, title: '업로드가 끝나지 않았습니다' }); return false; }
         showAlert(`로케이션 데이터를 반영하지 못했습니다. 일부만 반영됐을 수 있습니다.\n인터넷 연결을 확인한 뒤 같은 파일을 다시 올려 주세요(다시 올려도 중복되지 않습니다).\n계속되면 관리자에게 아래 오류 코드를 알려 주세요.\n(오류 코드: ${_errCode(error)})`, { isError: true, title: '반영하지 못했습니다' }); 
         return false;
     } finally { 
+        _writesBusy--;
         if(document.getElementById('excel-upload-a')) document.getElementById('excel-upload-a').value = ''; 
         if(document.getElementById('excel-upload-permanent')) document.getElementById('excel-upload-permanent').value = ''; 
         window.hideLoading(); 
@@ -5244,11 +5417,16 @@ async function updateDatabaseA(rows, mode = 'daily') {
 //   - 상세 로그는 DeprecatedLog 컬렉션에 저장
 window.cleanupDeprecatedPairs = async function() {
     console.log('[cleanup] 단종 페어 정리 시작...');
-    
+    // 재고·입고대기·설정을 서버와 맞춘 뒤에만(사본 기준이면 아직 팔리는 상품을 단종으로 볼 수 있다) — 조용히 건너뛴다
+    if (!isSynced(['zones', 'config', 'incoming'])) {
+        console.warn('[cleanup] 서버 확인 전이라 정리 건너뜀(다음 업로드 때 다시).');
+        return;
+    }
+
     try {
         await ensureLastOut();   // 이지어드민 마지막 출고일 — 30일 안에 나간 상품은 지우지 않는다(cleanupDecision 'keep-ez')
         // 안전장치(2026-11-20): 마지막 출고일 문서를 못 읽었거나 없으면 이 회차 정리를 건너뛴다 — 보호 없이 넓어진 날짜 기준(형식 맞춤)으로 지우지 않게
-        if (!_lastOut) {
+        if (!_lastOutReady || !_lastOut) {   // 사본 값(서버 확인 전)으로는 정리하지 않는다
             console.warn('[cleanup] 이지어드민 마지막 출고일을 읽지 못해 정리 건너뜀(다음 업로드 때 다시).');
             return;
         }
@@ -5615,7 +5793,13 @@ window.copyLocationToClipboard = async (event, locId) => {
         window.handleRowClick(event, locId);
         return;
     }
-    
+    // 서버 확인 전(사본만)이면 예약(쓰기)은 하지 않고 복사만 한다
+    if (!isSynced()) {
+        try { await navigator.clipboard.writeText(locId); } catch (e) { /* 복사 막힘 */ }
+        showToast(`[${locId}] 복사만 했습니다 — 서버 확인 전이라 예약은 하지 않았습니다(잠시 뒤 다시)`, 4000);
+        return;
+    }
+
     try {
         const zoneDocId = getZoneDocId(locId);
         const docRef = doc(db, LOC_COLLECTION, zoneDocId);
@@ -5674,6 +5858,7 @@ function showToast(message, ms) {
 window.addSingleLocationFromSetting = async () => {
     const inputObj = document.getElementById('setting-new-loc'); const newId = inputObj.value.trim().toUpperCase();
     if (!newId) { showAlert("로케이션 번호를 입력하세요."); return; }
+    if (!requireSynced()) return;
     try {
         const zoneDocId = getZoneDocId(newId);
         const docRef = doc(db, LOC_COLLECTION, zoneDocId); 
@@ -5688,6 +5873,7 @@ window.deleteSelectedLocations = async () => {
     // 가상 스크롤이라 화면에 그려진 줄만 querySelectorAll 에 잡힌다 → 선택 집합을 쓴다
     const checkedIds = [...VS.checkedIds];
     if (checkedIds.length === 0) { showAlert("삭제할 대상을 선택하세요."); return; }
+    if (!requireSynced()) return;
     if (window.__locBusy && !(await window.__locBusy.confirmIfUploading('일괄 수정'))) return;   // 업로드 중 확인
     const _preview = checkedIds.slice(0, 5).join(', ') + (checkedIds.length > 5 ? ` 외 ${checkedIds.length - 5}개` : '');
     if (!(await showConfirm(`선택한 로케이션 ${checkedIds.length}개를 삭제합니다. 되돌릴 수 없습니다.\n대상: ${_preview}\n(그 자리의 재고·선지정 정보도 함께 지워집니다)\n\n삭제할까요?`,
@@ -5750,6 +5936,7 @@ window.applyLocBulkEdit = async function () {
     const exist = new Set(originalData.map(l => l.id));
     const ids = [...VS.checkedIds].filter(id => exist.has(id));
     if (ids.length === 0) { showAlert('수정할 로케이션을 먼저 선택하세요.'); return; }
+    if (!requireSynced()) return;
 
     const useDong = document.getElementById('loc-bulk-use-dong')?.checked;
     const usePos = document.getElementById('loc-bulk-use-pos')?.checked;
@@ -6042,6 +6229,7 @@ function _ttRenderTabs(tip, key, activeTab) {
         btn.addEventListener('click', async (e) => {
             e.stopPropagation();
             if (!(await showConfirm('설명을 기본값으로 복원하시겠습니까?', { okText: '복원', danger: true }))) return;
+            if (!requireSynced()) return;
             delete customTooltips[key + '__desc'];
             try {
                 await setDoc(doc(db, LOC_COLLECTION, 'INFO_CONFIG'), { customTooltips }, { merge: true });
@@ -6197,6 +6385,7 @@ function _ttShowEditor(tip, key, target) {
     
     tabBody.querySelector('.tt-btn-save').addEventListener('click', async (e) => {
         e.stopPropagation();
+        if (!requireSynced()) return;   // 툴팁 전체(customTooltips)를 덮어쓰므로 서버와 맞춘 값 위에서만
         // ★ v3.56: \n (엔터) → <br> 자동 변환 후 저장
         const rawVal = textarea.value.trim();
         const newVal = rawVal.replace(/\r?\n/g, '<br>');

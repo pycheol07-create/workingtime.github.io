@@ -1,6 +1,6 @@
 // === js/config.js ===
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, setDoc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, setDoc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { connectEmulatorsIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { MIBAL2_LIVE, MIBAL2_MENU_NAME, MIBAL2_OLD_MENU_NAME } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';   // 신규 부족수량관리 단독 운영 때 기본 메뉴(지금 false)
@@ -50,10 +50,36 @@ export const applyPrivateConfig = (config, privateData) => {
     return config;
 };
 
-export const initializeFirebase = () => {
+// 탭 공유 기록(persistentMultipleTabManager)은 localStorage 에 쓴다 — 큰 이력 캐시가 사이트 한도를 채우면 Firestore 가 멈춘다.
+// js/china-stock-config.js freeLocalStorageForTabs 와 같은 일·같은 상한(history-data-manager.js HISTORY_CACHE_MAX_CHARS 와 같은 값).
+const HISTORY_CACHE_MAX_CHARS = 2000000;
+function freeLocalStorageForTabs() {
+    try {
+        const v = localStorage.getItem('historyDataCache');
+        if (v && v.length > HISTORY_CACHE_MAX_CHARS) {
+            localStorage.removeItem('historyDataCache');
+            localStorage.removeItem('historyDataCacheTime');
+            console.warn('[config] 큰 이력 캐시를 지웠습니다(저장공간 확보):', v.length);
+        }
+    } catch (e) { /* 저장소를 못 쓰면 Firestore 가 메모리 캐시로 넘어간다 */ }
+}
+
+// persistent: true 면 오프라인 사본(IndexedDB)을 쓴다 — 로케이션관리(js/location.js)만 켠다(2026-11-30, 다시 열 때 바뀐 문서만 받기).
+//   옵션 없이 부르면 예전과 똑같다(메모리 캐시). 사본은 로그아웃 때 js/lib/local-caches.js 가 지운다.
+export const initializeFirebase = ({ persistent = false } = {}) => {
     try {
         const app = initializeApp(firebaseConfig);
-        db = getFirestore(app);
+        if (persistent) {
+            freeLocalStorageForTabs();
+            try {
+                db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+            } catch (e) {
+                console.warn('Firestore 로컬 캐시 미적용(폴백):', e);
+                db = getFirestore(app);
+            }
+        } else {
+            db = getFirestore(app);
+        }
         auth = getAuth(app);
         // 🧪 로컬에서 ?emu=1 로 열었을 때만 에뮬레이터로 돌린다(첫 읽기·쓰기보다 먼저 불러야 한다).
         //    운영(GitHub Pages)에서는 hostname 검사에 걸려 아무 일도 하지 않는다.

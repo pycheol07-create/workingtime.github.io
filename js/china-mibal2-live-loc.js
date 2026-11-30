@@ -9,7 +9,8 @@
 // 위치값 엑셀의 옵션추가항목1 원천 = 로케이션관리(Locations ZONE_*)의 rawData '옵션추가항목1' 칸 하나(공급처 등 다른 칸은 꺼내지 않음,
 //   앱\채우기자동화\수집.py opt1_from_fields 와 같은 순서). 마지막 업로드(locationStock/uploadStatus 의 끝난 시각)가 LOC_STALE_DAYS 일보다
 //   오래됐거나 모르면(업로드 중·실패 포함) 받기를 막는다.
-import { doc, getDoc, getDocs, setDoc, collection, query, where, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, getDoc, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
 import { buildLocIndex } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { locSourceOf, locFreshMsOf, locStaleReason } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';
 import { locPartsArr, mergeCsvLocs } from './lib/loc-mode.js?v=cbf323cf3e0b-33e59b85';
@@ -26,17 +27,17 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const mdhm = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 
 export function setupLiveLoc(ctx) {
-    const { db, showToast, setLoading, errText } = ctx;
+    const { db, zoneFeed, showToast, setLoading, errText } = ctx;
     let locTools = null;
     const $ = (id) => document.getElementById(id);
 
     // ── 옵션추가항목1 원천(로케이션관리) ──
     async function loadSource() {
-        const [qs, us] = await Promise.all([
-            getDocs(query(collection(db, 'Locations'), where(documentId(), '>=', 'ZONE_'), where(documentId(), '<=', 'ZONE_'))),
+        // ZONE_ 는 부족수량관리 화면의 공유 구독(js/zone-feed.js — 서버 확인된 최신 자료)으로. ctx 에 없으면 지금처럼 한 번 읽는다
+        const [zoneDocs, us] = await Promise.all([
+            zoneFeed ? zoneFeed.whenSynced() : getDocs(zoneQuery(db)).then(qs => qs.docs.map(d => ({ id: d.id, data: d.data() || {} }))),
             getDoc(doc(db, UPLOAD_STATUS_PATH)).catch(() => null)
         ]);
-        const zoneDocs = qs.docs.map(d => ({ id: d.id, data: d.data() || {} }));
         const map = locSourceOf(zoneDocs, buildLocIndex(zoneDocs));
         const fresh = locFreshMsOf(us && us.exists() ? us.data() : null);   // 로케이션관리 업로드 상태의 끝난 시각만
         const reason = locStaleReason(fresh, Date.now());

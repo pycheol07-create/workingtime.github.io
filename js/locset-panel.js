@@ -25,7 +25,7 @@
 // 탭을 열 때마다 읽는다(getDoc). 저장 안 한 변경은 ①·② 를 따로 센다 — 다른 탭으로 가거나 창을 닫거나 페이지를 떠날 때 묻는다.
 // 원문 문자열은 textContent 로만 넣는다.
 
-import { doc, getDoc, setDoc, updateDoc, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { canFeature, currentPerm } from './feature-gate.js?v=7eaa46dbb8e9-a5458f75';
 import { showConfirm } from './utils.js?v=65bb3512764f-e315797c';
@@ -38,6 +38,12 @@ import {
 
 const PANE = 'recommend';
 const INFO_PATH = ['Locations', 'INFO_CONFIG'];
+// 저장 전에 서버에 닿는지 본다 — 로케이션관리는 오프라인 사본을 쓰므로(2026-11-30) 사본 값을 보고 고친 설정을 서버 확인 없이 덮어쓰지 않게.
+//   못 닿으면 저장하지 않는다(사본에 쌓였다가 나중에 나가는 쓰기를 만들지 않는다).
+const SERVER_WAIT_TEXT = '서버 자료를 확인하지 못해 저장하지 않았습니다 — 인터넷 연결을 확인하고 잠시 뒤 다시 저장하세요.';
+async function serverReachable() {
+    try { await getDocFromServer(doc(db, ...INFO_PATH)); return true; } catch (e) { console.warn('[추천·채우기] 서버 확인 실패:', e && e.code); return false; }
+}
 const LATEST_PATH = ['artifacts', 'team-work-logger-v2', 'integrations', 'locRecLatest'];
 const REFILL_LATEST_PATH = ['artifacts', 'team-work-logger-v2', 'integrations', 'refillLatest'];
 const REFILL_PATH = ['adminPrivate', 'refillSettings'];
@@ -590,6 +596,7 @@ window.saveLocRecSettings = async function () {
     const btn = $('lrs-save-btn');
     if (btn) btn.disabled = true;
     상태('lrs-status', '저장 중…');
+    if (!(await serverReachable())) { 상태('lrs-status', SERVER_WAIT_TEXT, 'error'); if (btn) btn.disabled = false; return; }
     try {
         await setDoc(doc(db, ...INFO_PATH), {
             locRecSettings: { ...value, updatedAt: serverTimestamp() },
@@ -635,6 +642,7 @@ window.resetLocCardOrder = async function () {
     const back = $('lrs-card-legacy-btn');
     if (back) back.disabled = true;
     상태('lrs-status', '되돌리는 중…');
+    if (!(await serverReachable())) { 상태('lrs-status', SERVER_WAIT_TEXT, 'error'); if (back) back.disabled = false; return; }
     try {
         await updateDoc(doc(db, ...INFO_PATH), { 'recommendPriorities.cards': deleteField() });
         if (window.recommendPriorities && typeof window.recommendPriorities === 'object') {

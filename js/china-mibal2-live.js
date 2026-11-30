@@ -31,7 +31,7 @@ import { liveHiddenCss } from './lib/mibal2-cols.js?v=572b94a9239e-d28a8d4c';
 import { inboundSig } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
 import { buildScanLogDocs, expandScanLogDocs, checkScanLogParts, docIdOf, scanLogInputOf, scanLogListHtml, scanLogExcelRows,
     SCANLOG_JOBS_COLL, SCANLOG_MAX_PARTS } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
-import { setupLiveLoc } from './china-mibal2-live-loc.js?v=a772a5af15d7-50b3c820';
+import { setupLiveLoc } from './china-mibal2-live-loc.js?v=05d5760d7a75-8a11ba6f';
 import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=c327007483bd-b09af5b0';
 import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=2938a992249a-ecd76400';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
 import { remainTotalsOf, pauseRecordOf, parsePause, pauseBannerLines, pauseConfirmText, closeWarnOf, isPartialClose } from './lib/mibal2-pause.js?v=33f41423fbf6-28ab0980';   // [중간 저장](2026-11-27)
@@ -285,6 +285,13 @@ export function startLive(ctx) {
 
     /** 다른 PC 값을 서버에서 다시 읽는다 — 못 읽으면 옛 값으로 진행하지 않고 null. quiet(자동 반영) = 창 대신 quiet(짧은 이유) */
     async function reloadOrStop(what, quiet) {
+        // 로케이션 자료가 사본(서버 확인 전)이면 쓰지 않는다 — 반영 자료의 위치·적재량이 옛 값일 수 있다(2026-11-30)
+        if (ctx.locReady && !ctx.locReady()) {
+            const msg = '로케이션 자료를 아직 서버에서 확인하지 못했습니다';
+            if (quiet) quiet(msg);
+            else showAlert(`${msg} — ${what}을(를) 멈췄습니다(아무것도 바꾸지 않음).\n인터넷 연결을 확인하고 잠시 뒤 다시 누르세요.`, { title: '멈췄습니다' });
+            return null;
+        }
         setLoading(true, '설정·적재량·작업 표시 다시 읽는 중...');
         try {
             const r = await ctx.reloadShared();
@@ -984,6 +991,7 @@ export function startLive(ctx) {
         const okMs = latest ? tsMs(latest.lastOkAt) : 0;
         const today = isoDay();
         if (!okMs || isoDay(new Date(okMs)) !== today) return;   // 오늘 수집 자료가 오면 그때
+        if (ctx.locReady && !ctx.locReady()) return;              // 로케이션 사본(서버 확인 전)이면 다음 수집 자료 때
         historyDone = true;
         try {
             const s = await getDoc(doc(db, CHINA, 'MIBAL_HISTORY'));

@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=1b36ec3984ba-16eb76b5';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=2ed184a0d434-68f6c921';
+import { getSubscribedDate } from './app-sync.js?v=c8c66d353f57-68f6c921';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=b88b1c1e60c1-81ffd467';
@@ -32,7 +32,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=2ed184a0d434-a9403e97';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=c8c66d353f57-a9403e97';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -52,6 +52,7 @@ import { withCorrected, correctSnapRange, correctInputOf, NOTE_CALC_FAILED, NOTE
 import { correctPlan, toAccuracySnap } from './lib/forecast-correct.js?v=8f0424fb04ef-49e4bbc9';
 import { correctedInputs, planBaseOf, noExtraKeysOf, RESERVE_KEY, presenceSureKeys, presenceDoneKeys,
          maybeAltKeys, maybeBasisOf } from './lib/forecast-correct-apply.js?v=7674da9a18c3-d1ba69d4';
+import { readCache, writeCache, removeCache, sessionStore } from './lib/session-cache.js?v=3811bcb62513-ce1e78c3';   // 같은 탭에서 다시 열 때 보정 사본(2026-11-30)
 
 /** 🆔 계산용 이력 — 업무 이름을 바꾼 뒤에도 옛 이름 기록을 지금 이름으로 합쳐 본 사본(업무 id 3단계).
  *  원본(State.allHistoryData)과 저장은 그대로다. 이 파일은 이력을 읽기만 하고 저장하지 않는다.
@@ -3133,7 +3134,11 @@ let liveCorrectCtx = null;          // { day, snapshots, failed, at }
 let liveCorrectCtxLoading = null;
 // 세대 번호 — 읽는 동안 스냅샷이 저장·삭제되면 올라간다. 읽기를 시작할 때와 다르면 그 결과는 버리고 다시 읽는다.
 let correctCtxGen = 0;
-const bumpCorrectGen = () => { correctCtxGen++; };
+// 같은 탭에서 대시보드를 다시 열 때(다른 화면에 갔다 오면 모듈이 새로 뜬다) 지난 스냅샷 80일을 다시 읽지 않게 sessionStorage 에 30분 둔다
+//   (js/lib/session-cache.js — 날짜·계정이 같을 때만). 스냅샷 저장·삭제(세대가 바뀜)·읽기 실패면 지운다. 로그아웃 때 js/lib/local-caches.js 가 지운다.
+const CORRECT_CTX_SESSION_KEY = 'forecastCorrectCtxCache';
+const CORRECT_CTX_SESSION_TTL_MS = 30 * 60 * 1000;
+const bumpCorrectGen = () => { correctCtxGen++; removeCache(sessionStore(), CORRECT_CTX_SESSION_KEY); };
 
 export const isForecastCorrectionOn = () => State.appConfig?.forecastCorrection?.on !== false;
 // 진행 여부 3단계 표시(2026-11-09) — 끄면 표시와 correction.presence 만 비고 숫자는 그대로다. 얼리기는 스위치와 무관(attachCorrected). 칸이 없으면 켬
@@ -3147,6 +3152,15 @@ export async function ensureCorrectCtx() {
     if (fresh()) return !liveCorrectCtx.failed;
     if (!State.db || !State.auth?.currentUser) return false;
     if (liveCorrectCtxLoading) return liveCorrectCtxLoading;
+    const owner = State.auth.currentUser.uid || '';
+    {
+        const cached = readCache(sessionStore(), CORRECT_CTX_SESSION_KEY, { ttlMs: CORRECT_CTX_SESSION_TTL_MS, day: today, owner });
+        if (cached && typeof cached === 'object' && !Array.isArray(cached)) {
+            liveCorrectCtx = { day: today, snapshots: cached, failed: false, at: Date.now() };
+            forgetTodayStatus();
+            return true;
+        }
+    }
     liveCorrectCtxLoading = (async () => {
         try {
             // 읽는 사이 세대가 바뀌면(스냅샷 저장·삭제) 그 결과는 버리고 다시 읽는다 — 최대 3번
@@ -3160,7 +3174,12 @@ export async function ensureCorrectCtx() {
                     console.warn('[보정 계획] 지난 스냅샷을 못 읽어 보정 전 계획을 씁니다:', e);
                     next = { day: today, snapshots: null, failed: true, at: Date.now() };
                 }
-                if (gen === correctCtxGen) { liveCorrectCtx = next; break; }
+                if (gen === correctCtxGen) {
+                    liveCorrectCtx = next;
+                    if (next.failed) removeCache(sessionStore(), CORRECT_CTX_SESSION_KEY);
+                    else writeCache(sessionStore(), CORRECT_CTX_SESSION_KEY, next.snapshots, { day: today, owner });
+                    break;
+                }
                 liveCorrectCtx = null;
             }
         } finally {

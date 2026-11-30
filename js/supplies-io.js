@@ -10,7 +10,7 @@
 // ⚠️ 비품 문서(persistent_data/supplies)는 읽자마자 safeItems 로 id·name·unit·barcodes·units·noSingleOut·favorite·category·code(비품코드) 만 남긴다(단가·업체 칸은 버림).
 //   칸 문서의 by(이름)는 화면에만 보인다(로그에 남기지 않는다).
 
-import { initializeFirebase } from './config.js?v=242bb63abbe9-dd1665a9';
+import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';

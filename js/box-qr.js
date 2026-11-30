@@ -3,7 +3,7 @@
 //   · QR 은 vendor/qrcode/qrcode.mjs(npm qrcode-generator 2.0.4, MIT — 외부 요청 없음)로 이 화면 안에서만 만든다. 오류정정 M.
 //   · 내용·범위·배치 계산은 js/lib/box-qr.js(시험 tests/box-qr.test.js). Firestore 는 읽지도 쓰지도 않는다(로그인 확인만 — 권한 scan.view, js/page-gate.js).
 import qrcode from '../vendor/qrcode/qrcode.mjs';
-import { initializeFirebase } from './config.js?v=242bb63abbe9-dd1665a9';
+import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { boxQrText, expandRanges, sheetLayout, paginate, qrPath } from './lib/box-qr.js?v=b6f91b6e9e93-9b7fb1d9';

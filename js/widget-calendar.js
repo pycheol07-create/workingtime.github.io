@@ -14,13 +14,14 @@ import { showToast, getTodayDateString, getCurrentTime, getRegularMembersForCoun
 import { dailyLeaveRanges, pastRangeForMonth } from './lib/cal-daily-leave.js?v=d35c121d8fb8-5385a276';
 import { getIncomingDetailsByDateFromCache } from './widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
 import { notifyLeaveScheduleChanged, onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
-import { updateLeaveSchedule } from './config.js?v=242bb63abbe9-dd1665a9';
+import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { upsertById, removeByIds } from './lib/leave-ops.js?v=00d03912bc0d-1176096f';
 import {
     REL_OPTIONS, MAX_REMINDERS, relOption, computeAt, buildReminders, buildRemindTo, eventOverAt,
     reminderSummary, shortAt, nowKst, newId
 } from './lib/cal-reminder.js?v=f0374a1ad3ed-60c940e4';
 import { desktopNotifyPermission, askDesktopNotifyPermission } from './desktop-noti.js?v=d70206b658ab-45c58629';
+import { readCache, writeCache, removeCache, sessionStore } from './lib/session-cache.js?v=3811bcb62513-ce1e78c3';   // 같은 탭에서 다시 열 때(2026-11-30)
 import {
     collection, doc, setDoc, deleteDoc, getDocs, getDoc,
     query, where, documentId
@@ -73,6 +74,35 @@ const isAdmin = () => (State.appState?.currentUserRole === 'admin');
 // ────────────────────────────────────────
 // 데이터 로드 / 저장
 // ────────────────────────────────────────
+// 같은 탭에서 대시보드를 다시 열 때(다른 화면에 갔다 오면 모듈이 새로 뜬다) 다시 읽지 않게 sessionStorage 에 10분 둔다
+//   (js/lib/session-cache.js — 날짜·계정이 같을 때만). 일정 저장·삭제(force) 때는 지우고 새로 읽는다. 로그아웃 때 js/lib/local-caches.js 가 지운다.
+const EVENTS_SESSION_KEY = 'calendarEventsCache';
+const PAST_LEAVES_SESSION_KEY = 'calendarPastLeavesCache';
+const CAL_SESSION_TTL_MS = 10 * 60 * 1000;
+const calCacheOpt = () => ({ day: getTodayDateString(), owner: State.auth?.currentUser?.uid || '' });
+
+/** 읽어 온 일정 문서 [{id, data}] → 날짜 조회용 Map·평면 목록 */
+function applyEventDocs(docs) {
+    const map = new Map();
+    docs.forEach(d => {
+        const ev = { id: d.id, ...d.data };
+        if (!ev.date) return;
+        // 기간 일정은 시작~종료 사이 모든 날짜에 걸어둔다.
+        const end = ev.endDate && ev.endDate >= ev.date ? ev.endDate : ev.date;
+        for (let dt = new Date(ev.date + 'T00:00:00'); ymd(dt) <= end; dt.setDate(dt.getDate() + 1)) {
+            const key = ymd(dt);
+            if (!map.has(key)) map.set(key, []);
+            map.get(key).push(ev);
+        }
+    });
+    eventsByDate = map;
+    eventList = [];
+    docs.forEach(d => {
+        const ev = { id: d.id, ...d.data };
+        if (ev.date) eventList.push(ev);
+    });
+}
+
 /** 보이는 달 ±1개월 범위의 일정을 읽어온다. 같은 범위면 다시 읽지 않는다. */
 async function loadEvents(monthDate, { force = false } = {}) {
     if (!State.db || !State.auth?.currentUser) return;
@@ -80,30 +110,26 @@ async function loadEvents(monthDate, { force = false } = {}) {
     const from = ymd(addMonths(monthDate, -1));
     const to = ymd(new Date(addMonths(monthDate, 2).getTime() - 86400000));
     if (!force && loadedRange && from >= loadedRange.from && to <= loadedRange.to) return;
+    const ss = sessionStore();
+    if (force) removeCache(ss, EVENTS_SESSION_KEY);
+    else {
+        const c = readCache(ss, EVENTS_SESSION_KEY, { ttlMs: CAL_SESSION_TTL_MS, ...calCacheOpt() });
+        if (c && typeof c.from === 'string' && typeof c.to === 'string' && Array.isArray(c.docs) && from >= c.from && to <= c.to) {
+            applyEventDocs(c.docs);
+            loadedRange = { from: c.from, to: c.to };
+            return;
+        }
+    }
 
     try {
         const q = query(eventsColRef(), where(documentId(), '>=', from), where(documentId(), '<=', to + ''));
         const snap = await getDocs(q);
-        const map = new Map();
-        snap.forEach(d => {
-            const ev = { id: d.id, ...d.data() };
-            if (!ev.date) return;
-            // 기간 일정은 시작~종료 사이 모든 날짜에 걸어둔다.
-            const end = ev.endDate && ev.endDate >= ev.date ? ev.endDate : ev.date;
-            for (let dt = new Date(ev.date + 'T00:00:00'); ymd(dt) <= end; dt.setDate(dt.getDate() + 1)) {
-                const key = ymd(dt);
-                if (!map.has(key)) map.set(key, []);
-                map.get(key).push(ev);
-            }
-        });
-        eventsByDate = map;
-        eventList = [];
-        snap.forEach(d => {
-            const ev = { id: d.id, ...d.data() };
-            if (ev.date) eventList.push(ev);
-        });
+        const docs = snap.docs.map(d => ({ id: d.id, data: d.data() || {} }));
+        applyEventDocs(docs);
         loadedRange = { from, to };
+        writeCache(ss, EVENTS_SESSION_KEY, { from, to, docs }, calCacheOpt());
     } catch (e) {
+        removeCache(ss, EVENTS_SESSION_KEY);
         console.warn('[calendar] 일정 로드 실패:', e);
         if (!loadFailToastShown) {
             loadFailToastShown = true;
@@ -160,16 +186,27 @@ async function loadPastDailyLeaves(monthDate) {
     const key = r.from + '~' + r.to;
     if (loadedPastRanges.has(key)) return false;
     loadedPastRanges.add(key);
+    // 같은 탭에서 다시 열 때 — 같은 범위를 10분 안에 읽었으면 그 사본(고른 칸만 — pickTimeLeaves)으로
+    const ss = sessionStore();
+    const c = readCache(ss, PAST_LEAVES_SESSION_KEY, { ttlMs: CAL_SESSION_TTL_MS, ...calCacheOpt() });
+    if (c && c.key === key && c.byDate && typeof c.byDate === 'object') {
+        Object.keys(c.byDate).forEach(d => { if (Array.isArray(c.byDate[d])) pastDailyLeaves[d] = c.byDate[d]; });
+        return true;
+    }
     try {
         const q = query(collection(State.db, ...APP_PATH, 'history'),
             where(documentId(), '>=', r.from), where(documentId(), '<=', r.to));
         const snap = await getDocs(q);
+        const byDate = {};
         snap.forEach(d => {
             const list = d.data()?.onLeaveMembers;
             pastDailyLeaves[d.id] = pickTimeLeaves(list);
+            byDate[d.id] = pastDailyLeaves[d.id];
         });
+        writeCache(ss, PAST_LEAVES_SESSION_KEY, { key, byDate }, calCacheOpt());
         return true;
     } catch (e) {
+        removeCache(ss, PAST_LEAVES_SESSION_KEY);
         loadedPastRanges.delete(key);   // 다음에 다시 시도
         console.warn('[calendar] 지난 당일 근태 로드 실패:', e);
         return false;

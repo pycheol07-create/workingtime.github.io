@@ -6,11 +6,11 @@ import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
 import { getTodayDateString, getCurrentTime, showToast } from './utils.js?v=65bb3512764f-e315797c';
 // ✨ limit가 추가되었습니다.
 import { doc, onSnapshot, collection, query, where, limit, writeBatch, getDocs, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { renderDashboardLayout, renderTaskSelectionModal } from './ui.js?v=2ed184a0d434-a84d3554';
+import { renderDashboardLayout, renderTaskSelectionModal } from './ui.js?v=c8c66d353f57-a84d3554';
 import { renderTodoList } from './inspection-logic.js?v=746d3a1c9109-aad5f436';
 import { renderNotificationList } from './app-notifications.js?v=2ea8413ffd18-af702167';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
-import { PRIVATE_CONFIG_KEYS } from './config.js?v=242bb63abbe9-dd1665a9';
+import { PRIVATE_CONFIG_KEYS } from './config.js?v=f37aaf429f84-7da08469';
 import { isAutomation, loadDismissed, pickPopup, findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { desktopNotify } from './desktop-noti.js?v=d70206b658ab-45c58629';
 import { migrateDashboardTaskItems } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';

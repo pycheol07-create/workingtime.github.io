@@ -21,7 +21,7 @@
 //    (저장 트랜잭션에서 서버 목록 기준 — js/lib/supplies-codes.js), 다른 비품과 같은 코드는 막는다(대소문자·공백 무시).
 //  - 비품 상세의 새 칸: barcodes·units·noSingleOut·favorite(꺼짐이어도 저장).
 
-import { initializeFirebase } from './config.js?v=242bb63abbe9-dd1665a9';
+import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
