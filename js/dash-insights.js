@@ -7,11 +7,11 @@
 // ('dash-forecast-ready' 이벤트를 받은 뒤 그린다). 이름은 보이지 않는다(인원 수·업무명·숫자만).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, formatHM, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
-import { getStaffingOutlook, getTodayProgressSummary, getTodayTaskPaceInputs } from './ui-history-prediction.js?v=2d62b8de6b9e-bc3bf493';
+import { getStaffingOutlook, getTodayProgressSummary, getTodayTaskPaceInputs } from './ui-history-prediction.js?v=7f1cf1c4f504-1e33345c';
 import { canonicalTaskName } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { hhmmToMin } from './lib/long-run.js?v=86da0817a440-f9ae51b8';
 import { workMinutesBetween, paceDoneQty } from './lib/task-pace.js?v=da341b20b6b9-41f49a23';
-import { morningAutoToday, morningForecastToday } from './ship-auto-sync.js?v=18944e3040fa-fe881227';
+import { morningAutoToday, morningForecastToday } from './ship-auto-sync.js?v=3c1bb413a79b-249b6957';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const md = (ds) => { const d = new Date(ds + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()} (${WD[d.getDay()]})`; };

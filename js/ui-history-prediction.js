@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=1b36ec3984ba-16eb76b5';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=2d62b8de6b9e-68f6c921';
+import { getSubscribedDate } from './app-sync.js?v=7f1cf1c4f504-68f6c921';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
@@ -32,7 +32,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=2d62b8de6b9e-a9403e97';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=7f1cf1c4f504-a9403e97';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -54,8 +54,8 @@ import { correctedInputs, planBaseOf, noExtraKeysOf, RESERVE_KEY, presenceSureKe
          maybeAltKeys, maybeBasisOf } from './lib/forecast-correct-apply.js?v=7674da9a18c3-d1ba69d4';
 import { readCache, writeCache, removeCache, sessionStore } from './lib/session-cache.js?v=3811bcb62513-ce1e78c3';   // 같은 탭에서 다시 열 때 보정 사본(2026-11-30)
 import { 상태 as ezadmin상태 } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
-import { subscribeShipAuto, morningForecastToday, morningAutoToday } from './ship-auto-sync.js?v=18944e3040fa-fe881227';
-import { ratioOf, liveRaise, liveEstimate } from './lib/domestic-live.js?v=cf9f998405b8-1c7781c1';   // 국내배송 실제 연동 추정(2026-12-01)
+import { subscribeShipAuto, morningForecastToday, morningAutoToday, domesticRatioPairs } from './ship-auto-sync.js?v=3c1bb413a79b-249b6957';
+import { pickRatio, liveRaise, liveEstimate } from './lib/domestic-live.js?v=365d60017a71-288f11b0';   // 국내배송 실제 연동 추정(2026-12-01)
 
 /** 🆔 계산용 이력 — 업무 이름을 바꾼 뒤에도 옛 이름 기록을 지금 이름으로 합쳐 본 사본(업무 id 3단계).
  *  원본(State.allHistoryData)과 저장은 그대로다. 이 파일은 이력을 읽기만 하고 저장하지 않는다.
@@ -5178,8 +5178,9 @@ const liveDomesticToday = () => {
         // 칸 값이 아침 자동 예상값 그대로일 때만 '예정' — 사람이 덮어쓴 값은 실측(리뷰, 대시보드 paceDoneQty 와 같은 판정)
         const dk = tName(TASK.domestic);
         if (field > 0 && !(morningForecastToday().has(dk) && Number(morningAutoToday()[dk]) === field)) return null;
-        const ratio = ratioOf(State.appConfig?.domesticLiveRatio);
-        return { delivery: ez.delivery, ratio, est: liveEstimate(ez.delivery, ratio) };
+        // 비율: 설정 > 최근 저녁 실측으로 배운 값(shipTransmit.domesticRatio) > 1.17
+        const { ratio, src, n } = pickRatio(State.appConfig?.domesticLiveRatio, domesticRatioPairs(), today);
+        return { delivery: ez.delivery, ratio, ratioSrc: src, ratioN: n, est: liveEstimate(ez.delivery, ratio) };
     } catch (e) { return null; }
 };
 

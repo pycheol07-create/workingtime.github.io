@@ -16,6 +16,7 @@ const AUTO_UNTIL_MIN = 17 * 60 + 40;   // 처리량자동입력 저녁 창 끝(�
 
 let unsub = null;
 let applied = {};            // { 'YYYY-MM-DD': { 업무id: { name, value, phase } } }
+let domesticRatio = {};      // { 'YYYY-MM-DD': { qty, delivery, at } } — 국내배송 장/건 쌍(처리량자동입력\국내비율.py, 2026-12-01)
 const listeners = new Set();
 
 export function subscribeShipAuto(onChange) {
@@ -23,14 +24,18 @@ export function subscribeShipAuto(onChange) {
     if (unsub || !State.db) return;
     try {
         unsub = onSnapshot(doc(State.db, 'artifacts', 'team-work-logger-v2', 'integrations', 'shipTransmit'), (snap) => {
-            const a = snap.exists() ? (snap.data() || {}).applied : null;
+            const data = snap.exists() ? (snap.data() || {}) : {};
+            const a = data.applied;
             applied = a && typeof a === 'object' ? a : {};
+            const dr = data.domesticRatio;
+            domesticRatio = dr && typeof dr === 'object' ? dr : {};
             listeners.forEach(fn => { try { fn(); } catch (e) {} });
         }, (e) => {
             // 리스너가 끊겼다(권한·네트워크) — 다음에 그릴 때 다시 구독하게 비운다
             console.warn('[처리량 카드] 자동 입력 기록 구독 실패:', e && e.code);
             unsub = null;
             applied = {};
+            domesticRatio = {};
         });
     } catch (e) {
         console.warn('[처리량 카드] 자동 입력 기록 구독을 시작하지 못했습니다:', e && e.code);
@@ -42,6 +47,12 @@ export function unsubscribeShipAuto() {
     if (unsub) { try { unsub(); } catch (e) {} }
     unsub = null;
     applied = {};
+    domesticRatio = {};
+}
+
+/** 국내배송 장/건 쌍 { 'YYYY-MM-DD': { qty, delivery } } — 읽기만(고치지 말 것). 구독 전이면 {} */
+export function domesticRatioPairs() {
+    return domesticRatio;
 }
 
 /** 오늘 아침 자동 입력값 중 '계획 예상값'(국내배송 — basis '계획 스냅샷 …')인 업무 이름 Set.
