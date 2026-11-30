@@ -51,7 +51,7 @@ import {
 // ✅ [신규] 8. 실적 예측 관련 함수
 import {
     renderPredictionTab
-} from './ui-history-prediction.js?v=06908b8d72f9-89003b45';
+} from './ui-history-prediction.js?v=2d62b8de6b9e-bc3bf493';
 
 
 // --- 모든 함수를 ui.js 및 리스너가 사용할 수 있도록 다시 내보내기 ---

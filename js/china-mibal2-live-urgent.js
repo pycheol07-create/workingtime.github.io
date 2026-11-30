@@ -4,7 +4,7 @@
 //   · 켜기  = 트랜잭션 set { v:1, enabled:true, codes:{}, enabledAt, enabledBy, updatedAt } (codes 는 빈 상태로 시작)
 //   · 끄기  = 트랜잭션 update { enabled:false, codes:{}, updatedAt } — 한 번의 쓰기로 모두 해제(enabledAt·enabledBy 는 남김)
 //   · 지정·해제 = 트랜잭션 update 필드 경로(codes.<코드>) 여러 개 — 다른 코드 칸은 건드리지 않는다. 꺼져 있으면 쓰지 않는다
-// 규칙: firestore.rules match /artifacts/team-work-logger-v2/mibal2/{docId} — hasFeature('china.mibal2') 만 쓰기(관리자 포함), 읽기는 등록 직원.
+// 규칙: firestore.rules match /artifacts/team-work-logger-v2/mibal2/{docId} — hasFeature('china.edit') 만 쓰기(2026-11-30 R2 — 예전 china.mibal2)(관리자 포함), 읽기는 등록 직원.
 // 이메일은 계약 칸(byEmail·enabledBy)에만 소문자로 넣는다(화면·로그에 찍지 않음).
 import { doc, runTransaction, serverTimestamp, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { parseUrgent, urgentChanges, URGENT_DOC_PATH, URGENT_WRITE_MAX } from './lib/mibal2-urgent.js?v=8b9020e9f9f6-dcb7b034';

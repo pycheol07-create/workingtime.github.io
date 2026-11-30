@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=1b36ec3984ba-16eb76b5';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=06908b8d72f9-68f6c921';
+import { getSubscribedDate } from './app-sync.js?v=2d62b8de6b9e-68f6c921';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
@@ -32,7 +32,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=06908b8d72f9-a9403e97';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=2d62b8de6b9e-a9403e97';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -53,6 +53,9 @@ import { correctPlan, toAccuracySnap } from './lib/forecast-correct.js?v=8f0424f
 import { correctedInputs, planBaseOf, noExtraKeysOf, RESERVE_KEY, presenceSureKeys, presenceDoneKeys,
          maybeAltKeys, maybeBasisOf } from './lib/forecast-correct-apply.js?v=7674da9a18c3-d1ba69d4';
 import { readCache, writeCache, removeCache, sessionStore } from './lib/session-cache.js?v=3811bcb62513-ce1e78c3';   // 같은 탭에서 다시 열 때 보정 사본(2026-11-30)
+import { 상태 as ezadmin상태 } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
+import { subscribeShipAuto, morningForecastToday, morningAutoToday } from './ship-auto-sync.js?v=18944e3040fa-fe881227';
+import { ratioOf, liveRaise, liveEstimate } from './lib/domestic-live.js?v=cf9f998405b8-1c7781c1';   // 국내배송 실제 연동 추정(2026-12-01)
 
 /** 🆔 계산용 이력 — 업무 이름을 바꾼 뒤에도 옛 이름 기록을 지금 이름으로 합쳐 본 사본(업무 id 3단계).
  *  원본(State.allHistoryData)과 저장은 그대로다. 이 파일은 이력을 읽기만 하고 저장하지 않는다.
@@ -5158,13 +5161,47 @@ const 점심반영할까 = (records, nowMin, weekend) => {
     return 점심정지있음 || !!State.appState?.lunchPauseExecuted;
 };
 
-/** 오늘 계획 — 계획 화면에 넣어 둔 값이 오늘 것이면 그 값을, 아니면 자동값을 쓴다. */
+/** 🚚 국내배송 실제 연동 추정(2026-12-01 사용자 요청) — 오늘 이지어드민 배송 건 × 장/건 비율(js/lib/domestic-live.js).
+ *  → { delivery, ratio, est } | null. 쓰지 않는 때: 연동 값 없음·오래됨(ezadmin-sync STALE_분)·배송 0,
+ *    오늘 국내배송 칸에 실측(사람 입력·저녁 자동 실제값)이 있음 — 아침 자동 예상값만 있으면 쓴다.
+ *  ⚠️ 오늘 현황·대시보드(띠·처리량 카드) 표시용이다. 계획 스냅숏·슬랙(computeAutoInputsForDate 직접)·인력 전망은 올리지 않는다. */
+const liveDomesticToday = () => {
+    try {
+        const ez = ezadmin상태();
+        if (!ez.있음 || ez.오래됨 || !(ez.delivery > 0)) return null;
+        subscribeShipAuto();   // 아침 자동 예상값인지 알려면 자동 입력 기록이 필요하다(한 번만 시작, 콜백 등록 없음)
+        const today = getTodayDateString();
+        const day = (이력() || []).find(d => d.id === today);
+        // 오늘 칸 값 — 이력 사본과 지금 화면 값(daily_data 구독, 오늘 것일 때만) 중 큰 쪽
+        const live = getSubscribedDate() === today ? (Number(tQty(State.appState?.taskQuantities, TASK.domestic)) || 0) : 0;
+        const field = Math.max(Number(tQty(day?.taskQuantities, TASK.domestic)) || 0, live);
+        // 칸 값이 아침 자동 예상값 그대로일 때만 '예정' — 사람이 덮어쓴 값은 실측(리뷰, 대시보드 paceDoneQty 와 같은 판정)
+        const dk = tName(TASK.domestic);
+        if (field > 0 && !(morningForecastToday().has(dk) && Number(morningAutoToday()[dk]) === field)) return null;
+        const ratio = ratioOf(State.appConfig?.domesticLiveRatio);
+        return { delivery: ez.delivery, ratio, est: liveEstimate(ez.delivery, ratio) };
+    } catch (e) { return null; }
+};
+
+/** 오늘 계획 — 계획 화면에 넣어 둔 값이 오늘 것이면 그 값을, 아니면 자동값을 쓴다.
+ *  국내배송은 이지어드민 실제 배송 추정이 더 크면 그 값으로 올린다(사람이 시뮬레이션에서 고친 칸이면 그대로). */
 const buildTodayPlan = () => {
     const today = getTodayDateString();
-    const { inputs, linked } = inputsForSummaryDate(today);
+    let { inputs, linked } = inputsForSummaryDate(today);
+    let liveDomestic = null;
+    const live = liveDomesticToday();
+    const dk = tName(TASK.domestic);
+    if (live && !(linked && simDirtyQty.has(dk)) && inputs?.tasks && dk in inputs.tasks) {
+        const from = Number(inputs.tasks[dk]) || 0;
+        const x = liveRaise({ planQty: from, delivery: live.delivery, ratio: live.ratio });
+        if (x.raised) {
+            inputs = { ...inputs, tasks: { ...inputs.tasks, [dk]: x.qty } };   // 사본 — simOverride.tasks 는 메모 키라 고치지 않는다
+            liveDomestic = { ...live, task: dk, from, to: x.qty };
+        }
+    }
     const taskUPH = computeTaskUPHs(이력());
     const r = simulateDayPlan(today, inputs, taskUPH, State.appConfig, { manualKeys: linked ? [...simDirtyQty, ...simDirtyTime] : [] });
-    return { today, inputs, linked, r, taskUPH };
+    return { today, inputs, linked, r, taskUPH, liveDomestic };
 };
 
 /** 계획 줄 — 시뮬레이션이 아는 업무는 계획이 0이어도 넣는다.
@@ -5205,7 +5242,8 @@ const todayStatusKey = (today, nowStr) => [
     today, nowStr, State.allHistoryData, (State.allHistoryData || []).length,
     State.plannedData, (State.plannedData || []).length,
     !!getForecastSnapshotForDate(today), State.appState?.workRecords, State.appConfig, simOverride,
-    mibalHistory, transmitByDate, refillDays, liveCorrectCtx, pickMarks
+    mibalHistory, transmitByDate, refillDays, liveCorrectCtx, pickMarks,
+    liveDomesticToday()?.est ?? 0   // 국내배송 실제 연동 추정(숫자만 — 상태() 는 부를 때마다 새 객체)
 ];
 const sameKey = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
@@ -5226,7 +5264,7 @@ const computeTodayStatusUncached = () => {
     // 비워 두면 담당 업무 시간이 계획에서 통째로 빠져 띠와 상세 화면의 숫자가 어긋난다.
     try { ensureSimLists(); } catch (e) {}
 
-    const { today, r, linked, taskUPH } = buildTodayPlan();
+    const { today, r, linked, taskUPH, liveDomestic } = buildTodayPlan();
     const nowStr = nowTimeString();
     const nowMin = hhmmToMin(nowStr) ?? 0;
 
@@ -5266,7 +5304,7 @@ const computeTodayStatusUncached = () => {
     });
 
     return { today, r, linked, taskUPH, 기록들, 기록들전체, nowStr, nowMin, progress, progressAll, excluded,
-             rows, planHours, spentHours, pct, fin };
+             rows, planHours, spentHours, pct, fin, liveDomestic };
 };
 
 /** 대시보드 띠가 쓰는 요약 (계산 결과가 없으면 null) */
@@ -5321,14 +5359,26 @@ export const getTodayTaskPaceInputs = () => {
         const keys = new Set([...SIM_TASKS.map(t => t.key), ...Object.keys(prog),
                               ...(snap && snap.tasks ? Object.keys(snap.tasks) : [])]);
         const tasks = {};
+        const dk = tName(TASK.domestic);
+        const live = snap ? liveDomesticToday() : null;   // 스냅숏 계획도 국내배송은 실제 연동 추정까지 올린다(auto 는 s.r 에 이미 반영)
         keys.forEach(k => {
             // 제외 업무는 계획량 0 — 설정 전에 확정된 옛 계획에 들어 있어도 카드 진행률·합계에 더하지 않는다(noPlan)
-            const planQty = (s.excluded && s.excluded.has(k)) ? 0 : snap
+            let planQty = (s.excluded && s.excluded.has(k)) ? 0 : snap
                 ? (Number(snap.tasks?.[k]) || 0)
                 : (Number(s.r.taskTimes?.[k]?.qty) || 0);
+            let liveNote = null;
+            if (k === dk && !(s.excluded && s.excluded.has(k))) {
+                if (snap && live) {
+                    const x = liveRaise({ planQty, delivery: live.delivery, ratio: live.ratio });
+                    if (x.raised) { liveNote = { ...live, from: planQty, to: x.qty }; planQty = x.qty; }
+                } else if (!snap && s.liveDomestic) {
+                    liveNote = s.liveDomestic;
+                }
+            }
             const p = prog[k];
             tasks[k] = {
                 planQty,
+                liveNote,   // 국내배송 실제 연동 추정으로 올렸으면 { delivery, ratio, from, to }
                 uph: Number(s.taskUPH?.[k]) || 0,
                 working: p ? p.working : 0,
                 paused: p ? p.paused : 0,

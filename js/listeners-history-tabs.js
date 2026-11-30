@@ -4,18 +4,18 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getWeekOfYear } from './utils.js?v=65bb3512764f-e315797c';
 
 // 💡 실적 예측 함수 불러오기 추가
-import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=06908b8d72f9-89003b45';
-import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=9ed5897409aa-85aca8bb';
+import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=2d62b8de6b9e-bc3bf493';
+import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=d41b2c21f96e-85aca8bb';
 import * as UILeave from './ui-history-leave.js?v=2cd85c46e0ed-4c985a8b';
-import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=88a99253c478-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=88a99253c478-bba56cb8';
+import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=e55a5909f59d-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=e55a5909f59d-bba56cb8';
 import { confirmDiscardManagementEdits } from './ui-history-management.js?v=f7cf514cd049-688719b9';
-import { historyLoadFailed } from './history-data-manager.js?v=06908b8d72f9-a9403e97';
+import { historyLoadFailed } from './history-data-manager.js?v=2d62b8de6b9e-a9403e97';
 import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg } from './history-sections.js?v=b52edcc3bc59-1af66818';
 import { saveView } from './view-state.js?v=889e2b485d5a-0da8b754';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=84b67615cb52-4715e3b0';
-import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=88a99253c478-96e4e33e';
+import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=e55a5909f59d-96e4e33e';
 
 // 좌측 트리 단위(globalGranularity) → 각 로우데이터 서브탭의 뷰 이름 매핑
 const SUBTAB_VIEW = {

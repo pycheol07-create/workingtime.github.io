@@ -33,7 +33,7 @@ import { buildScanLogDocs, expandScanLogDocs, checkScanLogParts, docIdOf, scanLo
     SCANLOG_JOBS_COLL, SCANLOG_MAX_PARTS } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
 import { setupLiveLoc } from './china-mibal2-live-loc.js?v=fa7ce99ab247-2a0650dd';
 import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=57a9af0da9fa-dc6a7a55';
-import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=a984cf02d574-c8d0ef53';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
+import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=cceae0294fce-c768cbb7';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
 import { remainTotalsOf, pauseRecordOf, parsePause, pauseBannerLines, pauseConfirmText, closeWarnOf, isPartialClose } from './lib/mibal2-pause.js?v=33f41423fbf6-28ab0980';   // [중간 저장](2026-11-27)
 import { shipMismatchOf, mismatchLine, mismatchBlockText } from './lib/ship-mismatch.js?v=18b1bfe6bfc0-42172506';
 import { writeXls, xlsBytes } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';

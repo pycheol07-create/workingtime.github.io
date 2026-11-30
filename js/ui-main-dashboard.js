@@ -1,5 +1,5 @@
 // === js/ui-main-dashboard.js ===
-import { getAllDashboardDefinitions } from './ui.js?v=06908b8d72f9-a84d3554';
+import { getAllDashboardDefinitions } from './ui.js?v=2d62b8de6b9e-a84d3554';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getRegularMembersForCount, formatHM, escapeHtml, showToast, getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
@@ -431,7 +431,7 @@ const quantityOpener = () => ['open-quantity-modal-today', 'open-quantity-modal-
  *  오늘 숫자를 받기 전에 열면 빈 칸이 저장될 수 있어 기다린다(app.js #open=quantity 와 같은 규칙). */
 const openQuantityFromCard = async () => {
     try {
-        const { whenTodayLoaded } = await import('./app-sync.js?v=06908b8d72f9-68f6c921');
+        const { whenTodayLoaded } = await import('./app-sync.js?v=2d62b8de6b9e-68f6c921');
         const ok = await Promise.race([whenTodayLoaded().then(() => true), new Promise(r => setTimeout(() => r(false), 15000))]);
         if (!ok) { showToast('오늘 데이터를 아직 받지 못해 처리량 입력 창을 열지 않았습니다. 사이드바에서 다시 눌러 주세요.', true); return; }
     } catch (e) { console.warn('[처리량 카드] 오늘 데이터 확인 실패:', e); return; }
@@ -536,6 +536,10 @@ const paceRowView = (row, inp, expected, qtyByTask, open) => {
         if (tableDone === 0 && !(doneQty > 0) && !t.ended) Object.assign(p, { tone: 'ok', overMin: null, extraWorkers: null, cannotMeet: false });
         return { ...p, working: t.working, ended: t.ended, task, doneQty, excluded: !!t.excluded, autoPending, tableDone };
     });
+    // 국내배송 실제 연동 추정으로 계획을 올렸으면 알린다(2026-12-01)
+    const liveNote = row.tasks.map(task => inp.tasks[task]?.liveNote ? [task, inp.tasks[task].liveNote] : null).filter(Boolean)
+        .map(([task, l]) => `${task} 계획 ${Number(l.from).toLocaleString()} → ${Number(l.to).toLocaleString()} (실제 연동 추정: 이지어드민 배송 ${Number(l.delivery).toLocaleString()}건 × ${l.ratio})`)
+        .join(', ');
     const autoNote = paces.some(x => x.autoPending)
         ? `자동 입력값(예정): ${paces.filter(x => x.autoPending).map(x => x.task).join(', ')} — 처리한 양이 아니라 진행률은 작업시간으로 추정` : '';
     // 업무 예상 계산 제외 업무(관리자 개별업무 등) — 계획이 없으니 진행률 대신 그렇다고 알린다
@@ -561,7 +565,7 @@ const paceRowView = (row, inp, expected, qtyByTask, open) => {
     const estNote = p.estimated ? '~ 는 추정: 오늘 쓴 시간 × 기준 속도(처리량은 업무를 끝낸 뒤 입력)' : '';
     const tableNote = paces.filter(x => x.tableDone != null)
         .map(x => `${x.task}: 변경 추천 표 오늘 완료 ${x.tableDone.toLocaleString()}건`).join(', ');
-    const title = [...details, exclNote, autoNote, tableNote, srcText, estNote].filter(Boolean).join('\n');
+    const title = [...details, liveNote, exclNote, autoNote, tableNote, srcText, estNote].filter(Boolean).join('\n');
 
     const tone = p.tone === 'risk' ? ' is-risk' : p.tone === 'warn' ? ' is-warn' : '';
     const pctTone = p.tone === 'risk' ? 't-risk' : p.tone === 'warn' ? 't-warn' : 't-2';
@@ -573,6 +577,7 @@ const paceRowView = (row, inp, expected, qtyByTask, open) => {
     let sub = '';
     if (open) {
         sub = details.map(d => `<div>${escapeHtml(d)}</div>`).join('')
+            + (liveNote ? `<div>${escapeHtml(liveNote)}</div>` : '')
             + (exclNote ? `<div>${escapeHtml(exclNote)}</div>` : '')
             + (autoNote ? `<div>${escapeHtml(autoNote)}</div>` : '')
             + (tableNote ? `<div>${escapeHtml(tableNote)}</div>` : '')
@@ -632,7 +637,7 @@ const paintWorkloadPaceNow = () => {
     if (!paceMod) {
         if (!paceModLoading) {
             paceModLoading = true;
-            import('./ui-history-prediction.js?v=06908b8d72f9-89003b45')
+            import('./ui-history-prediction.js?v=2d62b8de6b9e-bc3bf493')
                 .then(m => { paceMod = m; paceLastAt = 0; schedulePace(); })
                 .catch(e => console.warn('[처리량 카드] 업무 예상 모듈 로드 실패:', e))
                 .finally(() => { paceModLoading = false; });

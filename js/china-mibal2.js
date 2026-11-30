@@ -1814,7 +1814,7 @@ const sharedSigOf = (snaps) => stableSig(snaps.map(x => (x.exists() ? x.data() :
 async function loadLiveTools() {
     if (!LIVE) return null;
     try {
-        const mod = await import('./china-mibal2-live.js?v=d48e2f9075be-a3342b15');
+        const mod = await import('./china-mibal2-live.js?v=1e892eb8ea19-a3342b15');
         return mod.startLive({
             db, zoneFeed, showToast, setLoading, errText,
             locReady: () => locSynced,   // 로케이션 자료가 서버 확인된 것인가(사본이면 쓰기 막음)

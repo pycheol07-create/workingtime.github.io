@@ -1,7 +1,7 @@
 // === calculator/shared-settings.js ===
 // 통합계산기 공용 설정 (사용자 결정 2026-10-16) — 설정 관리의 모든 칸을 팀이 같이 쓴다. 통관비 기본값 3개는 제외(logis 평균 자동값).
 //   문서: artifacts/team-work-logger-v2/persistent_data/calculatorSettings
-//     (규칙: 읽기 = 등록 직원 · 쓰기 = 계산기 권한 hasFeature('calculator.view') — 2026-10-23 변경, 아직 게시 안 함)
+//     (규칙: 읽기 = 등록 직원 · 쓰기 = 계산기 편집 권한 hasFeature('calculator.edit') — 2026-11-30 R2)
 //   공개 사본: artifacts/team-work-logger-v2/calcPublic/settings = { settings, rev, updatedAt } (2026-10-23 외부 열람)
 //     명단 밖 로그인 사용자(guest)는 원본을 못 읽는다(이력·칸별 변경자에 직원 이름이 있다) → 이 사본을 읽어 보기 전용으로 쓴다.
 //     쓰기는 직원만(규칙: 키 3개만, rev 는 줄지 않게). 직원 저장 트랜잭션이 원본과 같이 쓰고,
@@ -15,7 +15,7 @@
 //   'empty' = 공용 문서가 아직 없다(처음 저장하는 사람의 PC 설정으로 시작된다).
 //   readOnly: true = guest(원본 읽기 거부 → 공개 사본). meta·history 는 비어 있다. 사본이 없으면 'empty'.
 //   readOnlyReason: 'guest' | 'perm' | null — 'perm' = 계산기 권한(새 형식은 calculator.view + calculator.edit, 2026-11-30)이 없는 직원(auth-gate.js role 'member-readonly').
-//     원본은 읽고(이력 포함) 저장만 막는다. 서버 규칙도 calculatorSettings·calcPublic 쓰기를 hasFeature('calculator.view') 로 막는다.
+//     원본은 읽고(이력 포함) 저장만 막는다. 서버 규칙도 calculatorSettings·calcPublic 쓰기를 hasFeature('calculator.edit') 로 막는다(2026-11-30 R2).
 //   로그아웃·실패면 SettingsContext.js 가 localStorage 의 마지막 값을 그대로 쓴다.
 // 저장: window.__calcSharedSave(base, local, { confirmedInitial }) → Promise
 //   { mode: 'shared', applied: [{key,label}], conflicts: [{key,label,remote,mine}], initial, settings }
