@@ -8,6 +8,8 @@
 // 이메일은 계약 칸(byEmail·enabledBy)에만 소문자로 넣는다(화면·로그에 찍지 않음).
 import { doc, runTransaction, serverTimestamp, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { parseUrgent, urgentChanges, URGENT_DOC_PATH, URGENT_WRITE_MAX } from './lib/mibal2-urgent.js?v=8b9020e9f9f6-dcb7b034';
+import { editOk, currentPerm } from './feature-gate.js?v=8eb8407683ec-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
+const roErr = () => Object.assign(new Error(currentPerm() ? '부족수량관리 편집 권한이 없습니다(보기만 할 수 있습니다)' : '권한을 확인하는 중입니다 — 잠시 뒤 다시 해 주세요'), { code: 'permission-denied' });
 
 /**
  * @param {{ db, myEmail: () => string }} ctx
@@ -20,6 +22,7 @@ export function setupLiveUrgent(ctx) {
 
     /** 켜기 — 이미 켜져 있으면 쓰지 않는다 → { ok, already } */
     function enable() {
+        if (!editOk('china.edit', { quiet: true })) return Promise.reject(roErr());
         return runTransaction(db, async (tx) => {
             const s = await tx.get(ref);
             if (parseUrgent(s.exists() ? s.data() : null).enabled) return { ok: true, already: true };
@@ -30,6 +33,7 @@ export function setupLiveUrgent(ctx) {
 
     /** 끄기 — 지정한 긴급도 모두 해제(한 번의 쓰기). 이미 꺼져 있으면 쓰지 않는다 → { ok, already, count(그때 해제된 수) } */
     function disable() {
+        if (!editOk('china.edit', { quiet: true })) return Promise.reject(roErr());
         return runTransaction(db, async (tx) => {
             const s = await tx.get(ref);
             const u = parseUrgent(s.exists() ? s.data() : null);
@@ -44,6 +48,7 @@ export function setupLiveUrgent(ctx) {
      * @returns {Promise<{ ok, off?, changed, same }>}
      */
     function setCodes(codes, on) {
+        if (!editOk('china.edit', { quiet: true })) return Promise.reject(roErr());
         return runTransaction(db, async (tx) => {
             const s = await tx.get(ref);
             const u = parseUrgent(s.exists() ? s.data() : null);

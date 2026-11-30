@@ -31,9 +31,9 @@ import { liveHiddenCss } from './lib/mibal2-cols.js?v=572b94a9239e-d28a8d4c';
 import { inboundSig } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
 import { buildScanLogDocs, expandScanLogDocs, checkScanLogParts, docIdOf, scanLogInputOf, scanLogListHtml, scanLogExcelRows,
     SCANLOG_JOBS_COLL, SCANLOG_MAX_PARTS } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
-import { setupLiveLoc } from './china-mibal2-live-loc.js?v=05d5760d7a75-8a11ba6f';
-import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=c327007483bd-b09af5b0';
-import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=2938a992249a-ecd76400';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
+import { setupLiveLoc } from './china-mibal2-live-loc.js?v=fa7ce99ab247-2a0650dd';
+import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=57a9af0da9fa-dc6a7a55';
+import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=a984cf02d574-c8d0ef53';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
 import { remainTotalsOf, pauseRecordOf, parsePause, pauseBannerLines, pauseConfirmText, closeWarnOf, isPartialClose } from './lib/mibal2-pause.js?v=33f41423fbf6-28ab0980';   // [중간 저장](2026-11-27)
 import { shipMismatchOf, mismatchLine, mismatchBlockText } from './lib/ship-mismatch.js?v=18b1bfe6bfc0-42172506';
 import { writeXls, xlsBytes } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
@@ -41,6 +41,8 @@ import { autoStopReason, autoStopText, serverBatchOpen, AUTO_TOAST_MS } from './
 import { setupScanBar } from './china-mibal2-bar.js?v=c661cd2d4e4d-63dd0088';
 import { mdhmPad } from './lib/mibal2-closed-view.js?v=99af493d6d0f-f6895793';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
+import { editOk, currentPerm } from './feature-gate.js?v=8eb8407683ec-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
+const roErr = () => Object.assign(new Error(currentPerm() ? '부족수량관리 편집 권한이 없습니다(보기만 할 수 있습니다)' : '권한을 확인하는 중입니다 — 잠시 뒤 다시 해 주세요'), { code: 'permission-denied' });
 
 // 마감된 작업(보관함)을 보는 동안 끄는 버튼 — 고른 출고일 기준으로 쓰는 것만(js/lib/mibal2-closed-view.js). 되돌리기·바코드·위치·관리는 그대로
 const CLOSED_BTN_IDS = ['btn-scan-off-sync', 'btn-scan-off-reset', 'btn-scan-off-diffrec'];
@@ -208,6 +210,7 @@ export function startLive(ctx) {
     }
     /** 설정(작업 표시) 저장 — 실패하면 화면에 분명히 알린다 */
     async function saveBatchSetting(patch, what) {
+        if (!editOk('china.edit')) return;
         try {
             await setDoc(doc(db, SETTINGS_PATH), { ...patch, updatedAt: serverTimestamp() }, { merge: true });
             return true;
@@ -255,6 +258,7 @@ export function startLive(ctx) {
      * [중간 저장] — 지우거나 확정하는 것 없음. 작업(batch) 이 그대로일 때만 settings.pause 를 바꾼다(트랜잭션, pause 칸 하나 통째로).
      */
     async function pauseWork() {
+        if (!editOk('china.edit')) return;
         const fresh = await reloadOrStop('중간 저장');
         if (!fresh) return;
         // 부분 마감 뒤(입고이력이 이미 지워짐)에는 남은 수가 모두 '남음'으로 잡힌다 — 마감을 끝낼 차례
@@ -340,6 +344,7 @@ export function startLive(ctx) {
             + `${what} 동안 전송된 입고는 숫자가 어긋날 수 있습니다. 스캐너 전송이 끝났는지 확인하세요.\n\n그래도 계속할까요?`);
     }
     async function commitOps(ops) {
+        if (!editOk('china.edit', { quiet: true })) throw roErr();
         for (let i = 0; i < ops.length; i += OPS) {
             const b = writeBatch(db);
             ops.slice(i, i + OPS).forEach(op => op(b));
@@ -349,6 +354,7 @@ export function startLive(ctx) {
     // extra.batch — 'pre-apply' 에 그때의 작업 표시(settings.batch, 없으면 null)를 같이 남겨 되돌릴 때 함께 복원한다.
     //   'pre-apply' 는 스캐너 자료가 비어 있어도 남긴다(되돌리면 빈 상태 + 작업 표시가 돌아가야 하므로)
     async function saveVersion(docs, trigger, note, extra) {
+        if (!editOk('china.edit', { quiet: true })) throw roErr();
         if (!docs.length && trigger !== 'pre-apply') return false;
         const v = versionDataOf(docs);
         const at = Date.now();
@@ -376,6 +382,7 @@ export function startLive(ctx) {
     //   { ok: false, reason } 을 돌려준다(이유 판정 js/lib/mibal2-auto-apply.js autoStopReason). 수동은 예전 그대로(돌려주는 값은 안 씀)
     async function applyToScanner(opt = {}) {
         const auto = !!opt.auto;
+        if (!editOk('china.edit', { quiet: auto })) return { ok: false, reason: auto ? '' : '편집 권한 없음' };   // 확인창 전에(리뷰)
         let quietWhy = '';
         const stop = (reason) => ({ ok: false, reason });
         const fresh = await reloadOrStop('스캐너 반영', auto ? (w) => { quietWhy = w; } : null);
@@ -474,6 +481,7 @@ export function startLive(ctx) {
 
     /** [지금 갱신] 완료 뒤 자동 반영(js/china-mibal2.js 가 이 PC 의 수동 요청이 성공으로 끝났을 때만 부른다) — 못 하면 이유 토스트 */
     async function autoApply() {
+        if (!editOk('china.edit', { quiet: true })) return { ok: false, reason: '' };   // 보기만 — 자동 반영 안 함
         const tell = (why) => showToast(autoStopText(why || '반영하지 못했습니다'), AUTO_TOAST_MS);
         const pre = autoStopReason({ busy, closed: closedNow() });
         if (pre) { tell(pre); return { ok: false, reason: pre }; }
@@ -485,6 +493,7 @@ export function startLive(ctx) {
 
     // ── [직전으로 되돌리기] ──
     async function rollbackLast() {
+        if (!editOk('china.edit')) return;
         setLoading(true, '버전 기록 읽는 중...');
         const snap = await getDocs(query(collection(db, VERSIONS), orderBy('atMs', 'desc'), limit(MAX_VERSIONS)));
         setLoading(false);
@@ -525,6 +534,7 @@ export function startLive(ctx) {
 
     // ── 입고 오차 기록(공통) — 기존 writeInboundDiff 와 같다. 실패는 throw → { ok, rev, shrunk } ──
     async function writeInboundDiff(rec) {
+        if (!editOk('china.edit', { quiet: true })) throw roErr();
         const ref = doc(db, INBOUND_DIFF, rec.shipKey);
         const snap = await getDoc(ref);
         const old = snap.exists() ? snap.data() : null;
@@ -551,6 +561,7 @@ export function startLive(ctx) {
 
     // ── [입고 오차 기록] (수동) ──
     async function recordDiffManual() {
+        if (!editOk('china.edit')) return;
         const fresh = await reloadOrStop('입고 오차 기록');   // 반영·마감처럼 다른 PC 값(작업 표시·출고일)을 먼저 다시 읽는다
         if (!fresh) return;
         if (fresh.datesChanged) { showAlert(DATES_CHANGED, { title: '출고일이 바뀌었습니다' }); return; }
@@ -593,6 +604,7 @@ export function startLive(ctx) {
     // ── [작업 마감] ──
     // 계산은 본사도착 유예를 보지 않는다(작업 출고일 도착분 전부). 확인창 뒤·비축 비우기 직전에 다시 읽어 새 스캔이 있으면 멈춘다.
     async function closeWork() {
+        if (!editOk('china.edit')) return;
         const fresh = await reloadOrStop('작업 마감');
         if (!fresh) return;
         if (await closedStop()) return;
@@ -904,6 +916,7 @@ export function startLive(ctx) {
 
     // ── [바코드 매핑 올리기] ──
     async function uploadBarcodeMap(e) {
+        if (!editOk('china.edit')) { try { if (e && e.target) e.target.value = ''; } catch (x) {} return; }
         const file = e.target.files && e.target.files[0];
         e.target.value = '';
         if (!file) return;
@@ -987,6 +1000,9 @@ export function startLive(ctx) {
     // ── 업무예상용 미발 기록(화면을 열면 그날 1회) ──
     async function onLatest() {
         if (historyDone) return;
+        // 편집 권한(2026-11-30) — 판정 전이면 다음 자료 때 다시, 보기만이면 읽지도 쓰지도 않는다(서버 미발기록이 대신)
+        if (!currentPerm()) return;
+        if (!editOk('china.edit', { quiet: true })) { historyDone = true; return; }
         const latest = ctx.getLatest();
         const okMs = latest ? tsMs(latest.lastOkAt) : 0;
         const today = isoDay();

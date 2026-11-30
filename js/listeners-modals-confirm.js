@@ -10,7 +10,7 @@ import { finalizeStopGroup, stopWorkIndividual, stopWorkByTask } from './app-log
 import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { removeWhere, removeRecord } from './lib/leave-ops.js?v=00d03912bc0d-1176096f';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { switchHistoryView } from './app-history-logic.js?v=71528d1a13b1-ef63fd43';
+import { switchHistoryView } from './app-history-logic.js?v=88a99253c478-ef63fd43';
 import { saveDayDataToHistory, clearLocalCache } from './history-data-manager.js?v=06908b8d72f9-a9403e97';
 import { waitQuantitySave } from './listeners-form-quantity.js?v=1112b68e1b7b-306c88e3';
 import { saveStateToFirestore } from './app-data.js?v=9a8d4e266c76-c4996a74';

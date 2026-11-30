@@ -25,7 +25,8 @@ export const GUARDED_FUNCTIONS = {
     saveLocRecSettings: 'location.settings',        // 환경설정 '추천·채우기' — INFO_CONFIG.locRecSettings·recommendPriorities (js/locset-panel.js)
     resetLocCardOrder: 'location.settings',         // 같은 탭 [옛 방식으로] — recommendPriorities.cards 지우기 (js/locset-panel.js)
     saveCapacity2F: 'location.settings',
-    // 선지정 해제
+    // 선지정 — 지정 모드 켜기(2026-11-30 리뷰: 지정 쪽이 감싸져 있지 않아 로케이션 입장만으로 선지정할 수 있었다) · 해제
+    activatePreAssignMode: 'location.preassign',
     releasePreAssign: 'location.preassign',
     releaseAllCancelledPreAssigns: 'location.preassign',
     // 오늘 재고 올리기 뒤 재고 스냅샷(artifacts/.../locationStock/latest)

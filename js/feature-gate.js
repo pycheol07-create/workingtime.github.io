@@ -64,7 +64,19 @@ export function applyFeatureVisibility(root = document) {
 const TOAST_ID = 'perm-toast';
 let toastTimer = null;
 export function denyNotice(id) {
-    const msg = `「${featureLabel(id)}」 권한이 필요합니다 — 관리자에게 요청하세요.`;
+    permToast(`「${featureLabel(id)}」 권한이 필요합니다 — 관리자에게 요청하세요.`);
+}
+/** 권한 판정 전·실패(window.__perm 없음) — 권한 문제로 안내하지 않는다 */
+export function pendingNotice() {
+    permToast('권한을 확인하는 중입니다 — 잠시 뒤 다시 해 주세요(계속되면 새로고침).');
+}
+/** 편집 동작 앞에서 한 줄로 — 있으면 true. 없으면 안내(판정 전이면 '확인 중')하고 false. quiet = 자동 동작(안내 없이 건너뜀). 권한 개편 2(2026-11-30) */
+export function editOk(id, { quiet = false } = {}) {
+    if (canFeature(id)) return true;
+    if (!quiet) { if (currentPerm()) denyNotice(id); else pendingNotice(); }
+    return false;
+}
+function permToast(msg) {
     let el = document.getElementById(TOAST_ID);
     if (!el) {
         el = document.createElement('div');

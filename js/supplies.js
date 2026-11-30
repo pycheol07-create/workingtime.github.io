@@ -25,14 +25,14 @@ import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
-import { onPerm, canFeature, guardClicks, denyNotice } from './feature-gate.js?v=4950f627c21f-a5458f75';
+import { onPerm, canFeature, guardClicks, denyNotice } from './feature-gate.js?v=8eb8407683ec-cda21766';
 import { kstDateTime } from './lib/kst-time.js?v=1f1e277244a9-6fe98384';
 import { checkStockAdjust } from './lib/supplies-stock-check.js?v=bece1017afad-45058477';
 import { normalizeItemUnits, validateUnits, unitButtons, checkBaseQty, findByBarcode, MAX_BARCODES, MAX_UNITS, MAX_UNIT_QTY } from './lib/supplies-units.js?v=38146ad5b84d-33598b26';
 import { isLive, atMs, stockOf, isLowBy, ezLeftover, resumeBatchId, ledgerWho, cutoverStale, cutoverStartBlock, liveOnBlock } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';
 import { ledgerErrorText, ITEM_ID_RE } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
 import { nextSupplyCodes, findDuplicateCode, isBlankCode, isEzCode, codeChanged } from './lib/supplies-codes.js?v=a9e176f7d66f-13c66d6f';
-import { newBatchId, loadStock, loadStockOf, loadLedger, commitLines, commitCount, commitRevert } from './supplies-ledger-store.js?v=5c8e52c2a6b5-2b92609d';
+import { newBatchId, loadStock, loadStockOf, loadLedger, commitLines, commitCount, commitRevert } from './supplies-ledger-store.js?v=a3d29534eb1e-2b92609d';
 import {
     effectiveStatus, statusBadge, depleteText, depleteSortValue, reorderText, reorderSortValue, reorderDaysLeft, recommendText, isStale, parseQty, mdw, basisText,
     leadTimeText, expectedDateFor, orderSummaryText, appOnlyWarning, packsProgressText, safetySuggestion, alertReasons, sortAlertRows,

@@ -14,6 +14,7 @@
 import { doc, collection, query, where, getDocsFromServer, getDocFromServer, runTransaction, serverTimestamp }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fixIdOf, isFixId, inboundSplitOf, scanDbPairOf, nextFixDoc } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
+import { editOk } from './feature-gate.js?v=8eb8407683ec-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const INBOUND = 'ChinaStockGoods_InboundHistory';
 const SCANDB = 'ChinaStockGoods_ScanDB';
@@ -65,6 +66,7 @@ export async function readServerInboundMany(db, codes, limit = 5) {
  * → { ok: true, rev, scanDb: {arrivalQty, mibalQty} | null } | { ok: false, conflict: 'rev'|'reset'|'scan', rev }
  */
 export async function writeInboundFix(db, { code, before, after, seen, base, by, note }) {
+    if (!editOk('china.edit')) throw Object.assign(new Error('부족수량관리 편집 권한이 없습니다(보기만 할 수 있습니다)'), { code: 'permission-denied' });
     const s = seen || {};
     const fixRef = doc(db, INBOUND, fixIdOf(code));
     const sdRef = doc(db, SCANDB, code);

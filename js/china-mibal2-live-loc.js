@@ -14,8 +14,9 @@ import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
 import { buildLocIndex } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { locSourceOf, locFreshMsOf, locStaleReason } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';
 import { locPartsArr, mergeCsvLocs } from './lib/loc-mode.js?v=cbf323cf3e0b-33e59b85';
-import { readSheetRowsAOA } from './china-mibal2-live-admin.js?v=c327007483bd-b09af5b0';
+import { readSheetRowsAOA } from './china-mibal2-live-admin.js?v=57a9af0da9fa-dc6a7a55';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
+import { editOk } from './feature-gate.js?v=8eb8407683ec-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const CHINA = 'ChinaStockGoods';
 const NUM_LOC_SHARDS = 8;
@@ -68,6 +69,7 @@ export function setupLiveLoc(ctx) {
 
     // ── [기존재고 엑셀 올리기] — 기존 handleExistingLocUpload 와 같다 ──
     async function uploadExisting(file) {
+        if (!editOk('china.edit')) return;
         setLoading(true, '기존재고 위치값 처리 중...');
         try {
             const rows = await readSheetRowsAOA(file, ['상품코드']);
@@ -112,6 +114,7 @@ export function setupLiveLoc(ctx) {
 
     // ── [위치 초기화] — 기존 clearLocationData 와 같다 ──
     async function resetAll() {
+        if (!editOk('china.edit')) return;
         let cnt = '?';
         try { cnt = Object.keys(assignMapOf(await readShards())).length.toLocaleString(); } catch (e) { /* 세지 못해도 묻는다 */ }
         if (!(await showConfirm(`되돌릴 수 없습니다.\n\n지워지는 것: 당일·기존재고 위치 지정 ${cnt}개 상품(전체)\n유지되는 것: 부족수량·스캐너 자료`,
@@ -126,6 +129,7 @@ export function setupLiveLoc(ctx) {
 
     // ── [기존재고 목록 비우기] — 기존 resetLocMove 와 같다 ──
     async function clearExisting() {
+        if (!editOk('china.edit')) return;
         setLoading(true, '위치 데이터 읽는 중...');
         let assign;
         try { assign = assignMapOf(await readShards()); } catch (e) { setLoading(false); showAlert('위치 데이터를 읽지 못했습니다 — ' + errText(e), { title: '읽기 실패', isError: true }); return; }
@@ -149,6 +153,7 @@ export function setupLiveLoc(ctx) {
 
     // ── [새 위치를 맨앞에] — 기존 setNewLocPosition 과 같다 ──
     async function setFront(front) {
+        if (!editOk('china.edit')) return;
         const prev = (ctx.getConfig() || {}).newLocPosition === 'front' ? 'front' : 'back';
         const pos = front ? 'front' : 'back';
         try {

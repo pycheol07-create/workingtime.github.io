@@ -72,6 +72,7 @@ import { closedQueryDates, closedCacheKey, closedViewOf, closedNoteLines } from 
 import { COLS_PICK_KEY, LEGACY_COLS_KEY, DEFAULT_ON, REQUIRED, pickableCols, normalizeOn, colsFromStorage, serializeCols, toggleCol,
     hiddenCss, colsMode, visibleCount,
     COL_ORDER_KEY, normalizeOrder, orderFromStorage, serializeOrder, isDefaultOrder, moveCol, stepCol } from './lib/mibal2-cols.js?v=572b94a9239e-d28a8d4c';
+import { editOk, canFeature, currentPerm, onPerm, pendingNotice } from './feature-gate.js?v=8eb8407683ec-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const { db, auth } = initializeFirebase();
 // ZONE_ 문서는 이 공유 구독 한 벌로 받는다(js/zone-feed.js, 2026-11-30) — 열 때(loadLocations)와 위치값 받기 직전(live loadSource)이 같은 구독을 쓴다
@@ -128,6 +129,7 @@ function judgeStatus(latest, now = new Date()) {
 
 // 전역 상태 — 오늘(실시간)
 let latest = null;             // mibal2Latest 문서
+let autoPermHooked = false;    // maybeAutoRequest 를 권한 판정 뒤에 한 번 더 부르게 걸었나(2026-11-30)
 let stockRows = {};            // rowsJson: { code: { n, r, i, b } }  (b = 비축재고, 10/8 수집기부터 · 모르면 키 없음)
 let ship = { items: {} };      // shipJson
 let parseError = '';
@@ -874,6 +876,7 @@ async function cancelConfirmedBatch() {
     renderTable(); updateFixBar();
 }
 async function saveConfirmedBatch() {
+    if (!editOk('china.edit')) return;   // 확인창·서버 읽기 전에(리뷰)
     const codes = Object.keys(pendingFix);
     if (!isAccessOk || !codes.length || fixBusy) return;
     if (closedKind() === 'error') { showAlert('보관함을 확인하지 못해 막았습니다(연결 확인 후 출고일을 다시 고르세요) — 입고확인을 저장하지 않았습니다.', { title: '막았습니다', isError: true }); return; }
@@ -884,7 +887,7 @@ async function saveConfirmedBatch() {
         setLoading(true, `입고이력·스캐너 값 확인 중... (${codes.length}건)`);
         let mod, srvBy;
         try {
-            mod = await import('./inbound-fix-write.js?v=c1f7f1dfe465-04266040');
+            mod = await import('./inbound-fix-write.js?v=4123c6ee6284-4c9e7b0a');
             srvBy = await mod.readServerInboundMany(db, codes, 5);
         } finally { setLoading(false); }
         // 옛 수동값만 보이던 칸(시험 화면 — 입고이력에 키 없음): 같은 값이어도 기록해 입고확인을 그 값으로 고정
@@ -1090,6 +1093,14 @@ async function onDatePopupClosed() {
     const now = JSON.stringify([...selectedDates].sort());
     const snap = popupSnapshot;
     popupSnapshot = null;   // 아래 서버 읽기 동안 창을 다시 열어도 그 창의 기준을 지우지 않게 먼저 비운다
+    // 편집 권한(2026-11-30) — 보기만이면 고른 출고일을 이 화면에서만 보고 저장하지 않는다. 판정 전이면 되돌리고 '확인 중'(리뷰)
+    if (snap !== null && now !== snap && !canFeature('china.edit')) {
+        if (!currentPerm()) { pendingNotice(); revertUnsavedDates(); return; }
+        dateSource = 'own';
+        recomputeAndRender();
+        showToast('보기만 — 고른 출고일은 이 화면에서만 바뀝니다(저장하지 않음)');
+        return;
+    }
     if (snap !== null && now !== snap) {
         dateSource = 'own';
         recomputeAndRender();
@@ -1135,6 +1146,7 @@ async function sameClosedOnServer() {
 }
 // 기존 계산기 출고일을 따른다 — 팝업 안 #btn-date-legacy · 날짜 바 #btn-date-legacy-out 둘 다 이것을 부른다
 async function followLegacyDates() {
+    if (!editOk('china.edit')) return;
     if (LIVE) return;   // 단독 운영 — 기존 계산기 출고일을 따르지 않는다(버튼도 숨김)
     const popup = $('date-dropdown-popup');
     // 기존 계산기가 그사이 출고일을 바꿨을 수 있으니 CONFIG 를 서버에서 다시 읽고 따른다. 못 읽으면 아무것도 안 바꿈
@@ -1261,6 +1273,7 @@ function refreshBlockReason(now = new Date()) {
     return '';
 }
 async function requestRefresh(isAuto) {
+    if (!editOk('china.edit', { quiet: !!isAuto })) return;   // 자동 요청은 안내 없이 건너뜀
     if (pending || !isAccessOk || busyRefreshing()) return;
     const block = refreshBlockReason();
     if (block) {
@@ -1312,6 +1325,8 @@ function checkPending() {
  * ⚠️ 서버에서 받은 스냅샷(fromCache=false)으로만 판단한다 — 로컬 캐시의 어제 자료로 판단하면 오늘 이미 갱신됐어도 요청을 쏜다.
  */
 function maybeAutoRequest() {
+    // 편집 권한(2026-11-30) — 판정 전이면 기다린다(키를 적지 않음 — 판정 뒤 onPerm 이 다시 부른다). 보기만이면 요청하지 않는다
+    if (!currentPerm() || !canFeature('china.edit')) return;
     const now = new Date();
     if (refreshBlockReason(now)) return;
     const okMs = latest ? tsMs(latest.lastOkAt) : 0;
@@ -1799,11 +1814,12 @@ const sharedSigOf = (snaps) => stableSig(snaps.map(x => (x.exists() ? x.data() :
 async function loadLiveTools() {
     if (!LIVE) return null;
     try {
-        const mod = await import('./china-mibal2-live.js?v=19ee242eb54d-a657ec5e');
+        const mod = await import('./china-mibal2-live.js?v=d48e2f9075be-a3342b15');
         return mod.startLive({
             db, zoneFeed, showToast, setLoading, errText,
             locReady: () => locSynced,   // 로케이션 자료가 서버 확인된 것인가(사본이면 쓰기 막음)
-            isAdmin: () => accessIsAdmin,
+            isAdmin: () => accessIsAdmin && canFeature('china.edit'),   // 관리자 동작도 편집 권한이 있을 때만(관리자 제한)
+            canEdit: () => canFeature('china.edit'),
             memberName: () => myMemberName,
             myEmail: () => String((auth && auth.currentUser && auth.currentUser.email) || '').toLowerCase(),   // 긴급 문서 계약 칸(byEmail·enabledBy)에만
             getRows: () => allRows,
@@ -1972,6 +1988,7 @@ async function startAfterAccess() {
         setLoading(false);
         if (busyBannerStop) busyBannerStop.refresh();   // 요청 대기·'방금 갱신됨'은 latest 로 판정한다
         if (!firstServerSeen && !snap.metadata.fromCache) { firstServerSeen = true; maybeAutoRequest(); }
+        if (!autoPermHooked) { autoPermHooked = true; onPerm(() => { if (firstServerSeen) maybeAutoRequest(); }); }   // 권한 판정이 늦게 오면 그때 한 번
         if (live && !snap.metadata.fromCache) live.onLatest();   // 단독 운영 — 업무예상용 미발 기록(그날 1회)
         // 이 PC 에서 누른 [지금 갱신]이 끝남 → 자동 [스캐너에 반영](한 번). 캐시 스냅샷이면 서버 확인 때까지 미룬다
         if (autoApplyDue && live && live.autoApply && !snap.metadata.fromCache) { autoApplyDue = false; runAutoApply(autoApplyRid); }

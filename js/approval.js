@@ -42,6 +42,7 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     inTodoList, waitingForMe, buildEditSubmit, stampsToClear, lastActIsEdit, decideGuard, DECIDE_GUARD_TEXT, seenAtFor,
     autoLine, isDefaultShape, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, matchesSearch } from './lib/approval-logic.js?v=db43a82d0396-d6ff9177';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
+import { resolve as resolvePerm, can } from './lib/perm.js?v=512d710c6e6b-8fec5531';   // 편집 권한 approval.edit(2026-11-30)
 
 const $ = (id) => document.getElementById(id);
 const APP_BASE = 'artifacts/team-work-logger-v2';
@@ -50,8 +51,17 @@ const ADMIN_LIST_LIMIT = 200;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tsMs = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : (t instanceof Date ? t.getTime() : 0));
 // apDefaults = 기본 결재선 이름 목록(ApprovalSettings/defaults.line, 2026-11-12) — 못 읽으면 [](apDefaultsDenied)
-const S = { app: null, db: null, auth: null, storage: null, email: '', name: null, nameIssue: '', printHtml: null, isAdmin: false, cfg: {}, forms: [], docs: [],
+const S = { app: null, db: null, auth: null, storage: null, email: '', name: null, nameIssue: '', printHtml: null, isAdmin: false, canEdit: false, cfg: {}, forms: [], docs: [],
     filter: null, scope: null, q: '', dirty: false, formsDenied: false, apDefaults: [], apDefaultsDenied: false, listOk: false, listAt: 0 };
+// 편집 권한(approval.edit, 권한 개편 2 — 2026-11-30): 없으면 작성·임시저장·제출·회수·수정·삭제·승인 후 증빙 추가·양식 관리를 하지 않는다.
+//   결재(승인·반려·대결)는 편집과 따로 — 결재선에 든 사람·관리자는 그대로(사용자 결정 2026-11-30).
+const AUTHOR_ACTS = ['edit', 'submit', 'delete', 'withdraw', 'addAfter'];
+const actsFor = (d, admin = S.isAdmin) => {
+    const a = actionsFor(d, S.email, admin);
+    // 승인 후 증빙 추가는 작성자만 편집 권한이 필요(결재선·관리자는 결재와 같이 따로 — 저장소 규칙과 같음)
+    return S.canEdit ? a : a.filter(x => !AUTHOR_ACTS.includes(x) || (x === 'addAfter' && lower(d.authorEmail) !== S.email));
+};
+const NO_EDIT_HTML = '<div class="pd-card pd-empty">기안서 편집 권한이 없어 새로 쓰거나 고칠 수 없습니다(보기·결재만) — 필요하면 관리자에게 요청하세요.</div>';
 // Storage — 처음 쓸 때 만든다(에뮬레이터면 첫 업로드 전에 붙인다. 연결 실패면 던져서 운영으로 안 올린다)
 const storage = () => {
     if (!S.storage) { const st = getStorage(S.app); connectStorageEmulatorIfEnabled(st); S.storage = st; }
@@ -417,7 +427,7 @@ function route() {
     S.printHtml = null;   // 보기 화면(renderView)만 채운다
     window.scrollTo(0, 0);
     if (h === 'forms' || h.startsWith('forms=')) {
-        if (!S.isAdmin) { location.hash = ''; return; }
+        if (!S.isAdmin || !S.canEdit) { location.hash = ''; return; }   // 양식 관리 = 관리자 + 편집 권한
         return h === 'forms' ? renderFormsList(main) : renderFormEditor(main, h.slice(6));
     }
     if (h === 'new') return renderPick(main);
@@ -447,7 +457,8 @@ function ownBtns(d, big = false) {
         const why = whyNot(d, S.email, S.isAdmin, act);
         return `<button class="${cls} ${esc(extra)}${why ? ' is-off' : ''}" data-row-act="${act}" data-id="${esc(d.id)}"${why ? ` title="${esc(why)}" aria-disabled="true"` : ''}>${label}</button>`;
     };
-    if (d.authorEmail !== S.email) return actionsFor(d, S.email, S.isAdmin).includes('delete') ? b('delete', '삭제', 'd-btn-risk') : '';
+    if (!S.canEdit) return '';   // 보기만 — 작성자 단추 없음
+    if (d.authorEmail !== S.email) return actsFor(d).includes('delete') ? b('delete', '삭제', 'd-btn-risk') : '';
     return b('edit', '수정') + b('withdraw', '회수') + b('delete', '삭제', 'd-btn-risk');
 }
 function bindRowActs(root) {
@@ -508,7 +519,7 @@ function renderList(main) {
                     <td data-label="결재자">${lineHtml(d)}${myTurn(d) ? '<span class="d-pill-warn ap-self">내 차례</span>' : isAssigned(d) ? '<span class="d-pill-accent ap-self">나</span>' : ''}</td>
                     <td class="num" data-label="제출">${esc(dayText(tsMs(d.submittedAt)))}</td>
                     <td class="num" data-label="최근 변경">${esc(stampTime(d._ms))}</td>
-                    <td class="ap-row-btns"><button class="d-btn d-btn-sm" data-row-act="view" data-id="${esc(d.id)}">보기</button>${ownBtns(d)}${actionsFor(d, S.email, S.isAdmin).includes('approve') ? `<button class="d-btn d-btn-sm d-btn-primary" data-row-act="view" data-id="${esc(d.id)}">${myTurn(d) || !currentApprover(d) ? '결재' : '대결'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+                    <td class="ap-row-btns"><button class="d-btn d-btn-sm" data-row-act="view" data-id="${esc(d.id)}">보기</button>${ownBtns(d)}${actsFor(d).includes('approve') ? `<button class="d-btn d-btn-sm d-btn-primary" data-row-act="view" data-id="${esc(d.id)}">${myTurn(d) || !currentApprover(d) ? '결재' : '대결'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
             : `<div class="ap-list-empty">${empty}</div>`}
             ${S.isAdmin && S.docs.length >= ADMIN_LIST_LIMIT ? `<div class="pd-note" style="padding:0 24px 16px;">최근 ${esc(ADMIN_LIST_LIMIT)}건과 결재 대기 전부가 보입니다(검색도 이 안에서).</div>` : ''}`;
         body.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { S.filter = b.dataset.filter; paint(); }));
@@ -526,6 +537,7 @@ function renderList(main) {
 
 function renderPick(main) {
     setHead({ title: '새 기안', back: true });
+    if (!S.canEdit) { main.innerHTML = NO_EDIT_HTML; return; }
     const forms = S.forms.filter(f => f.active);
     main.innerHTML = `<section class="pd-card pd-card-pad">
         <h2 class="pd-h2">양식을 고르세요</h2>
@@ -604,7 +616,7 @@ async function renderView(main, id) {
     if (!d) { setHead({ title: '기안서', back: true }); main.innerHTML = '<div class="pd-card pd-empty">기안서를 찾지 못했습니다(지워졌거나 볼 권한이 없습니다).</div>'; return; }
     setHead({ title: docTitle(d), back: true });
     S.printHtml = sheetHtml(d.form, d.values, metaOf(d));
-    const acts = actionsFor(d, S.email, S.isAdmin);
+    const acts = actsFor(d);
     const selfDoc = d.authorEmail === S.email;
     const cur = currentApprover(d);
     const proxyNow = acts.includes('approve') && !!cur && !myTurn(d);   // 관리자가 차례 결재자 대신
@@ -794,7 +806,7 @@ function bindAttachOpen(root, d) {
 const AFTER_WRITE_TRIES = 3;   // 문서 쓰기 — 첫 시도 + 같은 경로로 2번 더
 const afterStop = (msg) => Object.assign(new Error(msg), { stop: true });   // 다시 해도 소용없는 까닭(상태·권한·개수)
 const afterGuard = (data) => {
-    if (data.status !== 'approved' || !actionsFor(data, S.email, S.isAdmin).includes('addAfter')) throw afterStop('승인된 기안서에 작성자·결재자·관리자만 추가할 수 있습니다.');
+    if (data.status !== 'approved' || !actsFor(data).includes('addAfter')) throw afterStop('승인된 기안서에 작성자·결재자·관리자만 추가할 수 있습니다.');
     if ((data.attachments || []).length >= ATTACH_AFTER_TOTAL) throw afterStop(`첨부는 ${ATTACH_AFTER_TOTAL}개까지입니다.`);
 };
 const appendAfter = (id, item) => runTransaction(S.db, async (tx) => {
@@ -981,10 +993,11 @@ function fieldInput(f, val) {
     return `<input ${common} type="${type}" value="${esc(val)}"${type === 'text' ? ` maxlength="${f.max}"` : ''}>`;
 }
 async function renderEditor(main, { id, formId }) {
+    if (!S.canEdit) { setHead({ title: '기안서', back: true }); main.innerHTML = NO_EDIT_HTML; return; }
     let d = null, form;
     if (id) {
         d = findDoc(id) || await fetchDoc(id).catch(() => null);
-        if (!d || !actionsFor(d, S.email, false).includes('edit')) {
+        if (!d || !actsFor(d, false).includes('edit')) {
             setHead({ title: '기안서', back: true });
             main.innerHTML = '<div class="pd-card pd-empty">이 기안서는 지금 고칠 수 없습니다(승인됐거나 본인 기안이 아닙니다).</div>';
             return;
@@ -1513,6 +1526,7 @@ async function checkUser(user) {
     S.name = found && String(c.memberEmails[found]).toLowerCase() === String(user.email || '').toLowerCase() ? found : null;
     S.nameIssue = S.name ? '' : (found ? 'space' : 'none');
     if (found && S.auth.currentUser && S.auth.currentUser.uid === user.uid) setShellContext({ signedIn: true, uid: user.uid, memberName: found });
+    S.canEdit = can(resolvePerm(c, user.email), 'approval.edit');   // 같은 문서로 계산(추가 읽기 없음)
     return (c.memberRoles || {})[lower(user.email)] === 'admin';
 }
 
@@ -1523,9 +1537,10 @@ async function start(user) {
     S.email = lower(user.email);
     setLoading(true, '불러오는 중…');
     try { S.isAdmin = await checkUser(user); }
-    catch (e) { console.error('[approval] 설정 읽기 실패:', e && e.code); S.isAdmin = false; toast('권한을 확인하지 못해 직원 화면으로 엽니다'); }
+    catch (e) { console.error('[approval] 설정 읽기 실패:', e && e.code); S.isAdmin = false; S.canEdit = false; toast('권한을 확인하지 못해 보기 전용으로 엽니다'); }
     document.body.classList.toggle('is-admin', S.isAdmin);
-    if (!S.isAdmin) document.querySelectorAll('.pd-adm').forEach(el => el.remove());
+    if (!S.isAdmin || !S.canEdit) document.querySelectorAll('.pd-adm').forEach(el => el.remove());
+    if (!S.canEdit) $('ap-new')?.remove();   // 보기만 — [새 기안] 없음
     $('pd-app').style.display = 'block';
     $('ap-tabs').addEventListener('click', (e) => {
         const b = e.target.closest('.d-seg-btn'); if (!b) return;
@@ -1538,7 +1553,7 @@ async function start(user) {
         location.hash = h.startsWith('#forms=') ? 'forms' : (h.startsWith('#e=') ? 'd=' + h.slice(3) : '');
     });
     $('ap-refresh').addEventListener('click', () => { if (okLeave()) refresh(); });
-    $('ap-new').addEventListener('click', () => { if (okLeave()) location.hash = 'new'; });
+    $('ap-new')?.addEventListener('click', () => { if (okLeave()) location.hash = 'new'; });
     shownHash = location.hash;
     window.addEventListener('hashchange', () => {
         if (!okLeave()) { history.pushState(null, '', shownHash || location.pathname + location.search); return; }

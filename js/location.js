@@ -16,14 +16,14 @@ import { initLocRecCard } from './locrec-card.js?v=36922a86b9aa-ae2556ac';
 import { getLocRecStore, peekLocRecStore } from './locrec-store.js?v=b205453be4ac-bd971fd0';   // 오늘 변경 추천 예정 자리·최근 [처리함] 이동(엑셀 경고)
 import { initRebuildBar } from './rebuild-bar.js?v=5505d5fc11f5-5c8233b1';
 import { mountRouteSlot } from './locrec-route-card.js?v=6037cbe7ac58-3f4fe9bc';
-import { whenPerm, onPerm, canFeature } from './feature-gate.js?v=4950f627c21f-a5458f75';   // 권한 개편 5단계 — 카드는 권한이 확인된 뒤에만 시작
+import { whenPerm, onPerm, canFeature } from './feature-gate.js?v=8eb8407683ec-cda21766';   // 권한 개편 5단계 — 카드는 권한이 확인된 뒤에만 시작
 import { mountBusyBanner, createUploadStatus } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 import { uploadBlockText } from './lib/busy-view.js?v=659be9925d1c-88862baa';
 import { uploadStockView, ezStockView, stockSrcOf, countAuto, autoBadge } from './lib/ez-stock-view.js?v=e00def1b1135-64e359e0';
 import { INCOMING_WAIT_MAX_MS, SHEET_REQ_DAILY_MAX, incomingReadAt, requestServerMs, judgeIncomingSnap, createRunGuard, guardedRun, once, waitTimeoutText } from './lib/incoming-wait.js?v=47c3cd807778-95e00b98';
 import { angleSizeOf, SERVER_DEFAULTS, makeRankers, isEtcLocObj } from './lib/loc-recommend.js?v=90dce1deb59d-df186d4d';
 import { comboOf, isExcludedSlot, slotDigits, parseCards } from './lib/loc-cards.js?v=436e88b31445-bac5ec02';   // 자리 → 'A-1' 조합(카드 이름·제외 조합 같은 규칙)
-import { initLocSetPanel } from './locset-panel.js?v=4acc90ea007a-5ab2991f';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
+import { initLocSetPanel } from './locset-panel.js?v=043d140d9705-5ab2991f';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
 // 변경 추천 [처리함]이 옮긴 자리의 하루 표시(locRecMove)·오늘 재고 올리기 전 충돌 경고 — 계획·판정은 js/lib/locrec-apply.js
 import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesignatedEmpty } from './lib/locrec-apply.js?v=efd83832e415-5def8df3';
 import { dayKey as kstDayKey } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
@@ -3868,6 +3868,8 @@ window.handleRowClick = async function(event, locId) {
     if (event.target.tagName === 'INPUT') return;
     
     if (window.isPreAssignMode && window.selectedPreAssignItem) {
+        // 선지정 권한(location.preassign) — 지정 모드 켜기는 location-guard 가 감싸지만, 켜 둔 뒤 권한이 바뀌어도 여기서 한 번 더(2026-11-30)
+        if (!canFeature('location.preassign')) { window.isPreAssignMode = false; window.selectedPreAssignItem = null; showToast('선지정 권한이 없습니다 — 관리자에게 요청하세요'); return; }
         const loc = originalData.find(d => d.id === locId);
         if (!loc) return;
         if (!requireSynced(['zones', 'config', 'incoming'])) return;   // 선지정·해제는 서버와 맞춘 자리·입고대기 상태로만

@@ -56,7 +56,7 @@ export const retryHistoryLoad = async () => {
         if (historyLoadFailed()) return;   // 또 실패 — 오류 화면은 그대로
         clearPanelLoadErrors();
         const { sectionIdFor } = await import('./history-sections.js?v=b52edcc3bc59-1af66818');
-        const { showSection } = await import('./listeners-history-tabs.js?v=71528d1a13b1-8058cdde');
+        const { showSection } = await import('./listeners-history-tabs.js?v=88a99253c478-8058cdde');
         await showSection(sectionIdFor(prevMain, prevSub) || 'insight');
     } catch (e) {
         console.error('이력 다시 시도 실패:', e);

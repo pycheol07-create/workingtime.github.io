@@ -6,6 +6,10 @@
 import { doc, collection, getDocs, query, where, runTransaction, serverTimestamp, deleteDoc }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
+import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+// 운영 계획 편집 권한(data.planEdit, 권한 개편 2 — 2026-11-30). 관리자도 관리자 제한으로 끌 수 있다. 없으면 저장하지 않는다(서버 규칙과 같은 모양으로 던짐)
+const planEditOk = () => can(State.appState && State.appState.perm, 'data.planEdit');
+const needPlanEdit = () => { if (!planEditOk()) throw Object.assign(new Error('운영 계획 편집 권한이 없습니다(보기만 할 수 있습니다)'), { code: 'permission-denied' }); };
 import { itemFromDraft, applyChange, logEntriesOf } from './lib/plan-items.js?v=37da54e23085-5e89930a';
 
 export const ITEMS_COL = 'OpsPlanItems';
@@ -36,6 +40,7 @@ export const peekItems = () => (cache ? cache.items : null);
 
 /** [과제로 만들기](관리자) — 이름 없는 초안 → 새 과제 + 이력 '만듦' */
 export async function createItem(draft, { today, parent = null } = {}) {
+    needPlanEdit();
     const body = itemFromDraft(draft, { today, parent });
     const ref = doc(col());
     await runTransaction(State.db, async (tx) => {
@@ -48,6 +53,7 @@ export async function createItem(draft, { today, parent = null } = {}) {
 
 /** 상태·진행·체크 바꾸기 — 트랜잭션 안에서 서버 값에 적용(체크는 change.check = {idx, ok} 한 칸만), version + 1 · updatedAt(규칙: 이력은 같은 쓰기에서 과제 updatedAt 이 지금일 때만), 바뀐 칸마다 이력. 바뀐 게 없으면 false */
 export async function updateItem(id, change) {
+    // 막지 않는다 — 직원(data.analysis)도 진행 상태·진척은 고친다. 나머지 칸은 규칙이 관리자 + 운영 계획 편집으로 본다
     const ref = doc(col(), id);
     const changed = await runTransaction(State.db, async (tx) => {
         const cur = await tx.get(ref);
@@ -78,6 +84,7 @@ export async function itemLog(id) {
  * 규칙이 day 를 앞으로만 허용하므로 관리자 여럿 중 먼저 쓴 쪽만 보낸다. 보낼 것이 없거나 이미 그날 보냈으면 null. 이름은 메모리에만(문서에는 과제 id 만).
  */
 export async function claimOverdueNotice(today, pick) {
+    if (!planEditOk()) return null;   // 자동 — 편집 권한 있는 관리자가 보낸다
     const ref = doc(State.db, 'OpsPlan', 'notify');
     return runTransaction(State.db, async (tx) => {
         const cur = await tx.get(ref);
@@ -92,6 +99,7 @@ export async function claimOverdueNotice(today, pick) {
 
 /** 지우기(관리자) — 보통은 상태 '그만'(drop)을 쓴다 */
 export async function removeItem(id) {
+    needPlanEdit();
     await deleteDoc(doc(col(), id));
     cache = null;
 }

@@ -10,6 +10,10 @@
 import { doc, collection, getDocs, query, where, documentId, setDoc, serverTimestamp }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
+import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+// 운영 계획 편집 권한(data.planEdit, 권한 개편 2 — 2026-11-30). 관리자도 관리자 제한으로 끌 수 있다. 없으면 저장하지 않는다(서버 규칙과 같은 모양으로 던짐)
+const planEditOk = () => can(State.appState && State.appState.perm, 'data.planEdit');
+const needPlanEdit = () => { if (!planEditOk()) throw Object.assign(new Error('운영 계획 편집 권한이 없습니다(보기만 할 수 있습니다)'), { code: 'permission-denied' }); };
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { periodSpeeds } from './lib/ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
 import { monthlySummaryOf, needRebuild, finishedMonths, monthDates, sameSummary, MONTHLY_SCHEMA } from './lib/plan-monthly.js?v=2bc50a6d9c6c-df8a0c8a';
@@ -100,7 +104,7 @@ async function writeSummary(ym, body) {
  * @returns {Promise<{built:string[], skipped:string[]}>}
  */
 export async function autoBuildMonthlies({ months = 13 } = {}) {
-    if (!isAdmin()) return { built: [], skipped: [] };
+    if (!isAdmin() || !planEditOk()) return { built: [], skipped: [] };   // 자동 — 편집 권한 있는 관리자가 만든다
     const today = getTodayDateString();
     const yms = finishedMonths(today, months);
     const have = await loadMonthlies(yms);
@@ -132,6 +136,7 @@ export async function autoBuildMonthlies({ months = 13 } = {}) {
 /** [월 요약 다시 만들기](관리자) — 그 달 원본 history 만(≈30문서) 다시 읽어 만든다. 이번 달·미래는 거부. */
 export async function rebuildMonth(ym) {
     if (!isAdmin()) throw new Error('관리자만 다시 만들 수 있습니다');
+    needPlanEdit();
     const today = getTodayDateString();
     if (!/^\d{4}-\d{2}$/.test(ym) || ym >= today.slice(0, 7)) throw new Error('끝난 달만 다시 만들 수 있습니다');
     const dates = monthDates(ym);

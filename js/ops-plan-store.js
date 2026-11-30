@@ -10,6 +10,10 @@
 import { doc, getDoc, setDoc, updateDoc, runTransaction, serverTimestamp, deleteField, FieldPath, writeBatch }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
+import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+// 운영 계획 편집 권한(data.planEdit, 권한 개편 2 — 2026-11-30). 관리자도 관리자 제한으로 끌 수 있다. 없으면 저장하지 않는다(서버 규칙과 같은 모양으로 던짐)
+const planEditOk = () => can(State.appState && State.appState.perm, 'data.planEdit');
+const needPlanEdit = () => { if (!planEditOk()) throw Object.assign(new Error('운영 계획 편집 권한이 없습니다(보기만 할 수 있습니다)'), { code: 'permission-denied' }); };
 import { targetsDocOf } from './lib/plan-targets.js?v=7af4f5052ce6-f20d5954';
 import { cleanDone } from './lib/plan-compare.js?v=8d3e9e8eeab4-67916867';
 
@@ -38,6 +42,7 @@ export const peekPlanDoc = (id) => (cache.has(id) ? cache.get(id).data : undefin
 
 /** 목표 저장(관리자). input = { week, month, year, overrides } */
 export async function saveTargets(input) {
+    needPlanEdit();
     const body = { ...targetsDocOf(input), updatedAt: serverTimestamp(), updatedBy: myEmail() };
     await setDoc(ref('targets'), body);
     cache.delete('targets');
@@ -46,6 +51,7 @@ export async function saveTargets(input) {
 /** 계획 확정(관리자) — 지금 버전 + 1(없으면 1)로 덮어쓴다. body = confirmDocOf(...) 결과. 돌려줌 = 새 version.
  *  budget(선택, 관리자 금액) = { entry, trim(plans, id, entry) } — 같은 트랜잭션으로 adminPrivate/opsPlanBudget.plans[id] 에 쓴다(OpsPlan 에는 금액 0). */
 export async function confirmPlan(id, body, budget = null) {
+    needPlanEdit();
     const r = ref(id);
     const br = adminRef(BUDGET_DOC);
     const version = await runTransaction(State.db, async (tx) => {
@@ -76,6 +82,7 @@ function settingsBody(s) {
 
 /** 비용 설정(adminPrivate/opsPlanCost, 금액)과 계획 기준(OpsPlan/settings)을 한 번에 저장(관리자, writeBatch — 하나만 저장되는 일 없게) */
 export async function saveCostAndSettings(costBody, settings) {
+    needPlanEdit();
     const b = writeBatch(State.db);
     b.set(adminRef(COST_DOC), { ...costBody, updatedAt: serverTimestamp(), updatedBy: myEmail() });
     b.set(ref('settings'), settingsBody(settings));
@@ -86,6 +93,7 @@ export async function saveCostAndSettings(costBody, settings) {
 
 /** 연간 계획서 장별 문장 저장(관리자, v2 D2) — OpsPlan/yearDoc_YYYY. sections 는 plan-yeardoc cleanYearDocSections 를 통과한 것만(이름 검사 뒤). */
 export async function saveYearDoc(year, sections) {
+    needPlanEdit();
     const id = `yearDoc_${year}`;
     await setDoc(ref(id), { v: 1, year: Number(year), sections, updatedAt: serverTimestamp(), updatedBy: myEmail() });
     cache.delete(id);
@@ -93,6 +101,7 @@ export async function saveYearDoc(year, sections) {
 
 /** 목표 연결 저장(관리자, v2 D2 — 편집 화면은 D4) — OpsPlan/goals_YYYY. body = plan-yeardoc cleanGoals 결과 */
 export async function saveGoals(body) {
+    needPlanEdit();
     const id = `goals_${body.year}`;
     await setDoc(ref(id), { ...body, updatedAt: serverTimestamp(), updatedBy: myEmail() });
     cache.delete(id);
@@ -100,6 +109,7 @@ export async function saveGoals(body) {
 
 /** 완료 체크 한 칸 저장(관리자) — done.<key> 만 true 로 두거나 지운다(version 그대로). key 에 ':' 등이 있어 FieldPath 로. */
 export async function saveDone(id, key, checked) {
+    needPlanEdit();
     await updateDoc(ref(id), new FieldPath('done', String(key)), checked ? true : deleteField(),
         'doneAt', serverTimestamp(), 'doneBy', myEmail());
     cache.delete(id);

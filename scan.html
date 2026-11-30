@@ -370,6 +370,7 @@
         import { escapeHtml } from './js/utils.js?v=65bb3512764f-e315797c';   // 대기열·배너에 상품명·바코드 등 넣을 때(2026-11-12 보안 점검)
         import { setupScanBoxCheck } from './js/scan-boxcheck.js?v=40fa7ed87b75-7d44b7d0';   // (2026-11-27) 박스 확인 모드 — 읽기만
         import { scanUrgentSet } from './js/lib/box-check.js?v=9ea481795e93-c7b970d6';
+        import { canFeature, currentPerm } from './js/feature-gate.js?v=8eb8407683ec-cda21766';   // (2026-11-30) 편집 권한 scan.edit — 판정은 js/page-gate.js
         import { isBoxQr } from './js/lib/box-qr.js?v=b6f91b6e9e93-9b7fb1d9';   // (2026-11-27) 박스 번호 QR 스티커 'GGSBOX:<번호>'(box-qr.html)   // (2026-11-27) 부족수량관리 '긴급' — 켜져 있을 때만 코드 Set
         import { loadFor as loadSupNames, loadAll as loadAllSupNames, supNameOf } from './js/sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // (2026-11-27) 공급처상품명 — 선택 창·박스 확인 줄에 표시만(못 읽으면 빈칸)
 
@@ -407,6 +408,17 @@
             : firebaseConfig;
         const serverLabel = serverCfg ? (serverCfg.label || serverCfg.projectId) : (firebaseConfig.projectId + ' (기본)');
         const app = initializeApp(activeCfg, 'scanApp');
+        // 🔒 편집 권한(scan.edit, 권한 개편 2 — 2026-11-30): 입고 확정·위치 추가·전송·강제전송 허용을 하지 않는다(박스 확인·조회는 그대로).
+        //   다른 서버(QR 설정)를 고른 스캐너는 page-gate 가 판정하지 않으므로 막지 않는다(그 서버 규칙이 지킨다).
+        //   판정 전·실패는 권한 문제로 안내하지 않는다.
+        const PERM_GUARDED = activeCfg.projectId === 'work-tool-e2943';
+        function scanEditOk() {
+            if (!PERM_GUARDED || canFeature('scan.edit')) return true;
+            const msg = currentPerm() ? '입고 스캐너 편집 권한이 없습니다(박스 확인·조회만 할 수 있습니다) — 관리자에게 요청하세요'
+                : '권한을 확인하는 중입니다 — 잠시 뒤 다시 해 주세요(계속되면 새로고침)';
+            try { toast(msg); } catch (e) { alert(msg); }
+            return false;
+        }
         const db = getFirestore(app);
         // (2026-11-27) 부족수량관리 '긴급' 상품(mibal2/urgent — china-mibal2 쪽이 씀, 여기는 읽기만). 필요할 때만 켜는 기능:
         //   enabled 가 true 일 때만 코드가 들어오고, 꺼짐·문서 없음·못 읽음이면 빈 Set = 긴급 표시 전혀 없음(입고 흐름·쓰기는 그대로).
@@ -772,6 +784,7 @@
             } catch (e) {}
         }
         async function registerForceAllow(code) {
+            if (!scanEditOk()) return;
             const now = new Date();
             const until = new Date(now.getFullYear(), now.getMonth(), now.getDate() + FORCE_ALLOW_DAYS - 1);
             const entry = { at: ymdLocal(now), until: ymdLocal(until) };
@@ -892,6 +905,7 @@
         async function confirmQty(qty) {
             if (!selectOpen() || !currentItem) return; // 두 번 눌림(팝업이 이미 닫힘) 방지
             if (!Number.isInteger(qty) || qty < 1 || qty > QTY_MAX) return;
+            if (!scanEditOk()) { closeSelect(); try { resumeScan(); } catch (e) {} return; }
             const item = currentItem;
             closeSelect();
             let alerted = false;
@@ -1218,6 +1232,7 @@
             }
             // 당일 입고분 모드: 온라인일 때만 목록 검증(오스캔 차단), 오프라인이면 생략
             const addLoc = () => { // [Ver 8.56] 위치 큐 추가 (강제추가에서도 재사용)
+                if (!scanEditOk()) { try { resumeScan(); } catch (e) {} return; }   // 멈춘 스캔을 다시 켠다(리뷰)
                 locationQueue.unshift({ barcode: key, location: loc, name, sub: locSubMode, at: Date.now(), time: new Date().toTimeString().slice(0, 8) });
                 saveQueues(); renderQueue(); speak('스캔'); resumeScan();
             };
@@ -1308,6 +1323,7 @@
                 showAlert('형식 오류\n상품코드를 확인해 주세요\n(예: S550076 · 546881055 · P000DCUU000B)'); return;
             }
             const addLoc = () => { // [Ver 8.56] 위치 큐 추가 (강제추가에서도 재사용)
+                if (!scanEditOk()) { try { resumeScan(); } catch (e) {} return; }   // 멈춘 스캔을 다시 켠다(리뷰)
                 locationQueue.unshift({ barcode: key, location: loc, name, sub: locSubMode, at: Date.now(), time: new Date().toTimeString().slice(0, 8) });
                 saveQueues(); renderQueue(); el.value = ''; el.focus();
                 speak('추가'); toast('추가: ' + key);
@@ -1325,6 +1341,7 @@
         // ---------------- 전송 ----------------
         async function sendInbound() {
             if (!inboundQueue.length || sending) return;
+            if (!scanEditOk()) return;
             if (!navigator.onLine) { showAlert('오프라인 상태입니다.\n인터넷 연결 후 [전송하기]를 눌러주세요.\n(스캔 내역은 저장되어 있습니다)'); return; }
             retryScanWorkerName();
             sending = true; updateSendBtn('전송 중...'); closeUndo();
@@ -1429,6 +1446,7 @@
             } catch (e) { console.warn('[scan] 위치 기록 실패', e && e.code); }
         }
         async function sendLocation() {
+            if (!scanEditOk()) return;
             if (!locationQueue.length || sending) return;
             if (!navigator.onLine) { showAlert('오프라인 상태입니다.\n인터넷 연결 후 [전송하기]를 눌러주세요.\n(스캔 내역은 저장되어 있습니다)'); return; }
             retryScanWorkerName();

@@ -151,7 +151,8 @@ function draw() {
 
 // 아직 효과 없는 기능(권한 개편 2 — 관리자 제한·일반 직원 모두 — 화면·규칙이 편집 id 를 보기 전). 화면 단계가 끝나면 목록에서 뺀다
 // 화면 작업이 끝난 편집 기능(보기 전용 처리 완료) — 여기 넣으면 '(준비 중)' 이 빠진다. 서버 규칙(R2) 전까지 서버는 입장 권한으로 본다
-const EDIT_SCREENS_DONE = ['calculator.edit', 'manual.edit', 'worktime.edit', 'products.edit', 'supplies.edit', 'ship.edit'];
+const EDIT_SCREENS_DONE = ['calculator.edit', 'manual.edit', 'worktime.edit', 'products.edit', 'supplies.edit', 'ship.edit',
+    'scan.edit', 'china.edit', 'approval.edit', 'data.planEdit'];   // 2026-11-30 전부 끝남
 const ADMIN_PENDING_IDS = new Set(ALL_FEATURES.filter(f => (f.editOf || f.id === 'data.planEdit') && !EDIT_SCREENS_DONE.includes(f.id)).map(f => f.id));
 const ADMIN_PENDING_TAG = (id) => (ADMIN_PENDING_IDS.has(id)
     ? '<span class="ml-1 text-[10px] text-gray-400" title="화면별 작업이 끝나면 적용됩니다">(준비 중)</span>' : '');
@@ -198,7 +199,7 @@ function drawPeople() {
         const detail = open && p.admin ? `<div class="mt-3 p-3 rounded-lg bg-amber-50/60 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <span class="text-[11px] text-gray-600 dark:text-gray-300">관리자 세부 제한 — 체크를 풀면 이 관리자도 그 기능을 쓰지 못합니다. 편집을 끄면 보기만 됩니다. <b>설정·관리</b>는 끌 수 없고, 일반으로 내리면 제한은 지워집니다.<br>
-                        ⚠️ <b>(준비 중)</b> 표시 기능은 화면별 작업이 끝나기 전이라 아직 막히지 않습니다. 관리자는 이 화면에서 제한을 풀 수 있으므로 실수 방지용입니다(관리자끼리의 보안 장치는 아님).</span>
+                        ${ADMIN_PENDING_IDS.size ? '⚠️ <b>(준비 중)</b> 표시 기능은 화면별 작업이 끝나기 전이라 아직 막히지 않습니다. ' : ''}관리자는 이 화면에서 제한을 풀 수 있으므로 실수 방지용입니다(관리자끼리의 보안 장치는 아님).</span>
                     <button type="button" class="text-xs font-bold text-gray-600 dark:text-gray-300 hover:underline px-2 py-1 rounded" data-pm-act="reset" data-email="${esc(u.email)}">전체로 되돌리기</button>
                 </div>
                 ${featureGrid(id => set.has(id), f => (set.has(f.id)

@@ -11,6 +11,7 @@
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { zoneKey, capacityFor, emptyFillOf } from './lib/mibal2-calc.js?v=2d0e36a43bd4-e8c582c0';
 import { showConfirm, showAlert, showPrompt } from './utils.js?v=65bb3512764f-e315797c';
+import { editOk } from './feature-gate.js?v=8eb8407683ec-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const CHINA = 'ChinaStockGoods';
 const ADMIN_ONLY = '관리자만 바꿀 수 있습니다';
@@ -276,6 +277,7 @@ export function setupLiveAdmin(ctx) {
 
     // ── 적재량 칸 편집(직원도 — 기존 셀 편집과 같다) ──
     async function editCapacity(code) {
+        if (!editOk('china.edit')) return;
         if (!code) return;
         const ed = (ctx.getEdited() || {})[code] || {};
         const has = ed.capacity !== undefined && ed.capacity !== '';
@@ -309,6 +311,7 @@ export function setupLiveAdmin(ctx) {
         catch (e) { locMap = {}; locMapOk = false; setLoading(false); await showAlert('목록을 불러오지 못했습니다. 새로고침해 주세요(저장은 막힘).', { title: '불러오기 실패', isError: true }); }
     }
     async function saveLocMap() {
+        if (!editOk('china.edit', { quiet: true })) throw new Error('부족수량관리 편집 권한이 없어 저장하지 않았습니다(보기만).');
         if (!locMapOk) throw new Error('목록을 불러오지 못한 상태라 저장하지 않았습니다. 새로고침 후 다시 해 주세요.');
         await setDoc(doc(db, CHINA, 'LOCATION_MAP'), packMap(locMap));
     }
@@ -381,6 +384,7 @@ export function setupLiveAdmin(ctx) {
         catch (e) { alias = {}; aliasOk = false; setLoading(false); await showAlert('목록을 불러오지 못했습니다. 새로고침해 주세요(저장은 막힘).', { title: '불러오기 실패', isError: true }); }
     }
     async function saveAlias() {
+        if (!editOk('china.edit', { quiet: true })) throw new Error('부족수량관리 편집 권한이 없어 저장하지 않았습니다(보기만).');
         if (!aliasOk) throw new Error('목록을 불러오지 못한 상태라 저장하지 않았습니다. 새로고침 후 다시 해 주세요.');
         await setDoc(doc(db, CHINA, 'BARCODE_ALIAS'), packMap(alias));
         const memoMap = {}; for (const b in alias) { const mm = baMemo(alias[b]); if (mm) memoMap[b] = mm; }

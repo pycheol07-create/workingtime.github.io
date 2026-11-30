@@ -29,20 +29,20 @@ import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx, precedingHoli
 import { fetchPlannedData } from './history-data-manager.js?v=06908b8d72f9-a9403e97';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { esc, n0, n1, pct0, fmtDay, card, kpi, fillText, actionsHtml, compareCardHtml, signed1, ok } from './ui-ops-plan-parts.js?v=4172e29df300-895d8afe';
-import { targetsCardHtml, openTargetsEditor, closeTargetsEditor } from './ui-ops-plan-targets.js?v=7f7390707adc-869fc4cc';
+import { targetsCardHtml, openTargetsEditor, closeTargetsEditor } from './ui-ops-plan-targets.js?v=dadd2c3fa06b-869fc4cc';
 import { computeMonthPlan, monthBodyHtml, lastMonthKeyOf } from './ui-ops-plan-month.js?v=a76aa64498c9-c78c2e8b';
-import { loadPlanDoc, peekPlanDoc, confirmPlan, saveDone } from './ops-plan-store.js?v=7086b262ea02-e2b4aa69';
+import { loadPlanDoc, peekPlanDoc, confirmPlan, saveDone } from './ops-plan-store.js?v=f3c4d61bea46-f534c54e';
 import { computePeople, peopleHtml, peoplePrintHtml, assignCountsOf, busForPlan, namesOf, ignoreWordsOf } from './ui-ops-plan-people.js?v=dadd04f5ac34-808bebb0';
 import { namesLeak } from './lib/plan-skills.js?v=7416db6792ac-166a535f';
-import { computeBudget, computeYearBudget, budgetHtml, yearBudgetHtml, openCostEditor, closeCostEditor, isAdminNow } from './ui-ops-plan-budget.js?v=4fa049ec538c-8f9b7088';
+import { computeBudget, computeYearBudget, budgetHtml, yearBudgetHtml, openCostEditor, closeCostEditor, isAdminNow } from './ui-ops-plan-budget.js?v=263490c6ab82-8f9b7088';
 import { budgetEntryOf, trimBudgetPlans, costSettingsOf, MONTH_DAYS } from './lib/plan-budget.js?v=a2769648585b-3bc5a6ac';
 import { computeYearPlan, yearBodyHtml } from './ui-ops-plan-year.js?v=5942aaff244a-09ac854c';
 import { buildRoadmap, attachMilestones, CAUSE_MS_TYPE } from './lib/plan-roadmap.js?v=b412a0460a33-6417d13c';
 import { simRowsOf } from './lib/plan-sim.js?v=0ba756e8f775-1d2c35d9';
 import { roadmapHtml, simHtml, simResultHtml } from './ui-ops-plan-extras.js?v=65a3d32e59b0-604a8aa5';
-import { COST_DOC } from './ops-plan-store.js?v=7086b262ea02-e2b4aa69';
+import { COST_DOC } from './ops-plan-store.js?v=f3c4d61bea46-f534c54e';
 import { recordRateOf } from './lib/plan-confidence.js?v=5f22ede40573-e15ea39f';
-import { loadMonthlies, autoBuildMonthlies, rebuildMonth } from './ops-monthly-store.js?v=17ee45547d1a-723d0d6c';
+import { loadMonthlies, autoBuildMonthlies, rebuildMonth } from './ops-monthly-store.js?v=1662853854da-346e6ff5';
 import { finishedMonths } from './lib/plan-monthly.js?v=2bc50a6d9c6c-df8a0c8a';
 import { buildQuarterPlan, nextQuarterOf } from './lib/plan-quarter.js?v=21dab3257f48-da1ab425';
 import { seasonCalendar, bundleForecast } from './lib/plan-season.js?v=41bc6fe9e245-528fb953';
@@ -52,15 +52,17 @@ import { buildDataGaps } from './lib/plan-data-gaps.js?v=c2545e4a56d5-c491b69e';
 import { cleanYearDocSections, YEARDOC_SECTIONS } from './lib/plan-yeardoc.js?v=ad3f1bc3e9b0-2ae196cd';
 import { quarterBodyHtml } from './ui-ops-plan-quarter.js?v=0f6200b6113a-a80a5c8f';
 import { yearDocHtml, readYearDocInputs } from './ui-ops-plan-yeardoc.js?v=a57ad961cfb5-3073097b';
-import { saveYearDoc } from './ops-plan-store.js?v=7086b262ea02-e2b4aa69';
-import { listItems, createItem, updateItem, itemLog, claimOverdueNotice } from './ops-plan-items-store.js?v=4c1cb17de41d-e19e62d2';
-import { makeButton, draftOf, itemsCardHtml, logHtml, openGoalsEditor, closeGoalsEditor } from './ui-ops-plan-items.js?v=b0d6a6efc9cc-83063bf9';
+import { saveYearDoc } from './ops-plan-store.js?v=f3c4d61bea46-f534c54e';
+import { listItems, createItem, updateItem, itemLog, claimOverdueNotice } from './ops-plan-items-store.js?v=dd2bbfaed7f9-da74270b';
+import { makeButton, draftOf, itemsCardHtml, logHtml, openGoalsEditor, closeGoalsEditor } from './ui-ops-plan-items.js?v=ca769802a57d-83063bf9';
 import { isOverdue, pickOverdueNotices, OVERDUE_MESSAGE } from './lib/plan-items.js?v=37da54e23085-5e89930a';
 import { actualsOf } from './lib/plan-cascade.js?v=249d01b2ba05-086366a5';
 import { sendNotification } from './app-notifications.js?v=2ea8413ffd18-af702167';
+import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';   // 운영 계획 편집 권한(2026-11-30)
 
 const $ = (id) => document.getElementById(id);
-const isAdmin = () => !!(State.appState && State.appState.currentUserRole === 'admin');
+// 편집 단추용 — 관리자 + 운영 계획 편집 권한(data.planEdit, 2026-11-30). 비용 등 보기는 isAdminNow(관리자)
+const isAdmin = () => !!(State.appState && State.appState.currentUserRole === 'admin') && can(State.appState.perm, 'data.planEdit');
 
 // ── 상태·캐시 ─────────────────────────────────────────────────────
 let horizon = 'week';      // 'week' | 'month'
@@ -580,16 +582,16 @@ function bindOnce() {
         if (pm && isAdmin()) { onMakeItem(pm); return; }
         const pl = e.target.closest('[data-pi-log]');
         if (pl) { onShowLog(pl); return; }
-        if (e.target.closest('#ops-goals-open') && isAdminNow()) { onOpenGoals(); return; }
+        if (e.target.closest('#ops-goals-open') && isAdmin()) { onOpenGoals(); return; }
         const yd = e.target.closest('#ops-yd-save');
-        if (yd && isAdminNow()) { onSaveYearDoc(yd); return; }
+        if (yd && isAdmin()) { onSaveYearDoc(yd); return; }
         const mb = e.target.closest('#ops-plan-monthly-rebuild');
-        if (mb && isAdminNow()) { onRebuildMonthly(mb); return; }
+        if (mb && isAdmin()) { onRebuildMonthly(mb); return; }
         const rb = e.target.closest('[data-plan-roadmap]');
         if (rb && isAdmin()) { runRoadmap(rb.dataset.planRoadmap); return; }
         const cbtn = e.target.closest('#ops-plan-confirm-btn');
         if (cbtn) { onConfirm(cbtn); return; }
-        if (e.target.closest('#ops-plan-cost-open') && view && isAdminNow()) {
+        if (e.target.closest('#ops-plan-cost-open') && view && isAdmin()) {
             openCostEditor({
                 costDoc: docOf('admin:' + COST_DOC), settings: docOf('settings'), suggest: view.budget && view.budget.suggestRegular,
                 onSaved: () => {
@@ -734,7 +736,7 @@ function yearDocOf(p, c, rm, rmHtml, money, yActionsHtml) {
 /** [문장 저장](관리자) — 이름 검사(plan-yeardoc) 뒤 OpsPlan/yearDoc_YYYY */
 async function onSaveYearDoc(btn) {
     const p = view && view.p;
-    if (!p || horizon !== 'year' || !isAdminNow()) return;
+    if (!p || horizon !== 'year' || !isAdmin()) return;
     // 이름 검사 목록 — 명부(teamGroups)·이메일 명부·퇴사자·기록에 나온 이름(알바 포함). 메모리에서만
     const cfgN = State.appConfig || {};
     const nameSet = new Set(namesOf(cache && cache.people));
@@ -819,7 +821,7 @@ function monthPlanOf(today, models) {
 async function onRebuildMonthly(btn) {
     const sel = $('ops-plan-monthly-ym');
     const ym = sel && sel.value;
-    if (!ym || !isAdminNow()) return;
+    if (!ym || !isAdmin()) return;
     btn.disabled = true;
     try {
         const r = await rebuildMonth(ym);
