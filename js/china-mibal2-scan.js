@@ -18,7 +18,7 @@
 import { getDocs, onSnapshot, doc, collection, query, where, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { inboundMapOf, floor2MapOf, locAssignOf, scanDbPreviewOf, previewCompareAoa } from './lib/scan-link.js?v=143bf19ba572-01119c1f';
 import { inboundSplitOf } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
-import { liveScanLogOf, scanLogInputOf } from './lib/mibal2-scanlog.js?v=afd9130d6f71-ce95b891';
+import { liveScanLogOf, scanLogInputOf } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
 import { summarizeByShip, monthlyTrend, topCodes, bySupplier, overallSummary, statsAoa, queryRange, shiftIso, STATS_TAB_LABEL } from './lib/inbound-diff.js?v=6028b21f8c15-bb911da2';
 import { locAssignFullOf } from './lib/loc-mode.js?v=cbf323cf3e0b-33e59b85';
 import { friendlyFirebaseError, showAlert } from './utils.js?v=65bb3512764f-e315797c';

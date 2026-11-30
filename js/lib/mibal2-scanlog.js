@@ -315,6 +315,16 @@ export function scanLogListHtml(expanded, nameOf, esc, { query = '', maxCodes = 
     return head + body + more;
 }
 
+/**
+ * 한 상품의 스캔 전송 시각(엑셀용 'YYYY-MM-DD HH:mm:ss', 한국시간) — 수동 수정 줄·시각 없는 줄은 빼고 스캔만.
+ *   { first, last, n } — 스캔이 없으면 first·last 빈칸, n 0 (2026-11-30 사용자 요청: 부족수량관리 엑셀에 스캔 전송 날짜·시각)
+ */
+export function scanTimesOf(list) {
+    const ms = (Array.isArray(list) ? list : []).filter(l => l && !l.fix && !l.older && l.ms > 0).map(l => l.ms);
+    if (!ms.length) return { first: '', last: '', n: 0 };
+    return { first: fullTime(Math.min(...ms)), last: fullTime(Math.max(...ms)), n: ms.length };
+}
+
 export const SCANLOG_EXCEL_HEAD = ['상품코드', '상품명', '전송 시각', '수량', '피킹', '비축', '구분', '작업자', '위치', '보낸 곳'];
 
 /** 복원 내역 → 엑셀용 행 배열(첫 줄 머리글, 상품코드 순). nameOf(code) = 상품명(보관 문서에 없어 부르는 쪽이 준다) */

@@ -39,7 +39,7 @@ import { sortMark } from './lib/china-stock-view.js?v=0adf1f9e36d2-b5ed5c66';
 import {
     listShipDates, buildLocIndex, computeRows, summarize, FLAG_INFO, excelAoaOf,
     graceDaysFrom, legacyDatesFrom, selectedDatesFrom, oldMapFromScan
-} from './lib/mibal2-rows.js?v=7d7db4274674-2928bfc2';
+} from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { setShellContext } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { mountBusyBanner } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
@@ -47,14 +47,14 @@ import { latestDoneView, collectorQuiet } from './lib/busy-view.js?v=659be9925d1
 import { friendlyFirebaseError, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { diffOf } from './lib/inbound-diff.js?v=6028b21f8c15-bb911da2';
 import { confirmedOf, outsideInboundOf, byShipOf } from './lib/scan-link.js?v=143bf19ba572-01119c1f';
-import { scanLogHtml } from './lib/mibal2-scanlog.js?v=afd9130d6f71-ce95b891';
+import { scanLogHtml, scanTimesOf, scanLogExcelRows } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
 import { fixTipOf, liveBaseOf, pendingSet, batchRowsOf, batchConfirmText, runBatch, pendingAfterBatch, batchResultText, failReasonText, failLinesOf } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
 import { createFixBar, afterClick } from './inbound-fix-bar.js?v=baa4e9239f99-1009fac6';
 import { mibal2Access, MIBAL2_DENIED_MSG } from './lib/mibal2-access.js?v=6f7eedd4058c-15eed051';
-import { subscribeInbound, setupScanTools } from './china-mibal2-scan.js?v=128c6e55a1b5-895aaef7';
-import { setupLocMode } from './china-mibal2-loc.js?v=9381534f7c40-d01edb35';
+import { subscribeInbound, setupScanTools } from './china-mibal2-scan.js?v=f9a153190a95-895aaef7';
+import { setupLocMode } from './china-mibal2-loc.js?v=687dec82f987-d01edb35';
 import { isMibal2Live } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
-import { liveDatesFrom } from './lib/mibal2-rows.js?v=7d7db4274674-2928bfc2';
+import { liveDatesFrom } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { stableSig, ARCHIVE_COLL } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';
 import { bestShipOf, mismatchLine, codeListText } from './lib/ship-mismatch.js?v=18b1bfe6bfc0-42172506';   // 출고일 불일치(2026-11-10)
 import { rowPasses, optionsFor, activeFilterCount, toStored, toChecked } from './lib/mibal2-filter.js?v=a50454c425ba-f6ab7d51';   // 열 필터(2026-11-26)
@@ -63,7 +63,7 @@ import { parsePackBoxes, packsOn, boxesFor, boxSortVal, cmpBoxSort, failedPacks,
 import { openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { loadAll as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명 열(2026-11-27 — ProductSupName, 화면 열 때 한 번)
 import { createUrgentUi } from './china-mibal2-urgent.js?v=eb688f45d3b3-81c9d293';   // 긴급 상품 표시·선택(2026-11-27 — 쓰기는 live 모듈, 문서 mibal2/urgent)
-import { writeXls } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
+import { writeXls, biff8Problem } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';   // live 때만 씀(빠른 이동 #tab=mibal|location)
 import { refreshDoneAuto, claimOk, claimMine, autoStopText, serverBatchOpen, AUTO_CLAIM_KEY, AUTO_TOAST_MS } from './lib/mibal2-auto-apply.js?v=594903dc6df2-338fd92d';
 // 마감된 작업 보기(2026-11-12) — 마감한 출고일을 다시 고르면 입고확인 = 보관함 기록
@@ -1289,7 +1289,26 @@ async function downloadExcel() {
     if ((!inboundKnown || inboundErr) && !(await showConfirm('⚠️ 앱 스캔 입고 기록을 아직 받지 못했습니다(또는 읽기 실패).\n엑셀의 입고확인·차이 칸에 스캔분이 빠져 있습니다.\n\n그래도 받을까요?', { title: '그래도 받을까요?', okText: '그래도 받기' }))) return;
     const id = ymd();
     // 엑셀 열 순서는 화면 열 순서(머리글 끌기, mibal2.colOrder)를 따르지 않는다 — excelAoaOf 의 EXCEL_COLS 그대로(2026-11-27)
-    const bad = writeXls(X, [{ name: '부족수량관리', aoa: excelAoaOf(viewRows) }], `부족수량관리_신규_${id}.xls`);   // .xls(biff8, 2026-11-10 — 한도 넘으면 안내만)
+    // 스캔 전송 날짜·시각(2026-11-30 사용자 요청) — 단독 운영이고 스캔 내역을 받았을 때만: 행마다 첫·마지막 전송 열 + '스캔 내역' 시트(전송 한 건씩, 표에 보이는 상품만)
+    //   입고이력을 못 받았으면(읽기 실패 뒤 [그래도 받기]) 옛 내역이 남아 있을 수 있어 넣지 않는다 · 작업자 열은 뺀다(이 파일은 시각 확인용)
+    //   스캔 내역 시트만 .xls 한도를 넘으면 그 시트만 빼고 받는다(본 시트는 막지 않음)
+    let rows = viewRows, sheets, scanNote = '';
+    const main = (rs) => ({ name: '부족수량관리', aoa: excelAoaOf(rs) });
+    if (LIVE && scanLogByCode && inboundKnown && !inboundErr) {
+        rows = viewRows.map(r => { const t = scanTimesOf(scanLogByCode[r.code]); return { ...r, scanFirst: t.first, scanLast: t.last }; });
+        const pick = {};
+        viewRows.forEach(r => { if (scanLogByCode[r.code]) pick[r.code] = scanLogByCode[r.code]; });
+        const names = new Map(viewRows.map(r => [r.code, [r.name, r.option].filter(Boolean).join(' ')]));
+        const full = scanLogExcelRows(pick, c => names.get(c) || '');
+        const wi = full[0].indexOf('작업자');
+        const log = { name: '스캔 내역', aoa: wi < 0 ? full : full.map(a => a.filter((_, i) => i !== wi)) };
+        if (biff8Problem([log])) { sheets = [main(rows)]; scanNote = '스캔 내역이 너무 많아 [스캔 내역] 시트는 빼고 받았습니다(첫·마지막 전송 열은 있음)'; }
+        else sheets = [main(rows), log];
+    } else {
+        sheets = [main(rows)];
+    }
+    const bad = writeXls(X, sheets, `부족수량관리_신규_${id}.xls`);   // .xls(biff8, 2026-11-10 — 한도 넘으면 안내만)
+    if (!bad && scanNote) showToast('⚠️ ' + scanNote);
     if (bad) showAlert(bad, { title: '받지 못했습니다', isError: true });
 }
 
@@ -1741,7 +1760,7 @@ const sharedSigOf = (snaps) => stableSig(snaps.map(x => (x.exists() ? x.data() :
 async function loadLiveTools() {
     if (!LIVE) return null;
     try {
-        const mod = await import('./china-mibal2-live.js?v=70327e690a73-5fd94b87');
+        const mod = await import('./china-mibal2-live.js?v=51aa04a16382-9f0ef47d');
         return mod.startLive({
             db, showToast, setLoading, errText,
             isAdmin: () => accessIsAdmin,

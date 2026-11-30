@@ -4,14 +4,15 @@
 //   · 기본 배치 = 화면(HTML·decorate)이 처음 줄에 둔 버튼. 나머지는 [파일·기록 ▾] 메뉴 안에 있다
 //   · 진짜 버튼(id 그대로, 하나뿐)을 줄 또는 메뉴로 옮길 뿐 — 거는 코드·버튼 끄기(마감된 작업 보기 등)는 그대로 따른다
 //   · [⚙ 버튼 설정(줄 편집)…]은 [관리 ▾] 메뉴 안. 줄 구성·순서는 그 PC localStorage(js/lib/mibal2-bar.js — 2026-11-13 새 키, 옛 배치는 읽지 않음)
-import { BAR_KEY, rowFromStorage, serializeRow, toggleRow, moveRow, editList, menuIds } from './lib/mibal2-bar.js?v=ed2ea20ebf7a-f2abd0b4';
+import { BAR_KEY, rowFromStorage, serializeRow, toggleRow, moveRow, editList, menuIds } from './lib/mibal2-bar.js?v=52d3ba4cc6aa-986acfb5';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shown = (b) => !!b && !b.hidden && b.style.display !== 'none';
 
 /**
- * @param {{ row: HTMLElement, menu: HTMLElement, editHost?: HTMLElement, isAdmin: () => boolean, adminOnly?: string[] }} o
+ * @param {{ row: HTMLElement, menu: HTMLElement, editHost?: HTMLElement, isAdmin: () => boolean, adminOnly?: string[], fixes?: string[][] }} o
+ *   fixes = 옛 저장값 한 번 고치기([[a, b]] — a 가 b 바로 뒤면 b 앞으로, js/lib/mibal2-bar.js rowFromStorage)
  *   row = '오늘 작업' 줄 · menu = [파일·기록 ▾] 메뉴 판(줄에 없는 버튼이 들어감) · editHost = [줄 편집…] 항목을 넣을 메뉴 판([관리 ▾])
  *   adminOnly = 관리자 전용 버튼 id(관리자가 아니면 줄·메뉴에서 빠짐)
  */
@@ -42,7 +43,7 @@ export function setupScanBar(o) {
     function load() {
         let raw = null;
         try { raw = localStorage.getItem(BAR_KEY); } catch (e) { /* 못 읽으면 기본 배치 */ }
-        return rowFromStorage(raw, available, opt, defaults);
+        return rowFromStorage(raw, available, opt, defaults, o.fixes);
     }
     function save() { try { localStorage.setItem(BAR_KEY, serializeRow(row, available, opt)); } catch (e) { /* 기억 못 해도 지금 줄은 바뀐다 */ } }
     // 진짜 버튼을 줄(순서대로) 또는 메뉴(원래 순서)로. 관리자 전용은 관리자가 아니면 보관함
@@ -67,7 +68,7 @@ export function setupScanBar(o) {
         <div class="t-3" style="font-size:12px; line-height:1.6;">체크한 버튼만 줄에 둡니다. ▲▼ 로 순서를 바꿉니다. 줄에 없는 버튼은 [파일·기록 ▾] 메뉴에서 늘 누를 수 있습니다.</div>
         <div id="scan-bar-edit-list" style="margin:8px 0 12px; max-height:60vh; overflow-y:auto;"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" id="btn-scan-bar-default" class="d-btn d-btn-sm" title="입고용 파일 받기 · 스캐너에 반영 · 작업 마감">기본값으로</button>
+            <button type="button" id="btn-scan-bar-default" class="d-btn d-btn-sm" title="입고용 파일 받기 · 스캐너에 반영 · 중간 저장 · 작업 마감">기본값으로</button>
             <button type="button" id="btn-scan-bar-all" class="d-btn d-btn-sm">전체 체크</button>
             <button type="button" id="btn-scan-bar-none" class="d-btn d-btn-sm" title="줄에서 모두 뺍니다(버튼은 [파일·기록 ▾] 메뉴에서 그대로 누를 수 있음)">전체 해제</button>
             <span style="flex:1;"></span>

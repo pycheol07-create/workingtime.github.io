@@ -22,7 +22,7 @@ let loading = null;
 async function load() {
     if (mods) return mods;
     if (!loading) {
-        loading = Promise.all([import('./locrec-store.js?v=04ce2fa80879-bd971fd0'), import('./locrec-table.js?v=0abd70a7953c-f46ab729')]).then(([s, t]) => {
+        loading = Promise.all([import('./locrec-store.js?v=b205453be4ac-bd971fd0'), import('./locrec-table.js?v=3b70130b4d03-f46ab729')]).then(([s, t]) => {
             const store = s.getLocRecStore({
                 db: State.db, auth: State.auth,
                 getMemberName: () => memberNameFor(State.appConfig && State.appConfig.memberEmails,
@@ -31,7 +31,7 @@ async function load() {
             const table = t.mountLocRecTable({ store, db: State.db });   // db: 공급처상품명 칸(2026-11-27)
             table.onClose(() => {                   // 닫으면 구독 해제 + 처리량 카드 완료 건수를 다시 읽게
                 store.stop();
-                import('./locrec-done.js?v=6df72eea34e4-37785663').then(d => d.invalidateLocRecDone()).catch(() => {});
+                import('./locrec-done.js?v=1d17d8efa04e-37785663').then(d => d.invalidateLocRecDone()).catch(() => {});
             });
             mods = { store, table };
             return mods;

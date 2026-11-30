@@ -12,7 +12,7 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { can } from './lib/perm.js?v=c1e53d91da8e-49afeea3';
 import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=fa20c3bb2e8b-9d529bbc';
-import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=ff01ed3f8c28-a54bc4d0';
+import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=fe8561c391bc-a54bc4d0';
 
 const BTN_ID = 'quick-menu-btn';
 const SHEET_ID = 'quick-menu-sheet';

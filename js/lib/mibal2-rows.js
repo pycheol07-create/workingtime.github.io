@@ -345,6 +345,12 @@ const CONF_COLS = [
 ];
 const CONF_NUM_KEYS = new Set(['차이(도착−입고확인)']);
 const hasConf = (rows) => (rows || []).some(r => r && r.confSrc !== undefined);
+// 스캔 전송 시각(2026-11-30) — 부르는 쪽이 행에 scanFirst·scanLast(글자 'YYYY-MM-DD HH:mm:ss')를 붙였을 때만 입고확인 칸 뒤(없으면 '차이(피킹 배정−기존)' 뒤)에
+const SCAN_TIME_COLS = [
+    ['첫 스캔 전송', r => r.scanFirst || ''],
+    ['마지막 스캔 전송', r => r.scanLast || '']
+];
+const hasScanTime = (rows) => (rows || []).some(r => r && r.scanLast !== undefined);
 // 긴급(2026-11-27) — 긴급 모드가 켜져 긴급 행(r.urgent)이 하나라도 있을 때만 맨 끝에 '긴급' 열(Y). 꺼져 있으면 예전 열 그대로
 const URGENT_COL = ['긴급', r => (r.urgent === true ? 'Y' : '')];
 const hasUrgent = (rows) => (rows || []).some(r => r && r.urgent === true);
@@ -355,6 +361,11 @@ export function excelAoaOf(rows) {
     if (hasConf(rows)) {
         const at = EXCEL_COLS.findIndex(c => c[0] === '차이(피킹 배정−기존)') + 1;
         cols = [...EXCEL_COLS.slice(0, at), ...CONF_COLS, ...EXCEL_COLS.slice(at)];
+    }
+    if (hasScanTime(rows)) {
+        const prev = hasConf(rows) ? '차이(도착−입고확인)' : '차이(피킹 배정−기존)';
+        const at = cols.findIndex(c => c[0] === prev) + 1;
+        cols = [...cols.slice(0, at), ...SCAN_TIME_COLS, ...cols.slice(at)];
     }
     if (hasUrgent(rows)) cols = [...cols, URGENT_COL];
     const aoa = [cols.map(c => c[0])];

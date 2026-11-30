@@ -30,15 +30,15 @@ import { inboundMapOf, floor2MapOf } from './lib/scan-link.js?v=143bf19ba572-011
 import { liveHiddenCss } from './lib/mibal2-cols.js?v=572b94a9239e-d28a8d4c';
 import { inboundSig } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
 import { buildScanLogDocs, expandScanLogDocs, checkScanLogParts, docIdOf, scanLogInputOf, scanLogListHtml, scanLogExcelRows,
-    SCANLOG_JOBS_COLL, SCANLOG_MAX_PARTS } from './lib/mibal2-scanlog.js?v=afd9130d6f71-ce95b891';
-import { setupLiveLoc } from './china-mibal2-live-loc.js?v=28def72fd727-50b3c820';
+    SCANLOG_JOBS_COLL, SCANLOG_MAX_PARTS } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
+import { setupLiveLoc } from './china-mibal2-live-loc.js?v=a772a5af15d7-50b3c820';
 import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=c327007483bd-b09af5b0';
 import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=2938a992249a-ecd76400';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
 import { remainTotalsOf, pauseRecordOf, parsePause, pauseBannerLines, pauseConfirmText, closeWarnOf, isPartialClose } from './lib/mibal2-pause.js?v=33f41423fbf6-28ab0980';   // [중간 저장](2026-11-27)
 import { shipMismatchOf, mismatchLine, mismatchBlockText } from './lib/ship-mismatch.js?v=18b1bfe6bfc0-42172506';
 import { writeXls, xlsBytes } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
 import { autoStopReason, autoStopText, serverBatchOpen, AUTO_TOAST_MS } from './lib/mibal2-auto-apply.js?v=594903dc6df2-338fd92d';
-import { setupScanBar } from './china-mibal2-bar.js?v=16b1b714af25-86575c47';
+import { setupScanBar } from './china-mibal2-bar.js?v=c661cd2d4e4d-63dd0088';
 import { mdhmPad } from './lib/mibal2-closed-view.js?v=99af493d6d0f-f6895793';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 
@@ -162,7 +162,8 @@ export function startLive(ctx) {
         renderBatchNote();
         // [줄 편집](이 PC 에서 '오늘 작업' 줄 구성·순서, 줄에 없는 것은 [파일·기록 ▾]) — 버튼을 다 만든 뒤. 편집 항목은 [관리 ▾] 안.
         //   지금 줄 버튼 중 관리자 전용은 없다([관리] 창은 직원도 열고 안의 관리자 칸만 막는다)
-        setupScanBar({ row: workRow, menu: files, editHost: adminMenu, isAdmin: () => !!(ctx.isAdmin && ctx.isAdmin()), adminOnly: [] });
+        setupScanBar({ row: workRow, menu: files, editHost: adminMenu, isAdmin: () => !!(ctx.isAdmin && ctx.isAdmin()), adminOnly: [],
+            fixes: [['btn-live-pause', 'btn-scan-off-reset']] });   // 마감 뒤에 저장된 [중간 저장] → 마감 앞(3번·4번, 2026-11-30 한 번)
     }
 
     async function guard(fn) {

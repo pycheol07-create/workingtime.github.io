@@ -16,11 +16,11 @@ import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import {
     verdictBadge, metricItems, dataWarnings, dataLine, dayOptions, dayMessage,
     TABS, TAB_LABEL, recStrip, tabSummary, dayLabel, rebuildLine
-} from './lib/locrec-view.js?v=b56633c4d6cf-fdf32cdb';
+} from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
 import { initFold } from './lib/card-fold.js?v=f5e7633be316-3d829324';
-import { getLocRecStore, todayKey } from './locrec-store.js?v=04ce2fa80879-bd971fd0';
-import { mountLocRecTable } from './locrec-table.js?v=0abd70a7953c-f46ab729';
-import { initRouteCard } from './locrec-route-card.js?v=3d22f978a959-3f4fe9bc';
+import { getLocRecStore, todayKey } from './locrec-store.js?v=b205453be4ac-bd971fd0';
+import { mountLocRecTable } from './locrec-table.js?v=3b70130b4d03-f46ab729';
+import { initRouteCard } from './locrec-route-card.js?v=6037cbe7ac58-3f4fe9bc';
 
 /** window.localStorage 참조 자체가 던지는 브라우저도 있다 */
 const getStorage = () => { try { return window.localStorage; } catch (e) { return null; } };
