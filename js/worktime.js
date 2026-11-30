@@ -17,6 +17,7 @@ import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome, onBeforeLeaveSave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { escapeHtml as esc, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { onPerm, canFeature } from './feature-gate.js?v=4950f627c21f-a5458f75';
 import { doc, getDoc, setDoc, collection, getDocs, query, orderBy, startAt, endAt, documentId, FieldPath, deleteField }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -50,6 +51,16 @@ let pendingWage = false;  // 시급 저장이 예약돼 아직 안 보냈다
 let inflight = 0;         // 보냈지만 응답을 아직 못 받은 저장 수(기록·명부) — 나가기 경고 판단용
 let fx = { rate: 0, date: '' };   // 당일 위안 환율 (1 CNY = ? 원)
 let selected = new Set();         // 일괄 처리 대상 날짜 키('01', '02' …)
+// 편집 권한(worktime.edit, 권한 개편 2 — 2026-11-30). 판정(js/page-gate.js window.__perm) 전·없으면 보기만:
+//   기록·확인·일괄·시급·인원·별도수당을 고치지 않는다(입력칸 잠금 + 저장 함수도 거부). 달 이동·엑셀·PDF 는 그대로.
+let canEdit = false;
+const RO_MSG = '출퇴근 기록표 편집 권한이 없습니다(보기만 할 수 있습니다). 필요하면 관리자에게 요청하세요.';
+const RO_WAIT_MSG = '권한을 확인하는 중이거나 확인하지 못했습니다. 잠시 뒤 다시 하거나, 위쪽 안내의 [다시 시도]를 눌러 주세요.';
+const editOk = () => {
+    if (canEdit) return true;
+    toast((typeof window !== 'undefined' && window.__perm) ? RO_MSG : RO_WAIT_MSG, true);   // 판정 전·실패는 권한 문제로 안내하지 않는다
+    return false;
+};
 
 // ── 시간 계산 ────────────────────────────────────────────────────
 /** 'HH:MM' → 분. 형식이 아니면 null. */
@@ -159,6 +170,7 @@ async function loadPeople() {
 }
 
 async function savePeople() {
+    if (!canEdit) throw new Error(RO_MSG);
     if (!peopleOk) throw new Error('명부를 불러오지 못한 상태라 저장하지 않았습니다. 새로고침해 주세요.');
     inflight++;
     try {
@@ -179,6 +191,7 @@ async function loadMonth(ym) {
 }
 
 async function saveMonth(ym = recordsYm, recs = records) {
+    if (!canEdit) throw new Error(RO_MSG);
     if (!okMonths.has(ym)) throw new Error('이 달 기록을 불러오지 못한 상태라 저장하지 않았습니다. 새로고침해 주세요.');
     // records 칸만 통째로 바꾼다(mergeFields) — 같은 문서의 별도수당(extras)은 건드리지 않는다(다른 사람이 넣은 수당이 지워지지 않게, 2026-11-30)
     await setDoc(monthRef(ym), {
@@ -188,6 +201,7 @@ async function saveMonth(ym = recordsYm, recs = records) {
 
 /** 한 사람의 별도수당 목록만 쓴다(extras.{pid} 칸 하나 — 다른 사람·records 는 그대로). 빈 목록이면 칸을 지운다 */
 async function saveExtras(ym, pid, list) {
+    if (!canEdit) throw new Error(RO_MSG);
     if (!okMonths.has(ym)) throw new Error('이 달 기록을 불러오지 못한 상태라 저장하지 않았습니다. 새로고침해 주세요.');
     inflight++;
     try {
@@ -254,6 +268,7 @@ const queueSave = () => {
 };
 /** 이 달 기록을 불러온 상태인가(불러오는 중·실패면 입력을 받지 않는다 — 다른 달 기록에 섞이지 않게) */
 const monthReady = () => {
+    if (!editOk()) return false;   // 이 함수는 고치는 동작에서만 부른다
     if (okMonths.has(currentYm) && recordsYm === currentYm) return true;
     toast('기록을 불러오는 중이거나 불러오지 못했습니다. 잠시 후 다시 해 주세요.', true);
     return false;
@@ -347,6 +362,7 @@ function renderSheet() {
     const body = $('sheet-body');
     const p = personById(currentPid);
     if (!p) { body.innerHTML = ''; renderBulkBar(); renderSummary(); return; }
+    const ro = canEdit ? '' : 'disabled';   // 보기 전용이면 칸 잠금
 
     const rec = records[p.id] || {};
     const n = daysInMonth(currentYm);
@@ -360,18 +376,18 @@ function renderSheet() {
         if (needsCheck(r, currentYm, d)) cls += ' todo';
         rows.push(`
             <tr class="${cls}" data-day="${esc(key)}">
-                <td><input type="checkbox" class="chk" ${selected.has(key) ? 'checked' : ''}></td>
+                <td><input type="checkbox" class="chk" ${selected.has(key) ? 'checked' : ''} ${ro}></td>
                 <td><b>${esc(d)}</b> <span class="day-name">${esc(DAY_NAME[wd])}</span></td>
-                <td><input class="t-in" data-f="in"  type="time" value="${esc(r.in || '')}"></td>
-                <td><input class="t-in" data-f="out" type="time" value="${esc(r.out || '')}"></td>
-                <td><input class="t-in b-in" data-f="breakMin" inputmode="numeric"
+                <td><input class="t-in" data-f="in"  type="time" value="${esc(r.in || '')}" ${ro}></td>
+                <td><input class="t-in" data-f="out" type="time" value="${esc(r.out || '')}" ${ro}></td>
+                <td><input class="t-in b-in" data-f="breakMin" inputmode="numeric" ${ro}
                            placeholder="${esc(calc ? autoBreak(r) : '')}"
                            value="${r.breakMin === '' || r.breakMin == null ? '' : esc(r.breakMin)}"></td>
                 <td class="tabular-nums ${calc ? 'font-bold text-slate-800' : 'text-slate-300'}">
                     ${esc(calc ? hoursText(calc.worked) : '-')}</td>
                 <td>${okCellHtml(r, currentYm, d)}</td>
                 <td><input class="t-in m-in" data-f="memo"
-                           maxlength="30" value="${esc(r.memo || '')}"></td>
+                           maxlength="30" value="${esc(r.memo || '')}" ${ro}></td>
             </tr>`);
     }
     body.innerHTML = rows.join('');
@@ -389,7 +405,7 @@ function okCellHtml(rec, ym, day) {
         ? `확인함${rec.okBy ? ' · ' + rec.okBy : ''}${rec.okAt ? ' · ' + rec.okAt : ''}`
         : (todo ? '아직 확인하지 않은 날입니다' : '근무 후 확인해 주세요');
     return `<label class="ok-cell" title="${esc(tip)}">
-        <input type="checkbox" class="ok-box" ${done ? 'checked' : ''}>
+        <input type="checkbox" class="ok-box" ${done ? 'checked' : ''} ${canEdit ? '' : 'disabled'}>
         <span class="ok-txt ${esc(done ? 'ok-done' : (todo ? 'ok-todo' : 'text-slate-400'))}">${esc(done ? '확인' : (todo ? '미확인' : ''))}</span>
     </label>`;
 }
@@ -512,7 +528,7 @@ function renderExtras() {
         <div class="bg-white rounded-xl border border-slate-200 px-2.5 py-2">
             <div class="text-[11px] font-bold text-slate-500 mb-1">별도수당 (위안)</div>
             ${rows || '<div class="text-[11px] text-slate-400 py-1">없음 — 추가하면 합계(위안)에 더해집니다</div>'}
-            <div class="flex flex-col gap-1 mt-1.5">
+            <div class="wt-edit flex flex-col gap-1 mt-1.5">
                 <input id="extra-label" maxlength="40" placeholder="항목 (예: 교통비)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg">
                 <div class="flex gap-1">
                     <input id="extra-cny" inputmode="decimal" placeholder="금액 ¥ (빼면 -)" class="flex-1 min-w-0 px-2 py-1 text-xs border border-slate-300 rounded-lg text-right">
@@ -572,7 +588,7 @@ function renderAll() {
     $('month-label').textContent = `${ly}년 ${Number(lm)}월`;
     const p = personById(currentPid);
     $('wage-input').value = p ? fmt(p.wage) : '';
-    $('wage-input').disabled = !p;
+    $('wage-input').disabled = !p || !canEdit;
     renderTabs();
     renderSheet();
 }
@@ -623,7 +639,7 @@ function renderBulkBar() {
     const bar = $('bulk-bar');
     if (!bar) return;
     const n = selected.size;
-    bar.classList.toggle('hidden', n === 0);
+    bar.classList.toggle('hidden', n === 0 || !canEdit);
     const cnt = $('bulk-count');
     if (cnt) cnt.textContent = `${n}일 선택됨`;
 
@@ -777,7 +793,7 @@ $('person-tabs').addEventListener('click', (e) => {
 
 $('wage-input').addEventListener('input', (e) => {
     const p = personById(currentPid);
-    if (!p) return;
+    if (!p || !editOk()) return;
     p.wage = num(e.target.value);
     renderSummary();
     clearTimeout(wageTimer);
@@ -826,9 +842,9 @@ const openPersonModal = (pid) => {
 };
 const closePersonModal = () => $('person-modal').classList.add('hidden');
 
-$('btn-add-person').addEventListener('click', () => openPersonModal(null));
-$('btn-add-person-side')?.addEventListener('click', () => openPersonModal(null));
-$('btn-edit-person').addEventListener('click', () => { if (currentPid) openPersonModal(currentPid); });
+$('btn-add-person').addEventListener('click', () => { if (editOk()) openPersonModal(null); });
+$('btn-add-person-side')?.addEventListener('click', () => { if (editOk()) openPersonModal(null); });
+$('btn-edit-person').addEventListener('click', () => { if (currentPid && editOk()) openPersonModal(currentPid); });
 document.querySelectorAll('[data-close-person]').forEach(b => b.addEventListener('click', closePersonModal));
 $('person-modal').addEventListener('click', (e) => { if (e.target === $('person-modal')) closePersonModal(); });
 
@@ -1030,6 +1046,15 @@ function pushShellMemberName(user) {
         if (memberName && auth.currentUser && auth.currentUser.uid === user.uid) setShellContext({ signedIn: true, uid: user.uid, memberName });
     }).catch((e) => console.warn('[worktime] 알림용 설정 읽기 실패:', e && e.code));
 }
+
+// ── 편집 권한 ────────────────────────────────────────────────────
+// 판정이 나올 때마다(로그인 바뀜 포함) 잠금을 다시 맞춘다. 판정 전에는 canEdit=false(닫는 쪽).
+onPerm(() => {
+    const was = canEdit;
+    canEdit = canFeature('worktime.edit');
+    document.documentElement.classList.toggle('wt-ro', !canEdit);
+    if (was !== canEdit && peopleOk) renderAll();
+});
 
 // ── 시작 ─────────────────────────────────────────────────────────
 onAuthStateChanged(auth, async (user) => {

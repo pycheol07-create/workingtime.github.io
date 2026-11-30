@@ -5,7 +5,7 @@
 // 그 밖의 설정 칸은 팀 공용(Firestore persistent_data/calculatorSettings)입니다 — calculator/shared-settings.js(모듈)가
 // 읽어 window.__calcShared + 'calc-shared-settings' 이벤트로 넘기고, 저장은 window.__calcSharedSave 로 합니다.
 // 명단 밖 로그인 사용자(guest)는 공개 사본을 보기 전용으로 받습니다(readOnly) — 저장 결과 { mode:'readonly' } 면 설정을 바꾸지 않습니다.
-// 계산기 권한(calculator.view)이 없는 직원도 보기 전용입니다(readOnlyReason 'perm' — 원본·이력은 그대로 봅니다).
+// 계산기 권한(새 형식은 calculator.view + calculator.edit, 2026-11-30)이 없는 직원도 보기 전용입니다(readOnlyReason 'perm' — 원본·이력은 그대로 봅니다).
 
 const SettingsContext = React.createContext();
 

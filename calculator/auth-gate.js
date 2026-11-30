@@ -17,7 +17,7 @@
 //        (규칙 isCalcUser — 퇴사자·이메일 없는 토큰은 거부). 허용이면(문서가 없어도) guest, 거부면 막음.
 //      · 막힘: 퇴사 '퇴사 처리된 계정입니다' / 그 밖 '이 계정은 계산기를 쓸 수 없습니다' + [로그아웃].
 //      · 네트워크 등으로 못 읽으면 '확인하지 못했습니다' + [다시 시도]·[로그아웃].
-//   2-1. 직원(member)이면 이미 읽은 mainConfig 로 계산기 사용 권한(calculator.view)을 본다 — js/lib/calc-member.js calcPermDecision
+//   2-1. 직원(member)이면 이미 읽은 mainConfig 로 계산기 사용 권한(새 형식은 calculator.view + calculator.edit, 2026-11-30)을 본다 — js/lib/calc-member.js calcPermDecision
 //      (firestore.rules hasFeature 와 같은 식 — 관리자 또는 역할·개인 allow, deny 우선, 옛 메뉴 권한은 안 봄).
 //      · 권한 없음 → 막지 않는다(사용자 결정: 계산은 누구나, 공용 설정 저장만 권한 받은 직원). permEnforce 와 상관없이
 //        role 'member-readonly' — 공용 설정은 보기 전용(shared-settings.js), 직원 데이터 읽기는 그대로.
@@ -35,7 +35,7 @@ import { db, auth } from './firebase-init.js?v=7663f422f4f2-68a37bf2';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut,
     GoogleAuthProvider, signInWithPopup, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, terminate, clearIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { calcAccess, calcPermDecision } from '../js/lib/calc-member.js?v=c01f48ccf536-ac0a877f';
+import { calcAccess, calcPermDecision } from '../js/lib/calc-member.js?v=616249c9afc4-003b8768';
 import { clearLocalCaches, FIRESTORE_CLEAR_FAILED_MSG } from '../js/lib/local-caches.js?v=2392e97b29e2-2b8f0af8';
 import { clearShellMenuCache } from '../js/app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 

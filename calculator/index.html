@@ -25,7 +25,7 @@
     <link rel="stylesheet" href="../css/app-shell.css?v=5966338d2f36-2dcf6c28">
     <script type="module" src="../js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <!-- 로그인 게이트(2026-10-22, 2026-10-23 외부 열람) — 로그아웃이면 로그인 칸, 퇴사자는 막음(명단 밖 로그인 사용자는 보기 전용 설정으로 통과). 통과해야 app.js 가 계산기를 그린다. 기능 권한 가드(page-gate.js)는 넣지 않는다 -->
-    <script type="module" src="auth-gate.js?v=0c2a28ebcb35-a91dd94b"></script>
+    <script type="module" src="auth-gate.js?v=6b92187ecd1f-f8b60135"></script>
     <script type="module" src="../js/app-shell.js?v=674f3d5aa71b-1454a9a2"></script>
     <!-- 보던 계산기 탭을 주소 뒤 해시(#tab=customs …)에 기억 — app.js 가 window.HashState 로 쓴다(UI 1단계 1c) -->
     <script type="module" src="../js/hash-state.js?v=41d515385973-40fe10fb"></script>
@@ -57,9 +57,9 @@
     <!-- [패킹 불러오기] 미입고 패킹 목록(시트 「패킹.송금관리」 Apps Script 가 씀) — 직원만 읽는다(window.__calcPackings) -->
     <script type="module" src="calc-packings.js?v=e8b771340740-2b0ce23f"></script>
     <!-- 팀 공용 설정(Firestore persistent_data/calculatorSettings) — 읽기·저장(트랜잭션)·변경 이력. 통관비 기본값 3개는 제외 -->
-    <script type="module" src="shared-settings.js?v=f843430f16e5-d82aa2e2"></script>
-    <script type="text/babel" src="SettingsContext.js?v=6087bc52fddd-24bdcea7"></script>
-    <script type="text/babel" src="AdminPage.js?v=ee6064d2f1c3-c4eff211"></script>
+    <script type="module" src="shared-settings.js?v=b0d33f578357-3995dc24"></script>
+    <script type="text/babel" src="SettingsContext.js?v=ff5af7429cd8-710aebab"></script>
+    <script type="text/babel" src="AdminPage.js?v=517d9643ed40-4292b230"></script>
 
     <script type="text/babel" src="Icons.js?v=7da95854d7be-96efdfeb"></script>
     <script type="text/babel" src="InputControl.js?v=b0c614c5efa6-8bb9ccad"></script>

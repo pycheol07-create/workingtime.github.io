@@ -1,7 +1,7 @@
 // [수정됨] 'LCL 최소 CBM' 설정 추가
 // 2026-10-16: 설정 칸은 팀 공용(Firestore) — 저장은 SettingsContext.saveSettings(base, local). 통관비 기본값 3개는 logis 평균 자동값(이 PC).
 // 2026-10-23: 명단 밖 로그인 사용자(guest)는 보기 전용(sharedReadOnly) — [저장] 비활성, 변경 이력 숨김. 계산기 탭의 직접 입력·입력 기억은 그대로.
-//   계산기 권한(calculator.view)이 없는 직원(sharedReadOnlyReason 'perm')도 [저장] 비활성 — 이력은 보인다(직원 데이터).
+//   계산기 권한(새 형식은 calculator.view + calculator.edit, 2026-11-30)이 없는 직원(sharedReadOnlyReason 'perm')도 [저장] 비활성 — 이력은 보인다(직원 데이터).
 
 // 키 순서와 상관없는 JSON (js/lib/calc-settings.js same() 와 같은 규칙)
 const canonJson = (v) => {

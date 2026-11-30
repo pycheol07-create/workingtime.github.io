@@ -7,7 +7,7 @@ import { firebaseConfig, loadAppConfig } from './config.js?v=f37aaf429f84-7da084
 import { connectEmulatorsIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, goHome, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
-import { menuConfigOf } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { menuConfigOf, resolve as resolvePerm, can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
 import { escapeHtml, friendlyFirebaseError, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { checkAttachment, checkInlineImage, accessFieldsFor, backfillPatchFor, canViewManual as canViewManualFor, mergeManualLists } from './lib/manual-access.js?v=11ac8af27348-8605df04';
 
@@ -21,11 +21,15 @@ let currentZoom = window.matchMedia('(max-width: 768px)').matches ? 100 : 80;
 
 let currentUserName = '';
 let isAdmin = false;
+// 매뉴얼 편집 권한(manual.edit, 권한 개편 2 — 2026-11-30). 없으면 보기만: 새 작성·수정·삭제·사진 올리기·관리자 정리를 하지 않는다.
+//   관리자도 관리자 제한(permAdminDeny)으로 끌 수 있다. 옛 형식 저장값은 resolve 가 '입장 있으면 편집도'로 읽는다.
+let canEditPerm = false;
+const EDIT_PERM_MSG = '매뉴얼 편집 권한이 없습니다(보기만 할 수 있습니다). 필요하면 관리자에게 요청하세요.';
 let removeExistingFile = false;   // 편집 중 [첨부 빼기] — 저장 때 기존 첨부를 뗀다(저장소 파일은 지우지 않는다)
 
 const myEmailLower = () => String((auth && auth.currentUser && auth.currentUser.email) || '').toLowerCase();
 // 수정·삭제 가능 — firestore.rules manuals 의 update·delete 와 같은 조건(isAdmin() || author.lower() == 내 이메일)
-const canEditManual = (item) => !!item && (isAdmin || (myEmailLower() !== '' && String(item.author || '').toLowerCase() === myEmailLower()));
+const canEditManual = (item) => !!item && canEditPerm && (isAdmin || (myEmailLower() !== '' && String(item.author || '').toLowerCase() === myEmailLower()));
 const EDIT_DENIED_MSG = '매뉴얼은 작성자·관리자만 수정할 수 있습니다.';
 
 // 열람 가능 — 목록 필터와 같은 기준(주소 #id= 로 바로 열 때도 이 검사를 거친다)
@@ -265,6 +269,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const userEmailLower = (user.email || '').toLowerCase();
             
             isAdmin = (appConfig.memberRoles && appConfig.memberRoles[userEmailLower] === 'admin');
+            canEditPerm = can(resolvePerm(appConfig, userEmailLower), 'manual.edit');
             // 공통 상단바 — role 은 memberRoles 에 있을 때만(설정을 못 읽어 기본값이면 셸이 캐시 메뉴를 쓴다)
             const shellRole = appConfig.memberRoles ? appConfig.memberRoles[userEmailLower] : undefined;
             // memberName 은 셸 개인 알림 구독용 — 메모리에만(캐시·로그에 남기지 않는다)
@@ -276,7 +281,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             currentUserName = Object.keys(emails).find(name => (emails[name] || '').toLowerCase() === userEmailLower);
             if (!currentUserName) currentUserName = userEmailLower; 
             
-            document.getElementById('btn-new-manual').classList.remove('hidden');
+            document.getElementById('btn-new-manual').classList.toggle('hidden', !canEditPerm);
 
             populateCategories();
             populateManagers();
@@ -292,6 +297,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 async function uploadInlineImageToStorage(file) {
+    if (!canEditPerm) { showAlert(EDIT_PERM_MSG, { title: '권한 없음', isError: true }); return; }
     // 형식·크기 검사(storage.rules manuals/images 와 같은 기준) — 어긋나면 올리지 않고 알린다
     const chk = checkInlineImage(file);
     if (!chk.ok) { showAlert(chk.reason, { title: '올릴 수 없음', isError: true }); return; }
@@ -604,7 +610,7 @@ async function loadManuals() {
         manualList = await fetchVisibleManuals();
 
         renderList();
-        if (isAdmin) backfillAccessFields();   // 기다리지 않는다(실패해도 목록은 그대로)
+        if (isAdmin && canEditPerm) backfillAccessFields();   // 기다리지 않는다(실패해도 목록은 그대로). 편집을 막은 관리자는 쓰지 않는다
         // 처음 불러왔을 때 주소(#id=)의 매뉴얼을 바로 연다(새로고침·공유 링크)
         if (!hashOpened) { hashOpened = true; openManualFromHash(); }
     } catch (e) {
@@ -728,6 +734,7 @@ function renderList() {
 }
 
 function openEditor(item = null) {
+    if (!canEditPerm) { showAlert(EDIT_PERM_MSG, { title: '권한 없음', isError: true }); return; }
     // 정화 모듈을 못 읽었으면 기존 본문이 글자로 바뀐 채 저장될 수 있어 수정을 막는다
     if (item && !hasPurify()) {
         showAlert('보안 모듈을 불러오지 못해 지금은 매뉴얼을 수정할 수 없습니다.\n새로고침 후 다시 시도하고, 계속되면 관리자에게 알려 주세요.', { title: '수정할 수 없음', isError: true });
@@ -788,6 +795,7 @@ function updateFileUI() {
 }
 
 async function saveManual() {
+    if (!canEditPerm) { showAlert(EDIT_PERM_MSG, { title: '권한 없음', isError: true }); return; }
     const title = document.getElementById('edit-title').value.trim();
     const category = document.getElementById('edit-category').value;
     const manager = document.getElementById('edit-manager').value;

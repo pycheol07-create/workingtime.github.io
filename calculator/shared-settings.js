@@ -14,7 +14,7 @@
 //   { status: 'loading' | 'ok' | 'empty' | 'signed-out' | 'error', settings, meta, history, error, readOnly }
 //   'empty' = 공용 문서가 아직 없다(처음 저장하는 사람의 PC 설정으로 시작된다).
 //   readOnly: true = guest(원본 읽기 거부 → 공개 사본). meta·history 는 비어 있다. 사본이 없으면 'empty'.
-//   readOnlyReason: 'guest' | 'perm' | null — 'perm' = 계산기 권한(calculator.view)이 없는 직원(auth-gate.js role 'member-readonly').
+//   readOnlyReason: 'guest' | 'perm' | null — 'perm' = 계산기 권한(새 형식은 calculator.view + calculator.edit, 2026-11-30)이 없는 직원(auth-gate.js role 'member-readonly').
 //     원본은 읽고(이력 포함) 저장만 막는다. 서버 규칙도 calculatorSettings·calcPublic 쓰기를 hasFeature('calculator.view') 로 막는다.
 //   로그아웃·실패면 SettingsContext.js 가 localStorage 의 마지막 값을 그대로 쓴다.
 // 저장: window.__calcSharedSave(base, local, { confirmedInitial }) → Promise

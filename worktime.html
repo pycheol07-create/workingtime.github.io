@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" class="wt-ro"><!-- wt-ro = 편집 권한 판정 전 보기만(js/worktime.js onPerm 이 뗀다) -->
 <head>
     <meta charset="UTF-8">
     <script src="js/theme-boot.js?v=cc87c43d70fe-c7b53f24"></script>
@@ -16,6 +16,9 @@
     <script>tailwind.config = { darkMode: 'class' }</script>
     <link rel="stylesheet" href="css/tool-d.css?v=42e2cf86318c-72bcd33f">
     <style>
+        /* 보기 전용(편집 권한 worktime.edit 없음 — js/worktime.js wt-ro) */
+        html.wt-ro #btn-add-person, html.wt-ro #btn-add-person-side, html.wt-ro #btn-edit-person,
+        html.wt-ro #extras .wt-edit, html.wt-ro [data-extra-del], html.wt-ro #chk-all { display: none !important; }
         body { font-family: 'SUIT', 'Noto Sans KR', 'Malgun Gothic', sans-serif; }
         .ws-table { border-collapse: collapse; width: 100%; min-width: 700px; font-size: 13px; }
         .ws-table th { background: var(--c-surface-2); color: var(--c-text-2); font-weight: 700; padding: 7px 8px;
@@ -271,7 +274,7 @@
     <!-- PDF 저장(js/worktime.js btn-pdf) — 결산 보고 PDF(history.html)와 같은 라이브러리·버전 -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha384-Yv5O+t3uE3hunW8uyrbpPW3iw6/5/Y7HitWJBLgqfMoA36NogMmy+8wWZMpn3HWc" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/worktime.js?v=15e9255f94dc-120d3d16"></script>
+    <script type="module" src="js/worktime.js?v=e2c7a5f315d8-784a6c8f"></script>
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <script type="module" src="js/page-gate.js?v=ddc59cd0f19c-d1e977d0" data-perm-page="worktime.view"></script>
     <script type="module" src="js/app-shell.js?v=674f3d5aa71b-1454a9a2"></script>
