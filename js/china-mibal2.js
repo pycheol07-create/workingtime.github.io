@@ -1290,7 +1290,7 @@ async function downloadExcel() {
     const id = ymd();
     // 엑셀 열 순서는 화면 열 순서(머리글 끌기, mibal2.colOrder)를 따르지 않는다 — excelAoaOf 의 EXCEL_COLS 그대로(2026-11-27)
     // 스캔 전송 날짜·시각(2026-11-30 사용자 요청) — 단독 운영이고 스캔 내역을 받았을 때만: 행마다 첫·마지막 전송 열 + '스캔 내역' 시트(전송 한 건씩, 표에 보이는 상품만)
-    //   입고이력을 못 받았으면(읽기 실패 뒤 [그래도 받기]) 옛 내역이 남아 있을 수 있어 넣지 않는다 · 작업자 열은 뺀다(이 파일은 시각 확인용)
+    //   입고이력을 못 받았으면(읽기 실패 뒤 [그래도 받기]) 옛 내역이 남아 있을 수 있어 넣지 않는다 · 작업자 열도 넣는다(스캔 내역 창 받기와 같은 열)
     //   스캔 내역 시트만 .xls 한도를 넘으면 그 시트만 빼고 받는다(본 시트는 막지 않음)
     let rows = viewRows, sheets, scanNote = '';
     const main = (rs) => ({ name: '부족수량관리', aoa: excelAoaOf(rs) });
@@ -1299,9 +1299,7 @@ async function downloadExcel() {
         const pick = {};
         viewRows.forEach(r => { if (scanLogByCode[r.code]) pick[r.code] = scanLogByCode[r.code]; });
         const names = new Map(viewRows.map(r => [r.code, [r.name, r.option].filter(Boolean).join(' ')]));
-        const full = scanLogExcelRows(pick, c => names.get(c) || '');
-        const wi = full[0].indexOf('작업자');
-        const log = { name: '스캔 내역', aoa: wi < 0 ? full : full.map(a => a.filter((_, i) => i !== wi)) };
+        const log = { name: '스캔 내역', aoa: scanLogExcelRows(pick, c => names.get(c) || '') };   // 작업자 열 포함(2026-11-30 사용자 요청)
         if (biff8Problem([log])) { sheets = [main(rows)]; scanNote = '스캔 내역이 너무 많아 [스캔 내역] 시트는 빼고 받았습니다(첫·마지막 전송 열은 있음)'; }
         else sheets = [main(rows), log];
     } else {
