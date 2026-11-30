@@ -163,6 +163,7 @@
                               overflow-y-auto max-h-[45vh] lg:max-h-none">
                     <div id="summary" class="grid grid-cols-2 lg:grid-cols-1 gap-2"></div>
                     <div id="fx-note" class="text-[11px] text-slate-500 mt-2 leading-snug"></div>
+                    <div id="extras" class="mt-2"></div>
 
                     <!-- 계산 규칙 — 평소엔 접어 둔다 -->
                     <details class="group mt-3">
@@ -176,7 +177,8 @@
                             · <b>확인</b> 칸은 그날 일정대로 근무를 마쳤는지 표시합니다. 지난 날짜인데 확인하지 않은 날은 노랗게 보이고, 시간을 고치면 확인이 해제됩니다.<br>
                             · 날짜를 체크하면 <b>일괄 입력·삭제</b>와 <b>확인 처리·해제</b>를 한 번에 할 수 있습니다.<br>
                             · 월 총금액 = 총 근무시간 × 시급. <b>연장·야간·주휴수당은 계산하지 않습니다.</b><br>
-                            · 위안화는 월 총액을 당일 환율로 환산합니다(경영지표에 기록된 값).
+                            · 위안화는 월 총액을 당일 환율로 환산합니다(경영지표에 기록된 값).<br>
+                            · <b>별도수당</b>(위안)을 넣으면 <b>합계(위안) = 위안화 환산 + 별도수당</b>으로 바뀝니다. 빼려면 금액 앞에 - 를 붙입니다. 엑셀·PDF 에도 들어갑니다.
                         </p>
                     </details>
                 </aside>
@@ -269,7 +271,7 @@
     <!-- PDF 저장(js/worktime.js btn-pdf) — 결산 보고 PDF(history.html)와 같은 라이브러리·버전 -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha384-Yv5O+t3uE3hunW8uyrbpPW3iw6/5/Y7HitWJBLgqfMoA36NogMmy+8wWZMpn3HWc" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/worktime.js?v=10dba85b51e0-1c1ff73e"></script>
+    <script type="module" src="js/worktime.js?v=ef8cff4569a4-120d3d16"></script>
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <script type="module" src="js/page-gate.js?v=91ff5d6d21f9-d1e977d0" data-perm-page="worktime.view"></script>
     <script type="module" src="js/app-shell.js?v=e496089a1dfb-1454a9a2"></script>

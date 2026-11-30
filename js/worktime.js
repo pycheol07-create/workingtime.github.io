@@ -9,14 +9,15 @@
 //
 // 저장
 //   persistent_data/worktime_people          명부 { people: [...] }
-//   persistent_data/worktime_2026-09         그 달 기록 { records: { [personId]: { "01": {...} } } }
+//   persistent_data/worktime_2026-09         그 달 기록 { records: { [personId]: { "01": {...} } }, extras?: { [personId]: [별도수당] } }
+//     별도수당(2026-11-30) = { id, label, cny(위안, 빼면 음수), at, by } — 위안화 환산 금액에 더해 '합계(위안)' 를 만든다
 //   → 달마다 문서를 나눈다. 한 문서에 몇 년치를 쌓으면 화면을 열 때마다 전부 읽는다.
 
 import { initializeFirebase } from './config.js?v=242bb63abbe9-dd1665a9';
 import { setShellContext, goHome, onBeforeLeaveSave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
 import { escapeHtml as esc, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
-import { doc, getDoc, setDoc, collection, getDocs, query, orderBy, startAt, endAt, documentId }
+import { doc, getDoc, setDoc, collection, getDocs, query, orderBy, startAt, endAt, documentId, FieldPath, deleteField }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
@@ -34,6 +35,7 @@ const DAY_NAME = ['일', '월', '화', '수', '목', '금', '토'];
 
 let people = [];          // [{ id, name, wage, memo, active }]
 let records = {};         // { [personId]: { "01": { in, out, breakMin, memo } } }
+let extras = {};          // 그 달 별도수당 { [personId]: [{ id, label, cny, at, by }] } — records 와 같은 문서에 같이 저장
 let recordsYm = '';       // records 가 어느 달 것인지(불러오는 중엔 currentYm 과 다를 수 있다)
 let currentYm = '';       // 'YYYY-MM'
 let currentPid = '';
@@ -171,15 +173,66 @@ async function loadMonth(ym) {
     const snap = await getDoc(monthRef(ym));
     if (ym !== currentYm) return;   // 그사이 다른 달로 옮겼으면 버린다(옛 달 기록이 새 달에 섞이지 않게)
     records = snap.exists() ? (snap.data().records || {}) : {};
+    extras = snap.exists() ? cleanExtras(snap.data().extras) : {};
     recordsYm = ym;
     okMonths.add(ym);
 }
 
 async function saveMonth(ym = recordsYm, recs = records) {
     if (!okMonths.has(ym)) throw new Error('이 달 기록을 불러오지 못한 상태라 저장하지 않았습니다. 새로고침해 주세요.');
+    // records 칸만 통째로 바꾼다(mergeFields) — 같은 문서의 별도수당(extras)은 건드리지 않는다(다른 사람이 넣은 수당이 지워지지 않게, 2026-11-30)
     await setDoc(monthRef(ym), {
         records: recs, updatedAt: new Date().toISOString(), updatedBy: currentUser
+    }, { mergeFields: ['records', 'updatedAt', 'updatedBy'] });
+}
+
+/** 한 사람의 별도수당 목록만 쓴다(extras.{pid} 칸 하나 — 다른 사람·records 는 그대로). 빈 목록이면 칸을 지운다 */
+async function saveExtras(ym, pid, list) {
+    if (!okMonths.has(ym)) throw new Error('이 달 기록을 불러오지 못한 상태라 저장하지 않았습니다. 새로고침해 주세요.');
+    inflight++;
+    try {
+        await setDoc(monthRef(ym), {
+            extras: { [pid]: list.length ? list : deleteField() }, updatedAt: new Date().toISOString(), updatedBy: currentUser
+        }, { mergeFields: [new FieldPath('extras', pid), 'updatedAt', 'updatedBy'] });
+    } finally { inflight--; }
+}
+/** 화면 목록을 바꾸고 바로 저장 — 실패하면 화면도 되돌린다 */
+async function setExtras(pid, next, doneMsg) {
+    const ym = currentYm, prev = extrasOf(pid);
+    if (next.length) extras[pid] = next; else delete extras[pid];
+    renderSummary();
+    try {
+        await saveExtras(ym, pid, next);
+        if (doneMsg) toast(doneMsg);
+    } catch (e) {
+        console.error(e);
+        if (recordsYm === ym) { if (prev.length) extras[pid] = prev; else delete extras[pid]; renderSummary(); }
+        toast('별도수당 저장 실패: ' + (e.message || e), true);
+    }
+}
+
+// ── 별도수당(2026-11-30) ─────────────────────────────────────────
+const round2 = (v) => Math.round(v * 100) / 100;
+/** 저장값 → { pid: [{ id, label, cny, at, by }] } — 모양이 틀린 줄은 버린다 */
+function cleanExtras(v) {
+    const out = {};
+    if (!v || typeof v !== 'object') return out;
+    Object.keys(v).forEach(pid => {
+        const list = (Array.isArray(v[pid]) ? v[pid] : [])
+            .filter(x => x && typeof x === 'object' && Number.isFinite(Number(x.cny)) && Number(x.cny) !== 0)
+            .map(x => ({ id: String(x.id || uid()), label: String(x.label || '').slice(0, 40), cny: round2(Number(x.cny)), at: x.at || '', by: x.by || '' }));
+        if (list.length) out[pid] = list;
     });
+    return out;
+}
+const extrasOf = (pid) => extras[pid] || [];
+const extrasSum = (pid) => round2(extrasOf(pid).reduce((s, x) => s + Number(x.cny || 0), 0));
+const yuan = (v) => '¥ ' + Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+/** 월 위안화 = 환산(소수 2자리) + 별도수당. 환율이 없으면 base·total 이 null */
+function cnyTotals(pid, pay) {
+    const base = fx.rate > 0 ? round2(pay / fx.rate) : null;
+    const extra = extrasSum(pid);
+    return { base, extra, total: base == null ? null : round2(base + extra) };
 }
 
 /** 칸을 고칠 때마다 저장하면 요청이 너무 잦다. 잠깐 모았다가 한 번에 보낸다.
@@ -384,7 +437,7 @@ function monthTotals(pid) {
 function renderSummary() {
     const p = personById(currentPid);
     if (!p) {
-        $('summary').innerHTML = ''; $('fx-note').textContent = '';
+        $('summary').innerHTML = ''; $('fx-note').textContent = ''; renderExtras();
         const m = $('summary-mini'); if (m) m.textContent = '요약';
         return;
     }
@@ -401,9 +454,9 @@ function renderSummary() {
             ${sub ? `<div class="text-[10px] text-slate-400 mt-0.5 leading-tight">${esc(sub)}</div>` : ''}
         </div>`;
 
-    // 월 총액을 당일 환율 하나로 환산한다
-    const cny = fx.rate > 0 ? pay / fx.rate : 0;
-    const cnyText = cny > 0 ? '¥ ' + cny.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '-';
+    // 월 총액을 당일 환율 하나로 환산한다 + 별도수당(위안)
+    const ct = cnyTotals(p.id, pay);
+    const cnyText = ct.base > 0 ? yuan(ct.base) : '-';
 
     const ck = checkStats(p.id);
     const ckColor = ck.todo > 0 ? 'text-amber-600' : (ck.target > 0 && ck.done === ck.target ? 'text-emerald-600' : 'text-slate-800');
@@ -417,7 +470,12 @@ function renderSummary() {
         + card('근무 일수', days + '일')
         + card('월 총 근무시간', hoursText(workedMin), hours.toFixed(2) + ' 시간')
         + card('월 총금액', fmt(pay) + '원', '연장·야간·주휴수당 미포함', 'text-indigo-700')
-        + card('위안화 환산', cnyText, '당일 환율 기준', 'text-slate-800');
+        + card('위안화 환산', cnyText, '당일 환율 기준', 'text-slate-800')
+        + (ct.extra !== 0
+            ? card('합계(위안)', ct.total == null ? '-' : yuan(ct.total),
+                   `별도수당 ${ct.extra > 0 ? '+' : ''}${yuan(ct.extra)}${ct.total == null ? ' · 환율 없음' : ''}`, 'text-emerald-700')
+            : '');
+    renderExtras();
 
     // 어떤 환율이 쓰였는지 밝힌다. 숫자만 보여주면 근거를 알 수 없다.
     const note = $('fx-note');
@@ -429,6 +487,76 @@ function renderSummary() {
     const today = `${new Date().getFullYear()}-${pad2(new Date().getMonth() + 1)}-${pad2(new Date().getDate())}`;
     const stale = fx.date && fx.date !== today ? ` <span class="text-amber-600">(오늘 환율이 아직 없어 ${esc(fx.date)} 값을 씁니다)</span>` : '';
     note.innerHTML = `적용 환율 1위안 = ${esc(fx.rate.toLocaleString())}원 · ${esc(fx.date)} 기준${stale}`;
+}
+
+/** 별도수당 목록 + 추가 칸(왼쪽 요약 아래). 금액은 위안, 빼려면 음수 */
+function renderExtras() {
+    const box = $('extras');
+    if (!box) return;
+    const p = personById(currentPid);
+    if (!p) { box.innerHTML = ''; return; }
+    // 입력 중인 값은 다시 그려도 남긴다(시간 칸을 고칠 때마다 요약을 다시 그린다) — 사람·달이 바뀌면 비운다
+    const same = box.dataset.pid === p.id && box.dataset.ym === currentYm;
+    const keepLabel = same && $('extra-label') ? $('extra-label').value : '';
+    const keepCny = same && $('extra-cny') ? $('extra-cny').value : '';
+    const focusId = same && document.activeElement && ['extra-label', 'extra-cny'].includes(document.activeElement.id) ? document.activeElement.id : '';
+    box.dataset.pid = p.id; box.dataset.ym = currentYm;
+    const list = extrasOf(p.id);
+    const rows = list.map(x => `
+        <div class="flex items-center gap-1.5 text-xs py-1 border-b border-slate-100 last:border-0">
+            <span class="flex-1 min-w-0 truncate text-slate-700" title="${esc(x.label)}">${esc(x.label || '별도수당')}</span>
+            <span class="tabular-nums font-bold ${x.cny < 0 ? 'text-red-600' : 'text-slate-800'}">${x.cny > 0 ? '+' : ''}${esc(yuan(x.cny))}</span>
+            <button type="button" data-extra-del="${esc(x.id)}" class="text-slate-400 hover:text-red-600 px-1" title="이 수당 지우기">✕</button>
+        </div>`).join('');
+    box.innerHTML = `
+        <div class="bg-white rounded-xl border border-slate-200 px-2.5 py-2">
+            <div class="text-[11px] font-bold text-slate-500 mb-1">별도수당 (위안)</div>
+            ${rows || '<div class="text-[11px] text-slate-400 py-1">없음 — 추가하면 합계(위안)에 더해집니다</div>'}
+            <div class="flex flex-col gap-1 mt-1.5">
+                <input id="extra-label" maxlength="40" placeholder="항목 (예: 교통비)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg">
+                <div class="flex gap-1">
+                    <input id="extra-cny" inputmode="decimal" placeholder="금액 ¥ (빼면 -)" class="flex-1 min-w-0 px-2 py-1 text-xs border border-slate-300 rounded-lg text-right">
+                    <button type="button" id="btn-extra-add" class="shrink-0 text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">추가</button>
+                </div>
+            </div>
+        </div>`;
+    $('extra-label').value = keepLabel;
+    $('extra-cny').value = keepCny;
+    if (focusId) $(focusId).focus();
+}
+
+$('extras')?.addEventListener('click', async (e) => {
+    const p = personById(currentPid);
+    if (!p) return;
+    const del = e.target.closest('[data-extra-del]');
+    if (del) {
+        if (!monthReady()) return;
+        const pid = p.id, ym = currentYm;
+        const x = extrasOf(pid).find(v => v.id === del.dataset.extraDel);
+        if (!x) return;
+        if (!(await showConfirm(`별도수당 “${x.label || '별도수당'} ${yuan(x.cny)}” 을 지울까요?`, { title: '별도수당 지우기', okText: '지우기' }))) return;
+        if (!monthReady() || currentPid !== pid || currentYm !== ym) return;   // 확인창 사이에 달·사람을 옮겼으면 그만
+        setExtras(pid, extrasOf(pid).filter(v => v.id !== x.id), '지웠습니다.');
+        return;
+    }
+    if (e.target.closest('#btn-extra-add')) addExtra();
+});
+$('extras')?.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중 Enter 는 두 번 온다(두 번째만 받음)
+    if (e.key === 'Enter' && (e.target.id === 'extra-cny' || e.target.id === 'extra-label')) { e.preventDefault(); addExtra(); }
+});
+function addExtra() {
+    const p = personById(currentPid);
+    if (!p || !monthReady()) return;
+    const label = String($('extra-label').value || '').trim().slice(0, 40);
+    const raw = String($('extra-cny').value || '').replace(/[,\s¥]/g, '');
+    const v = /^[+-]?\d+(\.\d+)?$/.test(raw) ? Number(raw) : NaN;   // 0x10·1e3 같은 표기는 받지 않는다
+    if (!raw || !Number.isFinite(v) || round2(v) === 0) { toast('금액(위안)을 숫자로 넣어 주세요. 빼려면 앞에 - 를 붙입니다.', true); $('extra-cny').focus(); return; }
+    if (Math.abs(v) >= 1e7) { toast('금액이 너무 큽니다.', true); return; }
+    const next = [...extrasOf(p.id), { id: uid(), label: label || '별도수당', cny: round2(v), at: new Date().toISOString(), by: currentUser }];
+    $('extra-label').value = ''; $('extra-cny').value = '';
+    setExtras(p.id, next, `별도수당 ${yuan(round2(v))} 추가`);
+    $('extra-label')?.focus();
 }
 
 function renderAll() {
@@ -673,7 +801,7 @@ const goMonth = async (ym) => {
         await Promise.all([loadMonth(ym), loadRate()]);
     } catch (e) {
         console.error(e); toast('기록을 불러오지 못했습니다.', true);
-        if (ym === currentYm) { records = {}; recordsYm = ym; }
+        if (ym === currentYm) { records = {}; extras = {}; recordsYm = ym; }
     }
     if (ym !== currentYm) return;   // 그사이 다른 달로 옮겼으면 그쪽이 그린다
     showLoadError(!peopleOk || !okMonths.has(currentYm));
@@ -775,11 +903,14 @@ $('btn-excel').addEventListener('click', () => {
     rows.push({ '날짜': '합계', '요일': `${days}일`, '근무시간': hoursText(workedMin),
                 '근무시간(소수)': Number(hours.toFixed(2)), '금액(원)': pay });
     rows.push({ '날짜': '시급(원)', '금액(원)': num(p.wage) });
+    const ct = cnyTotals(p.id, pay);
     if (fx.rate > 0) {
         rows.push({ '날짜': `환율(${fx.date})`, '금액(원)': fx.rate });
-        rows.push({ '날짜': '금액(위안)', '금액(원)': Number((pay / fx.rate).toFixed(2)) });
+        rows.push({ '날짜': '금액(위안)', '금액(원)': ct.base });
     }
-    rows.push({ '날짜': '참고', '메모': '연장·야간·주휴수당 미포함 · 위안화는 당일 환율로 총액 환산' });
+    extrasOf(p.id).forEach(x => rows.push({ '날짜': '별도수당(위안)', '요일': x.label || '', '금액(원)': x.cny }));
+    if (ct.extra !== 0) rows.push({ '날짜': '합계(위안)', '금액(원)': ct.total == null ? '' : ct.total, '메모': ct.total == null ? `환율 없음 — 별도수당 합 ${ct.extra}위안` : '' });
+    rows.push({ '날짜': '참고', '메모': '연장·야간·주휴수당 미포함 · 위안화는 당일 환율로 총액 환산' + (ct.extra !== 0 ? ' · 합계(위안) = 금액(위안) + 별도수당' : '') });
 
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
@@ -829,6 +960,7 @@ $('btn-pdf').addEventListener('click', async () => {
         }
         const { workedMin, days } = monthTotals(p.id);
         const pay = Math.floor(hoursDecimal(workedMin) * num(p.wage));
+        const ct = cnyTotals(p.id, pay);   // 요약·엑셀과 같은 반올림
         const th = `${td}background:#E2E8F0;font-weight:700;text-align:center;`;
         const sumRow = (label, value) =>   // 글자를 받아 여기서 한 번만 escape
             `<tr><td style="${esc(td)}background:#F8FAFC;font-weight:700;width:40%;">${esc(label)}</td><td style="${esc(td)}text-align:right;">${esc(value)}</td></tr>`;
@@ -847,7 +979,9 @@ $('btn-pdf').addEventListener('click', async () => {
             + sumRow('근무시간 합계', hoursText(workedMin))
             + sumRow('시급', `${fmt(p.wage)}원`)
             + sumRow('금액', `${fmt(pay)}원`)
-            + (fx.rate > 0 ? sumRow(`환율(${fx.date})`, `1위안 = ${fx.rate}원`) + sumRow('금액(위안)', `${(pay / fx.rate).toFixed(2)} 위안`) : '')
+            + (ct.base != null ? sumRow(`환율(${fx.date})`, `1위안 = ${fx.rate}원`) + sumRow('금액(위안)', `${ct.base.toFixed(2)} 위안`) : '')
+            + extrasOf(p.id).map(x => sumRow(`별도수당 · ${x.label || ''}`, `${x.cny > 0 ? '+' : ''}${x.cny.toFixed(2)} 위안`)).join('')
+            + (ct.extra !== 0 ? sumRow('합계(위안)', ct.total != null ? `${ct.total.toFixed(2)} 위안` : '환율 없음') : '')
             + `</table><div style="color:#64748B;margin-top:6px;font-size:10px;">연장·야간·주휴수당 미포함 · 위안화는 당일 환율로 총액 환산</div>`;
         wrap.appendChild(holder);
         document.body.insertBefore(wrap, document.body.firstChild);
