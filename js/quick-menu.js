@@ -25,11 +25,18 @@ const ICON_MENU = svg('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x=
 const ICON_CLOSE = svg('<path d="M6 6l12 12M18 6L6 18"/>');
 
 // 검수 모듈은 누를 때 불러온다 — 이 파일은 ui-main-board.js 가 싣는데, 정적 import 로 잇으면 모듈 순환이 생긴다(이미 실린 모듈이라 바로 온다)
+// only: 'mobile' | 'pc' — 그 화면에서만 보인다(2026-12-01 사용자 요청: PC 는 비품 입·출고·부족수량 스캔 대신 내 연차·근태관리·플랫폼 출고). 없으면 둘 다
 const ITEMS = [
-    { key: 'supplies-io', label: '비품 입·출고', href: 'supplies-io.html', ok: () => has('supplies.edit'),
+    { key: 'supplies-io', only: 'mobile', label: '비품 입·출고', href: 'supplies-io.html', ok: () => has('supplies.edit'),
       icon: svg('<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/>') },
-    { key: 'scan', label: '부족수량 스캔', sub: '입고 스캐너', href: 'scan.html', ok: () => has('scan.view'),
+    { key: 'scan', only: 'mobile', label: '부족수량 스캔', sub: '입고 스캐너', href: 'scan.html', ok: () => has('scan.view'),
       icon: svg('<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/>') },
+    // 내 연차·근태관리 — 사이드바 버튼을 그대로 누른다(app.js handleOpenHash 'leave' 와 같은 방식)
+    { key: 'leave', only: 'pc', label: '내 연차·근태관리', ok: () => has('dash.leave'),
+      run: () => { const b = ['open-my-leave-btn', 'open-my-leave-btn-mobile'].map(id => document.getElementById(id)).find(el => el && el.isConnected); if (b) b.click(); },
+      icon: svg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/>') },
+    { key: 'ship', only: 'pc', label: '플랫폼 출고', href: 'ship.html', ok: () => has('ship.platform'),
+      icon: svg('<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>') },
     { key: 'refill', label: '채우기표', ok: () => refillAllowed(), run: () => openRefillFromDash({ quick: true }),
       icon: svg('<path d="M4 20h16"/><path d="M7 16V9M12 16V5M17 16v-4"/>') },
     { key: 'locrec', label: '변경추천표', ok: () => locRecAllowed(), run: () => openLocRecFromDash(),
@@ -47,11 +54,17 @@ const signedIn = () => !!(State.auth && State.auth.currentUser);
 let btn = null, sheet = null, backdrop = null;
 
 const isOpen = () => !!sheet && !sheet.hidden;
+/** PC 모양인가 — css/dash-d.css 의 작은 창과 같은 기준(md, 768px) */
+const isPc = () => { try { return matchMedia('(min-width:768px)').matches; } catch (e) { return false; } };
 
 function renderItems() {
     const grid = sheet.querySelector('.qm-grid');
     const note = sheet.querySelector('.qm-note');
-    const list = signedIn() ? ITEMS.filter(it => { try { return !!it.ok(); } catch (e) { return false; } }) : [];
+    const pc = isPc();
+    const list = signedIn() ? ITEMS.filter(it => {
+        if (it.only && it.only !== (pc ? 'pc' : 'mobile')) return false;
+        try { return !!it.ok(); } catch (e) { return false; }
+    }) : [];
     grid.innerHTML = list.map(it => {
         const inner = `<span class="qm-ico">${it.icon}</span><span class="qm-label">${it.label}</span>`
             + (it.sub ? `<span class="qm-sub">${it.sub}</span>` : '');
