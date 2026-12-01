@@ -18,20 +18,21 @@
 // ⚠️ role=dialog·data-act 금지(업무마감봇 선택자). 직원 이름·금액을 콘솔에 찍지 않는다.
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=f59ea80ea480-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=f59ea80ea480-bba56cb8';
-import { saveView } from './view-state.js?v=889e2b485d5a-0da8b754';
-import { currentPerm, onPerm } from './feature-gate.js?v=8eb8407683ec-cda21766';
-import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=470ac1ded595-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=470ac1ded595-81f0a26c';
+import { saveView } from './view-state.js?v=416254b8bc57-0da8b754';
+import { currentPerm, onPerm } from './feature-gate.js?v=f932134c9ee4-cda21766';
+import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
+import { moneyOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 import { showToast } from './utils.js?v=65bb3512764f-e315797c';
 import {
     OPS_MAIN, PLAN_TAB, STATS_TAB, OPS_TAB_FEATURE, allowedTabs, pickTab, tabOf, canSettle, canDetail, canOwner, canTaskTable, settlePresetOf, tabPdfBlock
-} from './lib/ops-report-route.js?v=84b67615cb52-4715e3b0';
+} from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
 import {
     renderOpsTab, renderDetailTables, invalidateOpsModel, destroyOpsCharts, openTaskDetail, closeTaskDetail
-} from './ui-ops-view.js?v=0471902cbcf0-73920ac7';
-import { renderOpsPlan, invalidateOpsPlan, leaveOpsPlan } from './ui-ops-plan.js?v=d827017d4b9c-72a2b895';
-import { renderOpsStats, leaveOpsStats, isStatsLoading } from './ui-ops-stats.js?v=8d6cf93dba47-a530c5ec';
+} from './ui-ops-view.js?v=fc33a843eeac-73920ac7';
+import { renderOpsPlan, invalidateOpsPlan, leaveOpsPlan } from './ui-ops-plan.js?v=b624db5dfaaf-72a2b895';
+import { renderOpsStats, leaveOpsStats, isStatsLoading } from './ui-ops-stats.js?v=62a4af644c68-a530c5ec';
 import { downloadPanelPdf, pdfFileName } from './panel-pdf.js?v=6a9ff1406b2a-ea9942f8';
 
 const TAB_PANEL = {
@@ -44,14 +45,16 @@ const granNow = () => (State.context && State.context.globalGranularity) || 'day
 const keyNow = () => document.querySelector('.history-date-btn.is-on')?.dataset.key || '';
 
 // 권한 — page-gate 판정(window.__perm), 없으면 app.js 가 넣은 State.appState.perm.
-// 둘 다 아직 없으면 분석 탭만 연다(데이터 관리 입장 자체가 history.html 의 관리자 문지기를 지났다 = data.view). 비용·보고서·상세 표는 판정이 나와야 연다.
+// 둘 다 아직 없으면 아무 탭도 열지 않는다(2026-12-01 — 일반 직원도 들어오므로 판정 전 기본값은 닫는 쪽).
 const permNow = () => currentPerm() || (State.appState && State.appState.perm) || null;
 const canNow = (id) => {
     const p = permNow();
-    if (p) return can(p, id);
-    return id === 'data.analysis' || id === 'data.view';
+    return p ? can(p, id) : false;
 };
-const REPORTS = 'data.reports';
+// 금액(D1) — 관리자 + data.reports 일 때만(js/history-perm.js moneyOk). 비용 탭은 data.reports 면 열리지만 금액 칸은 잠긴다(canCost false).
+//   [보고서 만들기](팀 결산)·생산성 '상세 표'는 화면 전체가 인건비 표라 금액을 볼 수 있을 때만 연다.
+const settleOk = () => canSettle(canNow) && moneyOk();
+const detailOk = () => canDetail(canNow) && moneyOk();
 
 let deps = { periodData: () => [], rangeData: () => State.allHistoryData || [] };
 let rendered = {};          // 탭 → 그린 기간 열쇠 (같은 기간이면 다시 안 그림)
@@ -65,8 +68,8 @@ const saveOps = (tab, settle) => {
     else saveView({ main: OPS_MAIN, sub: tab, settle: settle ? '1' : undefined, detail: !settle && State.context.opsDetailOpen ? 'tables' : undefined });
 };
 
-const periodKey = () => `${granNow()}|${keyNow()}|${(State.allHistoryData || []).length}|${canNow(REPORTS) ? 1 : 0}|${canNow(OPS_TAB_FEATURE[STATS_TAB]) ? 1 : 0}`;
-const viewCtx = () => ({ gran: granNow(), key: keyNow(), canCost: canNow(REPORTS), canTaskTable: canTaskTable(canNow), canOwner: canOwner(canNow) });
+const periodKey = () => `${granNow()}|${keyNow()}|${(State.allHistoryData || []).length}|${moneyOk() ? 1 : 0}|${canNow('data.reports') ? 1 : 0}|${canNow(OPS_TAB_FEATURE[STATS_TAB]) ? 1 : 0}`;
+const viewCtx = () => ({ gran: granNow(), key: keyNow(), canCost: moneyOk(), canTaskTable: canTaskTable(canNow), canOwner: canOwner(canNow) });
 
 // 탭 줄 — 권한 없는 탭·[보고서 만들기]·상세 표 숨김. 지금 탭을 못 보게 되면 볼 수 있는 탭으로.
 function applyTabVisibility() {
@@ -77,10 +80,10 @@ function applyTabVisibility() {
         btn.inert = !ok;
     });
     const settleBtn = $('ops-settle-btn');
-    if (settleBtn) { const ok = canSettle(canNow); settleBtn.style.display = ok ? '' : 'none'; settleBtn.inert = !ok; }
+    if (settleBtn) { const ok = settleOk(); settleBtn.style.display = ok ? '' : 'none'; settleBtn.inert = !ok; }
     const tables = $('ops-fold-tables');
     if (tables) {
-        const ok = canDetail(canNow);
+        const ok = detailOk();
         tables.style.display = ok ? '' : 'none';
         tables.inert = !ok;
         if (!ok && tables.open) tables.open = false;   // toggle 이 상세 표 모드를 끈다
@@ -160,7 +163,8 @@ export function leaveOpsReport() {
 function renderTab(tab) {
     try {
         if (tab === PLAN_TAB) renderOpsPlan({ canAnalysis: canNow('data.analysis'), canNames: canOwner(canNow) });   // 이름 = 리포트 권한
-        else if (tab === STATS_TAB) renderOpsStats({ ...viewCtx(), canStats: canNow(OPS_TAB_FEATURE[STATS_TAB]) });   // 읽기는 비동기 — 실패는 안에서 화면에 표시
+        // 통계의 비품 금액은 급여가 아니라 data.reports 면 보인다(인건비·급여만 관리자 — moneyOk)
+        else if (tab === STATS_TAB) renderOpsStats({ ...viewCtx(), canCost: canNow('data.reports'), canStats: canNow(OPS_TAB_FEATURE[STATS_TAB]) });   // 읽기는 비동기 — 실패는 안에서 화면에 표시
         else renderOpsTab(tab, viewCtx());
     } catch (err) {
         console.error('운영 리포트 탭 그리기 실패:', tab, err && err.message);
@@ -197,7 +201,7 @@ async function showTreeAndRender() {
 // 요청 뒤처리(옛 주소) — 상세 표 펼치기·업무 상세(담당 변화) 열기. 생산성 탭이 열린 뒤에.
 function applyExtras({ detail = false, owner = false } = {}) {
     if (State.context.activeOpsTab !== 'productivity' || State.context.opsSettleOpen) return;
-    if (detail && canDetail(canNow)) {
+    if (detail && detailOk()) {
         const t = $('ops-fold-tables');
         if (t && !t.open) t.open = true;          // toggle → 상세 표 그리기
     }
@@ -210,7 +214,7 @@ export async function openOpsReport({ sub, settle = false, detail = false, owner
     const want = sub || State.context.activeOpsTab;
     let tab = pickTab(want, allowed);
     // 판정 전이라 막힌 요청은 기억(판정이 나오면 onPerm 이 다시 연다)
-    const blocked = (want && tab !== tabOf(want)) || (settle && !canSettle(canNow)) || (detail && !canDetail(canNow)) || (owner && !canOwner(canNow));
+    const blocked = (want && tab !== tabOf(want)) || (settle && !settleOk()) || (detail && !detailOk()) || (owner && !canOwner(canNow));
     setPending(blocked && !permNow() ? { sub: want || 'summary', settle: !!settle, detail: !!detail, owner: !!owner } : null);
     if (!tab) {
         setTreeVisible(false);
@@ -221,7 +225,7 @@ export async function openOpsReport({ sub, settle = false, detail = false, owner
         if (note) note.textContent = '볼 수 있는 탭이 없습니다(권한).';
         return;
     }
-    if (settle && canSettle(canNow)) tab = 'cost'; else settle = false;
+    if (settle && settleOk()) tab = 'cost'; else settle = false;
     State.context.opsSettleOpen = settle;
     showTab(tab);
     if (settle) { await openSettlement(null); return; }
@@ -255,7 +259,7 @@ function selectTab(tab) {
 let settleMod = null;
 // 결산 열기 — preset 이 있으면(왼쪽에서 월·년을 고른 상태) 결산 선택기를 그 기간으로 맞춰 다시 만든다.
 async function openSettlement(preset) {
-    if (!canSettle(canNow)) return;
+    if (!settleOk()) return;
     setPending(null);
     State.context.opsSettleOpen = true;
     showTab(State.context.activeOpsTab || 'cost');
@@ -263,7 +267,7 @@ async function openSettlement(preset) {
     saveOps('cost', true);
     const panel = $('settlement-panel');
     try {
-        settleMod = await import('./ui-history-settlement.js?v=8c9f6b9f75ae-760b480b');
+        settleMod = await import('./ui-history-settlement.js?v=73e29b9c7cc3-760b480b');
         clearPanelLoadError(panel);   // 앞서 실패해 띄운 오류 상자
         // downloads:false = 결산 화면 머리 줄의 [엑셀][PDF] 를 그리지 않음(받기는 위 줄의 [PDF 받기][엑셀 받기])
         await settleMod.initSettlementReport({ downloads: false });
@@ -294,9 +298,9 @@ function applySettlePreset(panel, p) {
 
 // [PDF 받기][엑셀 받기] — 화면에 보이는 결산(같은 기간·같은 숫자)을 받는다. 결산 모듈의 downloadSettlement 가 없으면(옛 모듈) 결산 화면의 버튼을 대신 누른다.
 async function downloadSettle(kind, btn) {
-    if (!canSettle(canNow)) return;
+    if (!settleOk()) return;
     try {
-        if (!settleMod) settleMod = await import('./ui-history-settlement.js?v=8c9f6b9f75ae-760b480b');
+        if (!settleMod) settleMod = await import('./ui-history-settlement.js?v=73e29b9c7cc3-760b480b');
         if (typeof settleMod.downloadSettlement === 'function') {
             const done = await settleMod.downloadSettlement(kind, btn);
             if (done === false) showToast('먼저 보고서를 만들어 주세요.');
@@ -338,7 +342,7 @@ async function downloadTabPdf(btn) {
     const why = tabPdfBlock({
         settleOpen: !!State.context.opsSettleOpen, overlayOpen: overlayOpen(),
         tabAllowed: allowedTabs(canNow).includes(tab),
-        detailOpen: tab === 'productivity' && !!(fold && fold.open), canDetail: canDetail(canNow),
+        detailOpen: tab === 'productivity' && !!(fold && fold.open), canDetail: detailOk(),
         hasNames: !!panel.querySelector('.opp-names'), canNames: canOwner(canNow),
         renderedKey: rendered[tab], nowKey: periodKey()
     });
@@ -390,7 +394,7 @@ export function initOpsReport(d = {}) {
     // 상세 표 펼침 — 열면 상세 표 모드(업무 기록 서브탭 = report)로 표를 그리고, 닫으면 되돌린다. toggle 은 버블링하지 않는다.
     $('ops-fold-tables')?.addEventListener('toggle', (e) => {
         const t = e.currentTarget;
-        if (t.open && !canDetail(canNow)) { t.open = false; return; }
+        if (t.open && !detailOk()) { t.open = false; return; }
         setDetailMode(t.open);
         if (t.open) drawDetailTables();
         if (State.context.activeHistoryView === OPS_MAIN && !State.context.opsSettleOpen) saveOps(State.context.activeOpsTab || 'productivity', false);
@@ -419,7 +423,7 @@ export function initOpsReport(d = {}) {
         if (note && !State.context.opsSettleOpen) note.innerHTML = noteHtml(State.context.activeOpsTab || 'summary');
         if (pendingReq) {
             const r = pendingReq;
-            if (r.settle && canSettle(canNow)) {
+            if (r.settle && settleOk()) {
                 openSettlement(null).catch(err => console.error('보고서 열기 실패:', err && err.message));
                 return;
             }
@@ -433,7 +437,7 @@ export function initOpsReport(d = {}) {
             saveOps(State.context.activeOpsTab || 'summary', State.context.opsSettleOpen);
         }
         const cur = State.context.activeOpsTab || 'summary';
-        const settleDenied = State.context.opsSettleOpen && !canSettle(canNow);
+        const settleDenied = State.context.opsSettleOpen && !settleOk();
         if (!allowed.includes(cur) || settleDenied) {
             const t = pickTab('summary', allowed);
             if (t) selectTab(t);

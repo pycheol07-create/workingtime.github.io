@@ -8,7 +8,7 @@ import {
     checkStartAfterClockIn, recordsBeforeClockIn, isTardyClockIn, tardyThreshold, removeTardyOf, makeEditStamp
 } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { validMemberNames, systemAccountSet } from './attendance-stats.js?v=5c598c396464-15815b0d';
-import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { addRecord, updateRecord, removeRecord } from './lib/history-record-ops.js?v=245faca66ae0-da67cec6';
 import { mergeAttendanceServerFirst } from './lib/attendance-merge.js?v=bbd046e11da5-356da462';
 import { cutoffDate, fillHistoryDays, historyRangeStart, cacheJsonOf } from './lib/history-window.js?v=2641998b437e-d3102a84';
@@ -16,7 +16,7 @@ import { normalizeAdminWorkers, DEFAULT_ADMIN_WORKERS } from './lib/forecast-exc
 import { buildPlannedDoc } from './lib/planned-fields.js?v=d045515d71d6-6077efa3';
 import { sameTaskKeys, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 // 진행 중 기록을 끝내거나 지울 때 멤버 잠금(activeLocks)도 같이 푼다
-import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=7f1cf1c4f504-68f6c921';
+import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=b5ed1d4fee76-68f6c921';
 import {
     doc, setDoc, getDoc, getDocFromServer, collection, getDocs, getDocsFromServer,
     deleteDoc, deleteField,
@@ -2041,6 +2041,11 @@ export async function deleteHistoryWorkRecord(dateKey, recordId) {
 }
 
 export async function saveManagementData(dateKey, managementData) {
+    // 🔒 경영지표 쓰기는 관리자만(2026-12-01 D3 — 일반 직원도 데이터 관리에 들어온다). 막으면 예외(부르는 쪽이 '저장됨'을 띄우지 않게)
+    if (State.appState?.currentUserRole !== 'admin') {
+        showToast('경영 지표 저장은 관리자만 할 수 있습니다.', true);
+        throw new Error('경영 지표 저장 권한 없음');
+    }
     const todayKey = getTodayDateString();
 
     const dayIndex = State.allHistoryData.findIndex(d => d.id === dateKey);
@@ -2252,6 +2257,7 @@ export async function updateAttendanceTime(dateKey, member, { inTime, outTime, s
 // - 주말/휴일은 API가 직전 영업일 환율을 반환.
 // 반환: { ok, fail, skipped }
 export async function backfillFxRates(fromDate = '2026-06-01') {
+    if (State.appState?.currentUserRole !== 'admin') { showToast('과거 환율 채우기는 관리자만 할 수 있습니다.', true); return { ok: 0, fail: 0 }; }   // 🔒 D3
     if (!State.auth || !State.auth.currentUser) { showToast('로그인이 필요합니다.', true); return { ok: 0, fail: 0 }; }
     const todayKey = getTodayDateString();
 

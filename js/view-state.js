@@ -14,8 +14,8 @@
 //   js/lib/ops-report-route.js redirectView 로 운영 리포트 탭으로 바꿔 연다(복원 뒤 주소도 새 형식으로 바뀐다).
 
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
-import { TREELESS_MAINS, TREELESS_SUBS, sectionIdFor } from './history-sections.js?v=b52edcc3bc59-1af66818';
-import { OPS_MAIN, redirectView, isOpsTreeless } from './lib/ops-report-route.js?v=84b67615cb52-4715e3b0';
+import { TREELESS_MAINS, TREELESS_SUBS, sectionIdFor } from './history-sections.js?v=253b6cedba06-d3b3a5fd';
+import { OPS_MAIN, redirectView, isOpsTreeless } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 
 const KEY = 'viewstate:' + (location.pathname.split('/').pop() || 'index');

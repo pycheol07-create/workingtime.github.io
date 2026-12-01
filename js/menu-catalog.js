@@ -11,7 +11,7 @@
 //    모듈(ui.js/state.js)을 끌어오지 않도록 하기 위함이다.
 
 import { FEATURES, renamedMenuName } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
-import { resolve, visibleMenuGroups, linkPath } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { resolve, visibleMenuGroups, linkPath } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { MIBAL2_LIVE, MIBAL2_MENU_NAME, MIBAL2_OLD_MENU_NAME } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
 
 // 코드로 추가된 신규 메뉴 — 저장된 dashboardMenu 에 없으면 자동으로 끼워 넣는다.

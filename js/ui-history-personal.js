@@ -5,6 +5,7 @@ import { formatDuration, getWeekOfYear, formatTimeTo24H, isWeekday, toDateString
 import { appConfig, context, LEAVE_TYPES, leaveTypeLabel } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { computeMonthlySalary, outingDeductibleMinutes, earlyLeaveDeductibleMinutes } from './lib/calc.js?v=c29c2f406e7f-0cf37820';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
+import { moneyOk, MONEY_DASH } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 
 // 급여 차감 기준 근무시간 (가정값 — 회사 규정에 맞게 조정 가능)
 const WORK_END_MIN = 18 * 60;                                   // 종업 18:00
@@ -325,6 +326,9 @@ export const renderPersonalReport = (targetId, viewMode, dateKey, memberName, al
         return (vA - vB) * (dlSort.dir === 'asc' ? 1 : -1);
     });
 
+    // 🔒 시급·예상 급여는 금액 권한(D1 — 관리자 + data.reports)일 때만. 아니면 칸을 '—' 로(급여 문서도 받지 않는다)
+    const money = moneyOk();
+
     // --- HTML 생성 ---
     let html = `<div class="space-y-6 animate-fade-in">`;
 
@@ -340,11 +344,11 @@ export const renderPersonalReport = (targetId, viewMode, dateKey, memberName, al
                     </button>
                 </div>
             </div>
-            <span class="relative inline-flex items-center gap-1.5 text-xs text-gray-400 bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded mt-2 md:mt-0 cursor-pointer select-none transition" onclick="const m=this.querySelector('.pay-mask'), r=this.querySelector('.pay-real'), ic=this.querySelector('.pay-eye'); m.classList.toggle('hidden'); r.classList.toggle('hidden'); ic.textContent = m.classList.contains('hidden') ? '가리기' : '표시';" title="클릭하여 표시/가리기">
+            ${money ? `<span class="relative inline-flex items-center gap-1.5 text-xs text-gray-400 bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded mt-2 md:mt-0 cursor-pointer select-none transition" onclick="const m=this.querySelector('.pay-mask'), r=this.querySelector('.pay-real'), ic=this.querySelector('.pay-eye'); m.classList.toggle('hidden'); r.classList.toggle('hidden'); ic.textContent = m.classList.contains('hidden') ? '가리기' : '표시';" title="클릭하여 표시/가리기">
                 <span class="pay-mask tracking-wider">${escapeHtml(stats.salary && stats.salary.isMonthlySalaried ? `기본급 ●●●,●●●원 · 시급 ●●,●●●원` : `적용 시급: ●●,●●●원`)}</span>
                 <span class="pay-real hidden">${escapeHtml(stats.salary && stats.salary.isMonthlySalaried ? `기본급 ${Math.round(stats.salary.monthlyBase).toLocaleString()}원 · 시급 ${Math.round(stats.salary.hourly).toLocaleString()}원` : `적용 시급: ${Math.round(wage).toLocaleString()}원`)}</span>
                 <span class="pay-eye text-[11px]">표시</span>
-            </span>
+            </span>` : ''}
         </div>
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div class="bg-white p-4 rounded-xl border border-blue-100 shadow-sm text-center">
@@ -354,7 +358,8 @@ export const renderPersonalReport = (targetId, viewMode, dateKey, memberName, al
                 <div class="text-xs text-gray-500 mb-1">총 업무 시간</div><div class="text-2xl font-extrabold text-blue-600">${escapeHtml(formatDuration(stats.totalWorkMinutes))}</div>
             </div>
             <div class="bg-white p-4 rounded-xl border border-blue-100 shadow-sm text-center">
-                <div class="text-xs text-gray-500 mb-1">예상 급여 (세전)</div>
+                <div class="text-xs text-gray-500 mb-1">예상 급여 (세전)</div>${money ? '' : `
+                <div class="text-2xl font-extrabold text-gray-400" title="급여 금액은 관리자만 볼 수 있습니다">${MONEY_DASH}</div>`}${!money ? '' : `
                 <div class="cursor-pointer select-none group" onclick="const m=this.querySelector('.pay-mask'), r=this.querySelector('.pay-real'), ic=this.querySelector('.pay-eye'); m.classList.toggle('hidden'); r.classList.toggle('hidden'); ic.textContent = m.classList.contains('hidden') ? '클릭하여 가리기' : '클릭하여 표시';" title="클릭하여 표시/가리기">
                     <div class="pay-mask text-2xl font-extrabold text-gray-300 tracking-widest">●,●●●,●●●원</div>
                     <div class="pay-real hidden">
@@ -362,7 +367,7 @@ export const renderPersonalReport = (targetId, viewMode, dateKey, memberName, al
                         ${stats.salary && stats.salary.isMonthlySalaried && stats.salary.totalDeduction > 0 ? `<div class="text-[11px] text-red-500 mt-1">근태 차감 −${Math.round(stats.salary.totalDeduction).toLocaleString()}원</div>` : ''}
                     </div>
                     <div class="pay-eye text-[11px] text-gray-400 mt-1 group-hover:text-blue-500 transition">클릭하여 표시</div>
-                </div>
+                </div>`}
             </div>
             <div class="bg-white p-4 rounded-xl border border-red-100 shadow-sm text-center">
                 <div class="text-xs text-gray-500 mb-1">특이 근태</div>

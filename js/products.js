@@ -16,13 +16,13 @@ import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { S, loadAll, countRead, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';
-import { renderList, exportCatalog } from './products-list.js?v=c402f278d679-ae157e02';
-import { renderDetail, renderCatalogLog } from './products-detail.js?v=c402f278d679-a8e8fef3';
-import { loadCosts, renderSuppliers, renderCostLog } from './products-cost.js?v=c402f278d679-4abda8f9';
-import { openUpload } from './products-excel.js?v=c402f278d679-f51959ed';
+import { renderList, exportCatalog } from './products-list.js?v=4ff1d9c1abd1-ae157e02';
+import { renderDetail, renderCatalogLog } from './products-detail.js?v=4ff1d9c1abd1-a8e8fef3';
+import { loadCosts, renderSuppliers, renderCostLog } from './products-cost.js?v=4ff1d9c1abd1-4abda8f9';
+import { openUpload } from './products-excel.js?v=4ff1d9c1abd1-f51959ed';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
 import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
-import { resolve as resolvePerm, can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { resolve as resolvePerm, can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 
 const $ = (id) => document.getElementById(id);
 const APP_BASE = 'artifacts/team-work-logger-v2';

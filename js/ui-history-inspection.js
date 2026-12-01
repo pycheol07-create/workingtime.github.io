@@ -8,6 +8,7 @@ import { doc, getDoc, runTransaction, collection, getDocs, query, where, orderBy
 import { itemKey, patchItemsByKey } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
 import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE } from './lib/total-insp.js?v=d83d978fa87f-5334595d';
 import { logDefect } from './lib/ops-insp.js?v=fe78bbb6adc1-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
+import { histCan } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 import { loadFor as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 표의 '공급처상품명' 열. 못 읽으면 빈칸
 
 /** 공급처상품명 칸 — 코드(S…)로 찾고 없으면 빈칸. data-sup-code 는 상품별 보기가 늦게 받은 값을 채우는 자리 */
@@ -400,7 +401,7 @@ export const renderInspectionListMode = async (dateList, selectedDateData, total
             }
         });
 
-        if (needsDbUpdate) {
+        if (needsDbUpdate && histCan('data.editRecords')) {   // 🔒 화면 보정 쓰기는 이력 수정 권한이 있을 때만(없으면 화면에만 맞춘다)
             try {
                 // 화면 목록은 inspectionList + inspectionDone 을 합친 것 — 칸을 나눠 고친다(합친 목록을 inspectionList 에 쓰면 두 번 나온다).
                 // 메모리 캐시를 통째로 쓰지 않고, 문서를 다시 읽어 고친 샘플 수량 칸만 적용한다(2026-11-17 — 다른 기기 변경을 지우지 않게).

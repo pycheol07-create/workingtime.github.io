@@ -2,8 +2,10 @@
 import { formatDuration, formatTimeTo24H, showToast } from './utils.js?v=65bb3512764f-e315797c';
 import { fitToColumn } from './history-excel-utils.js?v=5f2bbfe332af-e14ce92c';
 import { csvSafeSheet } from './lib/csv-safe.js?v=52895af199a4-46ded86e';
+import { moneyOk, MONEY_DASH } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 
 export const downloadReportExcel = (reportData, format = 'xlsx') => {
+    if (!moneyOk()) return showToast('인건비가 든 보고서 엑셀은 관리자만 받을 수 있습니다.', true);   // 🔒 D1 — 상세 표·결산 자체가 관리자만 열린다
     if (!reportData) return showToast('리포트 데이터가 없습니다.', true);
 
     try {
@@ -84,13 +86,14 @@ export const downloadPersonalReportExcel = (reportData, format = 'xlsx') => {
             return;
         }
 
-        const _sal = stats.salary || {};
+        const money = moneyOk();
+        const _sal = money ? (stats.salary || {}) : {};   // 근태 차감도 급여 금액이다
         const _estimated = (_sal.estimated != null) ? _sal.estimated : stats.totalWageCost;
         const summaryData = [
             { '항목': '이름', '값': memberName }, { '항목': '기간/날짜', '값': dateKey }, { '항목': '총 근무일', '값': `${stats.workDaysCount}일` },
             { '항목': '총 업무 시간', '값': formatDuration(stats.totalWorkMinutes) },
             ...(_sal.isMonthlySalaried && _sal.totalDeduction > 0 ? [{ '항목': '근태 차감', '값': `-${Math.round(_sal.totalDeduction).toLocaleString()} 원` }] : []),
-            { '항목': '예상 급여(세전)', '값': `${Math.round(_estimated).toLocaleString()} 원` },
+            { '항목': '예상 급여(세전)', '값': money ? `${Math.round(_estimated).toLocaleString()} 원` : MONEY_DASH },   // 🔒 D1 관리자만
             { '항목': '근태 특이사항', '값': Object.entries(stats.attendanceCounts).filter(([,c])=>c>0).map(([t,c])=>`${t} ${c}회`).join(', ') || '없음' }
         ];
         const wsSummary = XLSX.utils.json_to_sheet(summaryData);

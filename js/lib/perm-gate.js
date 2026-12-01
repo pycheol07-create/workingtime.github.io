@@ -2,7 +2,7 @@
 // 페이지 입장 가드(js/page-gate.js)·페이지 안 기능 가림(js/feature-gate.js)이 같이 쓰는 순수 판정(권한 개편 5단계, 2026-10-19).
 // ※ 의존성은 perm.js·feature-catalog.js 뿐 — node --test 로 시험한다(tests/perm-gate.test.js).
 
-import { can } from './perm.js?v=512d710c6e6b-8fec5531';
+import { can } from './perm.js?v=d32ad24fb2be-7ac181cd';
 import { FEATURES, isFeatureId } from './feature-catalog.js?v=d867173fc4e3-66196886';
 
 /** mainConfig.permEnforce → 'warn' | 'block'. 모르는 값·없음은 'warn'(막지 않는 쪽 — 설계 4.3 기본값). */
@@ -34,12 +34,16 @@ export const gateDecision = (resolved, featureId, mode) => {
     return mode === 'block' ? 'block' : 'warn';
 };
 
-// ── 데이터 관리(data.*) — 지금은 관리자만 효과가 있다 ──
-// history.html 이 관리자만 들여보낸다(사용자 결정: 데이터 관리는 기본 관리자만). 기능을 일반 직원에게 줘도
-// 대시보드 버튼·페이지 가드는 열리지만 화면 안에서 되돌려 보낸다 — 관리 화면·history.html 이 이 문구를 같이 쓴다.
-export const ADMIN_ONLY_NOW_GROUPS = ['data'];
-export const isAdminOnlyNow = (id) => ADMIN_ONLY_NOW_GROUPS.some(g => String(id || '').startsWith(g + '.'));
-export const DATA_ADMIN_ONLY_NOTE = '데이터 관리 화면은 지금 관리자만 들어갈 수 있습니다(일반 직원에게 데이터 관리 기능을 줘도 아직 효과가 없습니다).';
+// ── 지금은 관리자만 효과가 있는 기능 ──
+// 데이터 관리(history.html)는 2026-12-01 사용자 결정으로 data.view 가 있으면 일반 직원도 들어간다(안쪽은 data.* 기능대로).
+// 운영 계획 편집(data.planEdit)만 저장 규칙이 isAdmin 이라 일반 직원에게 줘도 효과가 없다 — 관리 화면이 이 문구로 알린다.
+export const ADMIN_ONLY_NOW_IDS = ['data.planEdit'];
+export const isAdminOnlyNow = (id) => ADMIN_ONLY_NOW_IDS.includes(String(id || ''));
+export const DATA_ADMIN_ONLY_NOTE = '운영 계획 편집은 지금 관리자만 효과가 있습니다(일반 직원에게 줘도 저장은 관리자만 됩니다).';
+// 금액은 관리자만(사용자 결정 D1) — 이 기능을 일반 직원에게 주면 인건비·예상 급여 칸은 '—' 로 보인다(js/lib/ops-report-route.js canMoney)
+export const MONEY_ADMIN_ONLY_IDS = ['data.reports'];
+export const isMoneyAdminOnly = (id) => MONEY_ADMIN_ONLY_IDS.includes(String(id || ''));
+export const MONEY_ADMIN_ONLY_NOTE = '인건비·예상 급여 금액은 관리자만 볼 수 있습니다(일반 직원에게 줘도 금액 칸은 — 로 보이고, 팀 결산·상세 표는 열리지 않습니다).';
 
 // ── warn 기간 '막힐 뻔한 입장' 집계 (top-level permGateHits/{yyyymmdd}, 기능 id 별 건수만) ──
 // 이메일·이름은 남기지 않는다. 같은 탭·같은 기능은 하루 1회(sessionStorage).

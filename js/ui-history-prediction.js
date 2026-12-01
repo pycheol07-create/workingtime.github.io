@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=1b36ec3984ba-16eb76b5';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=7f1cf1c4f504-68f6c921';
+import { getSubscribedDate } from './app-sync.js?v=b5ed1d4fee76-68f6c921';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
@@ -20,11 +20,19 @@ import { LEGACY_SIM_TASKS, legacySimTasksOf, namesOf, timeTaskExcludeOf, DEFAULT
 import { summarizeTransmitChunks, transmitValueFor, transmitNoneFor, lastWorkedDayBefore, lockedTransmitNone, mergeTransmitByDate, TRANSMIT_SOURCES,
          parsePickMarks, PICK_MARK_TASKS, PICK_MARK_KEEP_DAYS } from './lib/ship-transmit.js?v=7beb8439d0b6-0878ef61';
 import { setPickMark, PICK_MARKS_PATH } from './pick-mark-store.js?v=8a9afa964433-a70d2e6b';
-import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
+import { histIsAdmin, histAdminOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+// 🔒 예정 물량 저장·자동값 되돌리기·계획 확정·확정 취소·확정 계획 지우기 = 관리자만(2026-12-01 — 일반 직원도 data.forecast 로 이 화면에 온다).
+//    업무예상알림 봇은 관리자 계정이라 그대로다. 전날 피킹 표시(data.forecast·ship.edit)는 따로.
+const SIM_ADMIN_BTNS = ['sim-save-btn', 'sim-autofill-btn', 'sim-snapshot-btn'];
+const applySimAdminButtons = () => {
+    const on = histIsAdmin();
+    SIM_ADMIN_BTNS.forEach(id => { const b = document.getElementById(id); if (b) b.style.display = on ? '' : 'none'; });
+};
 import { precursorOffGate, noneNextStats, noneNextObs, precursorStateOfDay as precursorStateOfDayLib, looksRecorded } from './lib/cadence-gate.js?v=174fc3ed4bb2-634081b5';
 import { DELIVERY_CHANNELS, channelScope } from './revenue-channels.js?v=553320652df2-c473a26d';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { saveView } from './view-state.js?v=889e2b485d5a-0da8b754';
+import { saveView } from './view-state.js?v=416254b8bc57-0da8b754';
 import { getTodayDateString, getRegularMembersForCount, showToast, showConfirm, showAlert, getHolidayName, formatHM, getAllTaskKeys, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { groupIncomingRowsByArrival } from './widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
 import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
@@ -32,7 +40,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=7f1cf1c4f504-a9403e97';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=b5ed1d4fee76-05c81804';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -4403,9 +4411,9 @@ const updateSavedInfo = (dateStr) => {
     // 자동값이 마음에 안 들면 값을 고치고 '다시 확정'을 누르면 된다는 신호가 된다.
     const snapMark = snap
         ? `<span class="${snap.auto ? 'text-gray-500 dark:text-gray-400' : 'text-indigo-600 dark:text-indigo-300'} font-bold" title="${escapeHtml((snap.at || '').slice(0, 16).replace('T', ' '))} ${snap.auto ? '자동 저장' : '확정'} · 마감 후 정확도 화면에서 비교됩니다">${escapeHtml(snap.auto ? `자동 계획 저장됨${snap.autoAt ? ` (${snap.autoAt})` : ''}` : '계획 확정됨')}</span>
-           <button type="button" id="sim-snapshot-cancel"
+           ${histIsAdmin() ? `<button type="button" id="sim-snapshot-cancel"
                    class="text-[11px] font-bold text-gray-400 dark:text-gray-500 underline underline-offset-2 hover:text-rose-500 transition"
-                   title="이 날짜의 얼려 둔 계획을 지웁니다. 작업량 저장값과 계산에는 영향이 없고, 정확도 비교에서만 빠집니다.">${snap.auto ? '지우기' : '확정 취소'}</button>
+                   title="이 날짜의 얼려 둔 계획을 지웁니다. 작업량 저장값과 계산에는 영향이 없고, 정확도 비교에서만 빠집니다.">${snap.auto ? '지우기' : '확정 취소'}</button>` : ''}
            <span class="text-gray-300 dark:text-gray-600">|</span> `
         : '';
     // 이미 확정한 날은 버튼 문구를 바꿔, 새로 찍는 게 아니라 덮어쓰는 것임을 알린다
@@ -4423,6 +4431,7 @@ const updateSavedInfo = (dateStr) => {
 };
 
 const saveSimQuantities = async () => {
+    if (!histAdminOk()) return;
     const dateStr = document.getElementById('sim-target-date')?.value;
     if (!dateStr) { showAlert('대상일을 선택해주세요.', { title: '입력 확인', isError: true }); return; }
     if (dateStr < getTodayDateString()) {
@@ -4560,6 +4569,7 @@ const saveSimQuantities = async () => {
 
 /** '자동값' — 저장해 둔 수기 값이 있으면 지울지 먼저 묻고, 지운 뒤 자동값으로 되돌린다. */
 const handleAutoFillClick = async () => {
+    if (!histAdminOk()) return;
     const dateStr = document.getElementById('sim-target-date')?.value;
     if (!dateStr) return;
     simDirtyQty = new Set();          // 자동값으로 되돌리므로 '손댄 칸'도 없어진다
@@ -4599,6 +4609,7 @@ export const renderForecastTab = () => {
     ensureSimLists(true);        // 등록된 업무 + 최근 실적으로 업무 목록을 확정한다(수량형 → 시간형 순)
     const redrawn = renderSimTaskInputs();   // true 면 입력칸을 새로 그려 타이핑한 값은 이미 사라졌다
     setupSimulationListeners();
+    applySimAdminButtons();
 
     const dateEl = document.getElementById('sim-target-date');
     if (dateEl && !dateEl.value) dateEl.value = getTodayDateString();
@@ -4728,6 +4739,7 @@ const setupSimulationListeners = () => {
 
     // 📌 계획 확정 — 지금 값을 그 날짜의 '확정 계획'으로 얼려 둔다
     document.getElementById('sim-snapshot-btn')?.addEventListener('click', async () => {
+        if (!histAdminOk()) return;
         const dateStr = document.getElementById('sim-target-date')?.value;
         if (!dateStr) { showAlert('대상일을 선택해주세요.', { title: '입력 확인', isError: true }); return; }
         if (dateStr < getTodayDateString()) {
@@ -4760,6 +4772,7 @@ const setupSimulationListeners = () => {
     // 📌 확정 취소 (계획 화면 — 오늘·앞으로의 날짜)
     document.getElementById('sim-saved-info')?.addEventListener('click', async (e) => {
         if (!e.target?.closest?.('#sim-snapshot-cancel')) return;
+        if (!histAdminOk()) return;
         const dateStr = document.getElementById('sim-target-date')?.value;
         if (!dateStr) return;
         if (!(await showConfirm(`${dateStr} 계획 확정을 취소할까요?\n\n작업량 저장값과 계산은 그대로이고, 정확도 비교에서만 빠집니다.`,
@@ -4787,6 +4800,7 @@ const setupSimulationListeners = () => {
         // 잘못 확정한 지난 날짜를 통계에서 뺀다 (그 날짜를 볼 수 있는 곳이 여기뿐이다)
         const drop = e.target?.closest?.('.accuracy-drop');
         if (drop && drop.dataset.date) {
+            if (!histAdminOk()) return;
             const d = drop.dataset.date;
             if (!(await showConfirm(`${d}의 확정 계획을 지울까요?\n\n그날은 정확도 비교에서 빠집니다. 업무 기록과 실적은 그대로입니다.`,
                 { title: '확정 계획을 지울까요?', okText: '지우기', danger: true }))) return;
@@ -6256,9 +6270,9 @@ const renderAccuracyBody = () => {
                                 title="분모 = 계획 ${escapeHtml(fmtHM(r.planPlannedHours))} + 계획 외 ${escapeHtml(fmtHM(r.unplannedHours))} = ${escapeHtml(fmtHM(r.planHours))}">${escapeHtml(pctText(r.hourErr))}</td>
                             <td class="py-2 px-3 text-right tabular-nums text-gray-500 dark:text-gray-400">${escapeHtml(r.planFTE)}명</td>
                             <td class="py-2 px-3 text-right tabular-nums text-gray-600 dark:text-gray-300">${escapeHtml(r.actualMembers)}명</td>
-                            <td class="py-2 px-2 text-center">
+                            <td class="py-2 px-2 text-center">${!histIsAdmin() ? '' : `
                                 <button type="button" class="accuracy-drop text-gray-300 dark:text-gray-600 hover:text-rose-500 transition text-[13px] leading-none"
-                                        data-date="${escapeHtml(r.date)}" title="이 날의 확정 계획을 지웁니다 (정확도 비교에서 제외 · 업무 기록은 그대로)">✕</button>
+                                        data-date="${escapeHtml(r.date)}" title="이 날의 확정 계획을 지웁니다 (정확도 비교에서 제외 · 업무 기록은 그대로)">✕</button>`}
                             </td>
                         </tr>`).join('')}
                     </tbody>

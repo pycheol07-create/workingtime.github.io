@@ -3,7 +3,7 @@ import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { dayInspItems, resumePlan, removeMoved } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { clearLocalCache } from './history-data-manager.js?v=7f1cf1c4f504-a9403e97';
+import { clearLocalCache } from './history-data-manager.js?v=b5ed1d4fee76-05c81804';
 import { hasBrushed } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 
@@ -11,18 +11,34 @@ import {
     renderInspectionHistoryTable, 
     renderInspectionLayout,
     renderInspectionListMode
-} from './ui-history.js?v=7f1cf1c4f504-b575143a'; 
-import { clearInspResultCache, seedInspResultCache, fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=75ca8d727016-93b45531';   // 정상여부 캐시 · 전량 기록
+} from './ui-history.js?v=b5ed1d4fee76-b575143a'; 
+import { clearInspResultCache, seedInspResultCache, fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=a6961be03fe8-e4972761';   // 정상여부 캐시 · 전량 기록
 import { mergeIntoProductHistory, nameKey, totalHistoryLogsOf, bulkSummary, bulkMessage } from './lib/total-insp.js?v=d83d978fa87f-5334595d';
 import { editTotalLog, deleteTotalLog, listDayLogs, listProductLogs, deleteTotalDay, deleteTotalProduct, askTotalLogEdit, fetchAccDocs, removeOrRevertOne, setAccStatus, deleteAccDocIfEmpty } from './total-insp-edit.js?v=00825b3b7e9c-892af557';
 import { historyRangeStart } from './lib/history-window.js?v=2641998b437e-d3102a84';
+import { histCan, histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+
+// 🔒 검수 이력 쓰기(이어서 검수·사전 등록·기록 수정·삭제·전량검수 기록 정리) = 이력 기록 수정(data.editRecords, 2026-12-01).
+//    버튼은 그리는 곳이 여러 군데(늦게 펼치는 상세 포함)라 컨테이너에 읽기 전용 표시(.insp-ro)를 달아 CSS 로 숨기고, 클릭도 여기서 막는다.
+const INSP_EDIT = 'data.editRecords';
+const INSP_WRITE_SEL = ['[data-tl-edit]', '[data-tl-del]', '[data-tl-day-del]', '[data-tl-prod-del]', '[data-ta-revert]', '[data-ta-done]',
+    '[data-ta-reopen]', '[data-ta-del]', '#btn-add-pre-inspection', '.btn-resume-insp', '.btn-delete-history-list', '.btn-delete-product', '.btn-edit-insp-log'];
+function applyInspReadOnly(container) {
+    if (!document.getElementById('insp-ro-style')) {
+        const st = document.createElement('style');
+        st.id = 'insp-ro-style';
+        st.textContent = INSP_WRITE_SEL.map(s => `.insp-ro ${s}`).join(',') + '{display:none !important}';
+        document.head.appendChild(st);
+    }
+    container.classList.toggle('insp-ro', !histCan(INSP_EDIT));
+}
 
 import { 
     setSortState, 
     renderQCStatsMode, 
     currentInspTypeFilter, 
     setInspTypeFilter 
-} from './ui-history-inspection.js?v=75ca8d727016-93b45531';
+} from './ui-history-inspection.js?v=a6961be03fe8-e4972761';
 
 import {
     loadInspectionLogs,
@@ -34,7 +50,7 @@ import {
     savePreInspectionNote,
     handleManualImageSelect, 
     clearManualImageState    
-} from './inspection-logic.js?v=9ceac1029852-aad5f436';
+} from './inspection-logic.js?v=2edd81923271-aad5f436';
 
 import { collection, getDocs, doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -75,6 +91,7 @@ async function loadTotalLogs(force) {
 //   한 트랜잭션에서 원래 날짜 history·(마감 안 한 날이면) daily_data·오늘 daily_data 를 서버에서 읽고(js/lib/insp-day.js resumePlan),
 //   오늘에 붙인 열쇠(이름·옵션·출고일·코드)의 대기 줄만 원래 날짜에서 지운다. 그사이 완료된 줄은 안 붙이고 안 지운다.
 async function resumeInspectionFromDate(date) {
+    if (!histEditOk(INSP_EDIT)) return;   // 🔒
     const today = getTodayDateString();
     if (!date || date === today) { showToast('오늘 리스트는 메인 화면에서 바로 이어서 하면 됩니다.'); return; }
     const day = (State.allHistoryData || []).find(d => d.id === date);
@@ -125,6 +142,7 @@ async function resumeInspectionFromDate(date) {
 export const fetchAndRenderInspectionHistory = async ({ reuse = false } = {}) => {
     const container = DOM.inspectionHistoryViewContainer;
     if (!container) return;
+    applyInspReadOnly(container);
 
     renderInspectionLayout(container);
 
@@ -317,6 +335,7 @@ export function setupHistoryInspectionListeners() {
                 clearManualImageState(); 
             }
             if (e.target.closest('#save-pre-insp-btn')) {
+                if (!histEditOk(INSP_EDIT)) return;   // 🔒
                 const success = await savePreInspectionNote();
                 if (success) {
                     fetchAndRenderInspectionHistory(); 
@@ -354,6 +373,8 @@ export function setupHistoryInspectionListeners() {
         });
 
         DOM.inspectionHistoryViewContainer.addEventListener('click', async (e) => {
+            // 🔒 쓰기 버튼은 권한이 있어야 — 아래 처리기(전량검수 기록 포함)보다 먼저 본다
+            if (e.target.closest && e.target.closest(INSP_WRITE_SEL.join(',')) && !histEditOk(INSP_EDIT)) { e.stopPropagation(); return; }
             // 전량검수 기록 [수정]·[삭제]·[이 날 전량검수 삭제]·[전량검수 기록 삭제](상품) — 줄 클릭(상세 펼치기)보다 먼저 본다
             if (await handleTotalLogClick(e)) return;
             

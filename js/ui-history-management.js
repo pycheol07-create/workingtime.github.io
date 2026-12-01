@@ -9,6 +9,7 @@ import {
     revenueTotalOf, orderCountTotalOf, isLegacyRevenue, isLegacyOrderCount
 } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
+import { histIsAdmin, moneyOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 // predictFutureTrends import 제거됨
 
 // 💰 채널별 입력 블록 (일반배송(카페24) / 직진배송 / 도착보장 / 기타)
@@ -191,7 +192,15 @@ export const aggregateManagementData = (dataList) => {
 /**
  * 원가 분석 HTML 생성 헬퍼
  */
-const generateCostAnalysisHTML = (analysis) => {
+const generateCostAnalysisHTML = (analysis, money = false) => {
+    // 🔒 인건비가 든 원가·손익 분석은 금액 권한(D1 — 관리자 + data.reports)일 때만
+    if (!money) {
+        return `
+            <div class="mt-8 p-6 bg-gray-50 border border-dashed border-gray-300 rounded-lg text-center text-gray-500 text-sm">
+                원가·인건비 분석은 관리자만 볼 수 있습니다.
+            </div>
+        `;
+    }
     if (!analysis.isValid) {
         return `
             <div class="mt-8 p-6 bg-gray-50 border border-dashed border-gray-300 rounded-lg text-center text-gray-500">
@@ -313,8 +322,10 @@ export const renderManagementDaily = (dateKey, allHistoryData) => {
     const saveBtn = document.getElementById('management-save-btn');
     if (!container) return;
 
+    // 🔒 저장·삭제·입력은 관리자만(D3) — 일반 직원(data.reports)은 읽기만
+    const admin = histIsAdmin();
     if (saveBtn) {
-        saveBtn.classList.remove('hidden');
+        saveBtn.classList.toggle('hidden', !admin);
         saveBtn.dataset.dateKey = dateKey;
     }
 
@@ -352,7 +363,7 @@ export const renderManagementDaily = (dateKey, allHistoryData) => {
         revenueTotalOf(mgmt)
     );
 
-    const analysisHtml = generateCostAnalysisHTML(analysis);
+    const analysisHtml = generateCostAnalysisHTML(analysis, moneyOk());
 
     container.innerHTML = `
         <div class="max-w-4xl mx-auto">
@@ -363,11 +374,11 @@ export const renderManagementDaily = (dateKey, allHistoryData) => {
                 <div class="flex items-center gap-2">
                     <span class="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded mr-2">
                         * 숫자를 입력하면 전일 대비 증감이 자동 계산됩니다.
-                    </span>
+                    </span>${admin ? `
                     <button class="bg-white dark:bg-gray-800 border border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 font-semibold py-1 px-3 rounded-md text-sm ml-4"
                             data-action="request-history-deletion" data-date-key="${escapeHtml(dateKey)}">
                         삭제
-                    </button>
+                    </button>` : ''}
                 </div>
             </div>
 
@@ -466,6 +477,7 @@ export const renderManagementDaily = (dateKey, allHistoryData) => {
             ${analysisHtml}
         </div>
     `;
+    if (!admin) container.querySelectorAll('input[id^="mgmt-input-"]').forEach(el => { el.readOnly = true; el.classList.add('bg-gray-50'); });
 };
 
 /**
@@ -560,10 +572,10 @@ export const renderManagementSummary = (viewMode, key, allHistoryData) => {
             <div class="bg-white rounded-xl border border-gray-200 overflow-hidden mt-8 shadow-sm">
                 <div class="px-6 py-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center gap-2 flex-wrap">
                     <h4 class="font-bold text-gray-800">일자별 상세 내역</h4>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2">${histIsAdmin() ? `
                         <button type="button" onclick="window.__runFxBackfill && window.__runFxBackfill('2026-06-01')"
                                 class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1.5 px-3 rounded-md shadow-sm"
-                                title="환율이 비어있는 과거 날짜를 과거 시세로 일괄 채웁니다 (2026-06-01부터)">과거 환율 채우기</button>
+                                title="환율이 비어있는 과거 날짜를 과거 시세로 일괄 채웁니다 (2026-06-01부터)">과거 환율 채우기</button>` : ''}
                         <span class="text-xs text-gray-500">일별 회전율은 (매출/재고금액)% 로 계산됩니다.</span>
                     </div>
                 </div>
@@ -716,7 +728,7 @@ export const renderManagementSummary = (viewMode, key, allHistoryData) => {
                 </div>
             </div>
 
-            ${generateCostAnalysisHTML(analysis)}
+            ${generateCostAnalysisHTML(analysis, moneyOk())}
 
             ${dailyTableHtml}
         </div>

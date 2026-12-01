@@ -3,6 +3,12 @@ import { appConfig, allHistoryData } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { formatTimeTo24H, getWeekOfYear, showToast, buildMemberHourlyWageMap } from './utils.js?v=65bb3512764f-e315797c';
 import { fitToColumn, appendTotalRow } from './history-excel-utils.js?v=5f2bbfe332af-e14ce92c';
 import { csvSafeBook } from './lib/csv-safe.js?v=52895af199a4-46ded86e';
+import { moneyOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+
+// 🔒 인건비·처리비용 열은 금액 권한(D1 — 관리자 + data.reports)일 때만. 아니면 그 열을 통째로 뺀다(머리글·값·합계 모두)
+const isMoneyCol = (h) => h.includes('인건비') || h.includes('처리비용');
+const keepCols = (headers, money) => (money ? headers : headers.filter(h => !isMoneyCol(h)));
+const pickCols = (rows, headers) => rows.map(r => Object.fromEntries(headers.map(h => [h, r[h]])));
 
 export const downloadHistoryAsExcel = async (dateKey, format = 'xlsx') => {
     try {
@@ -34,8 +40,10 @@ export const downloadHistoryAsExcel = async (dateKey, format = 'xlsx') => {
                 '종료 시간': formatTimeTo24H(r.endTime), '소요 시간(분)': Math.round(duration), '인건비(원)': Math.round((duration / 60) * wage)
             };
         });
-        const worksheet1 = XLSX.utils.json_to_sheet(sheet1Data, { header: sheet1Headers });
-        if (sheet1Data.length > 0) appendTotalRow(worksheet1, sheet1Data, sheet1Headers);
+        const money = moneyOk();
+        const h1 = keepCols(sheet1Headers, money), d1 = pickCols(sheet1Data, h1);
+        const worksheet1 = XLSX.utils.json_to_sheet(d1, { header: h1 });
+        if (d1.length > 0) appendTotalRow(worksheet1, d1, h1);
         fitToColumn(worksheet1);
         XLSX.utils.book_append_sheet(workbook, worksheet1, `상세 기록 (${dateKey})`);
 
@@ -74,10 +82,12 @@ export const downloadHistoryAsExcel = async (dateKey, format = 'xlsx') => {
                 };
             });
             
-            const worksheet2 = XLSX.utils.json_to_sheet(sheet2Data, { header: sheet2Headers });
-            if (sheet2Data.length > 0) appendTotalRow(worksheet2, sheet2Data, sheet2Headers); 
+            const h2 = keepCols(sheet2Headers, money), d2 = pickCols(sheet2Data, h2);
+            const worksheet2 = XLSX.utils.json_to_sheet(d2, { header: h2 });
+            if (d2.length > 0) appendTotalRow(worksheet2, d2, h2); 
             fitToColumn(worksheet2);
             XLSX.utils.book_append_sheet(workbook, worksheet2, `업무 요약 (${dateKey})`);
+            if (money) {   // 파트 인건비 시트는 금액뿐이라 금액 권한일 때만
 
             const sheet3Headers = ['파트', '총 인건비(원)'];
             const memberToPartMap = new Map();
@@ -95,6 +105,7 @@ export const downloadHistoryAsExcel = async (dateKey, format = 'xlsx') => {
             if (sheet3Data.length > 0) appendTotalRow(worksheet3, sheet3Data, sheet3Headers);
             fitToColumn(worksheet3);
             XLSX.utils.book_append_sheet(workbook, worksheet3, `파트 인건비 (${dateKey})`);
+            }
         }
 
         csvSafeBook(workbook, format);   // csv 일 때만 — 수식 주입 막기
@@ -126,8 +137,9 @@ export const downloadPeriodHistoryAsExcel = async (startDate, endDate, customFil
             })
         ).sort((a,b) => a['날짜'].localeCompare(b['날짜']));
 
-        const worksheet1 = XLSX.utils.json_to_sheet(sheet1Data, { header: sheet1Headers });
-        if(sheet1Data.length) appendTotalRow(worksheet1, sheet1Data, sheet1Headers);
+        const h1 = keepCols(sheet1Headers, moneyOk()), d1 = pickCols(sheet1Data, h1);
+        const worksheet1 = XLSX.utils.json_to_sheet(d1, { header: h1 });
+        if(d1.length) appendTotalRow(worksheet1, d1, h1);
         fitToColumn(worksheet1);
         XLSX.utils.book_append_sheet(workbook, worksheet1, `상세 기록 (기간)`);
         csvSafeBook(workbook, format);   // csv 일 때만 — 수식 주입 막기

@@ -1,10 +1,10 @@
 // === js/admin-logic.js ===
 import { cleanPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { getAllDashboardDefinitions, readMenuItem } from './admin-ui.js?v=e6ae763f0c77-6be52dcb';
-import { withBuiltinMenus } from './menu-catalog.js?v=88c6f872f513-bda14b1d';
+import { getAllDashboardDefinitions, readMenuItem } from './admin-ui.js?v=257611e12981-6be52dcb';
+import { withBuiltinMenus } from './menu-catalog.js?v=3eab020152a4-bda14b1d';
 import { buildResignedEmails } from './lib/resigned-emails.js?v=8d914278963b-7abcef2d';
-import { resolve as resolvePerm, menuNamesFor } from './lib/perm.js?v=512d710c6e6b-8fec5531';
-import { permFieldsForSave } from './lib/perm-model.js?v=5acd7b1efc47-80de1c55';
+import { resolve as resolvePerm, menuNamesFor } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
+import { permFieldsForSave } from './lib/perm-model.js?v=79ddaa9a19b9-7dd4eab7';
 import { collectTaskIds, applyTaskRenames, validateTaskNames, newTaskId } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { deletedTasks, purgeDeletedTasks, followWidgetTitles, takenDeletedNames, taskIdOfWidget, migrateDashboardTaskItems,
     withTaskWidgetCompat } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';
@@ -227,8 +227,7 @@ export function collectConfigFromDOM(currentConfig, permModel = null, taskInfo =
     newConfig.permAdminDeny = { ...(newConfig.permAdminDeny || {}) };
     const dropPerm = (email) => { delete newConfig.permAssign[email]; delete newConfig.permOverrides[email]; delete newConfig.permAdminDeny[email]; };
     const systemEmails = new Set(newConfig.systemAccounts.map(a => String(a.email || '').toLowerCase()));
-    // 시스템 계정(업무마감봇·업무예상알림 프로필)은 관리자 제한을 두지 않는다 — 봇이 조용히 막히지 않게(권한 개편 2)
-    systemEmails.forEach(e => { delete newConfig.permAdminDeny[e]; });
+    // 시스템 계정도 관리자 제한을 둘 수 있다(2026-12-01 사용자 요청 — 예전엔 봇이 조용히 막히지 않게 지웠다). 권한 화면이 경고한다
     // 관리자가 아니면 관리자 제한이 없다(모델이 비우지만 모델 없이 저장할 때도 같은 모양으로)
     Object.keys(newConfig.permAdminDeny).forEach(e => { if ((newConfig.memberRoles || {})[e] !== 'admin') delete newConfig.permAdminDeny[e]; });
 

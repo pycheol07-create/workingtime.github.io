@@ -217,11 +217,11 @@
 
             try {
                 const State = await import('./js/state.js?v=c7f5fc984ef9-a2ce38c0');
-                try { await import('./js/app.js?v=a499691a1dd6-2ba8f711'); } catch(e) {} 
+                try { await import('./js/app.js?v=3baa4bea04bc-2ba8f711'); } catch(e) {} 
                 
-                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=f59ea80ea480-ef63fd43');
-                const { restoreHistoryView } = await import('./js/view-state.js?v=889e2b485d5a-0da8b754');
-                const { showSection } = await import('./js/listeners-history-tabs.js?v=f59ea80ea480-8058cdde');
+                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=470ac1ded595-ef63fd43');
+                const { restoreHistoryView } = await import('./js/view-state.js?v=416254b8bc57-0da8b754');
+                const { showSection, markFirstScreenDone } = await import('./js/listeners-history-tabs.js?v=470ac1ded595-0260bb9d');
 
                 const revealModal = () => {
                     const modal = document.getElementById('history-modal');
@@ -244,17 +244,19 @@
                     } catch (e) {
                         console.error("첫 화면 표시 오류:", e);
                     }
+                    markFirstScreenDone();   // 이제부터 권한 판정이 바뀌면 지금 화면을 다시 본다(js/listeners-history-tabs.js onPerm)
                     clearTimeout(safety);
                     revealModal();
                 };
 
-                // 🔒 데이터 관리는 관리자 전용(대시보드 버튼도 관리자만 보인다 — app.js adminElements).
-                //    버튼을 숨겨도 주소를 직접 치면 열리므로 여기서도 막는다. 역할은 app.js 가 로그인 뒤 currentUser 와 함께 넣는다
-                //    (currentUserRole 의 초기값이 'user' 라 역할 값으로는 준비 여부를 알 수 없다 — currentUser 로 기다린다).
+                // 🔒 데이터 관리 입장 = data.view 기능(2026-12-01 사용자 결정 — 관리자가 아니어도 이 기능이 있으면 들어온다).
+                //    안쪽 화면·버튼은 data.* 기능대로(js/history-sections.js · js/history-perm.js). page-gate 는 permEnforce 가 warn 이면
+                //    띠만 띄우므로 여기서 직접 본다. 권한 값은 app.js 가 로그인 뒤 currentUser 와 함께 넣는다(waitUser 가 perm 까지 기다린다).
                 //    ※ 화면 문지기다. 데이터 자체는 Firestore 규칙(artifacts/** 읽기 = 로그인 전원)을 따른다.
-                const adminOnly = () => {
-                    if (State.appState.currentUserRole === 'admin') return true;
-                    alert('데이터 관리 화면은 지금 관리자만 들어갈 수 있습니다(일반 직원에게 데이터 관리 기능을 줘도 아직 효과가 없습니다).');   // 문구: js/lib/perm-gate.js DATA_ADMIN_ONLY_NOTE
+                const { can } = await import('./js/lib/perm.js?v=d32ad24fb2be-7ac181cd');
+                const canEnter = () => {
+                    if (can(State.appState.perm, 'data.view')) return true;
+                    alert('데이터 관리 입장 권한이 없습니다. 필요하면 관리자에게 요청하세요.');
                     leavePage();
                     return false;
                 };
@@ -269,9 +271,9 @@
                     if (userWait) clearInterval(userWait);
                     let tries = 0;
                     userWait = setInterval(async () => {
-                        if (State.appConfig && Object.keys(State.appConfig).length > 0 && State.appState && State.appState.currentUser) {
+                        if (State.appConfig && Object.keys(State.appConfig).length > 0 && State.appState && State.appState.currentUser && State.appState.perm) {
                             clearInterval(userWait); userWait = null;
-                            if (!adminOnly()) return;
+                            if (!canEnter()) return;
                             await onReady();
                         } else if (++tries > 150) {
                             clearInterval(userWait); userWait = null;
@@ -338,7 +340,7 @@
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
-    <script type="module" src="js/page-gate.js?v=ddc59cd0f19c-d1e977d0" data-perm-page="data.view"></script>
-    <script type="module" src="js/app-shell.js?v=674f3d5aa71b-1454a9a2"></script>
+    <script type="module" src="js/page-gate.js?v=962f876345ce-61542127" data-perm-page="data.view"></script>
+    <script type="module" src="js/app-shell.js?v=45f64604b24c-1454a9a2"></script>
 </body>
 </html>

@@ -8,12 +8,13 @@ import {
     updateHistoryWorkRecord,
     deleteHistoryWorkRecord,
     addHistoryWorkRecord
-} from './history-data-manager.js?v=7f1cf1c4f504-a9403e97';
-import { renderHistoryDetail } from './app-history-logic.js?v=f59ea80ea480-ef63fd43';
-import { renderHistoryRecordsTable, openHistoryRecordManager, countDirtyRecordRows, isRecordRowDirty } from './history-record-table.js?v=dbe7a456aaf0-0a2c5a8f';
+} from './history-data-manager.js?v=b5ed1d4fee76-05c81804';
+import { renderHistoryDetail } from './app-history-logic.js?v=470ac1ded595-ef63fd43';
+import { renderHistoryRecordsTable, openHistoryRecordManager, countDirtyRecordRows, isRecordRowDirty } from './history-record-table.js?v=3657f421b97c-96740f43';
 import { generateId } from './app-data.js?v=9a8d4e266c76-c4996a74';
 import { checkStartAfterClockIn, clampStartToClockIn } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { setPauseMinutes } from './lib/pause-edit.js?v=92411e3106e1-3c05ca8b';
+import { histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 
 const currentRecordsDateKey = () => document.getElementById('history-records-date').textContent;
 // 기존 확인창 끝에 붙이는 문구 — 저장 안 한 수정이 없으면 빈 문자열
@@ -64,6 +65,7 @@ export function setupHistoryRecordListeners() {
     const batchApplyBtn = document.getElementById('history-batch-apply-btn');
     if (batchApplyBtn) {
         batchApplyBtn.addEventListener('click', async () => {
+            if (!histEditOk('data.editRecords')) return;   // 🔒 이력 기록 수정(2026-12-01)
             const dateKey = document.getElementById('history-records-date').textContent;
             const taskFilterVal = taskFilterEl ? taskFilterEl.value : '';
             const newStart = document.getElementById('history-batch-start-time').value;
@@ -134,6 +136,7 @@ export function setupHistoryRecordListeners() {
     // 4. 기록 추가 버튼 (수동 입력 모달 열기)
     if (DOM.historyRecordAddBtn) {
         DOM.historyRecordAddBtn.addEventListener('click', () => {
+            if (!histEditOk('data.editRecords')) return;   // 🔒 이력 기록 수정(2026-12-01)
             const dateKey = document.getElementById('history-records-date').textContent;
             if (!dateKey) { showToast('날짜 정보를 찾을 수 없습니다.', true); return; }
             
@@ -171,6 +174,7 @@ export function setupHistoryRecordListeners() {
     // 5. 기록 추가 확인
     if (DOM.confirmHistoryAddBtn) {
         DOM.confirmHistoryAddBtn.addEventListener('click', async () => {
+             if (!histEditOk('data.editRecords')) return;   // 🔒 이력 기록 수정(2026-12-01)
              const dateKey = document.getElementById('history-records-date').textContent;
              const member = DOM.historyAddMemberInput.value.trim();
              const task = DOM.historyAddTaskInput.value.trim();
@@ -226,6 +230,7 @@ export function setupHistoryRecordListeners() {
     if (DOM.historyRecordsTableBody) {
         DOM.historyRecordsTableBody.addEventListener('click', async (e) => {
             const target = e.target;
+            if (target.closest('button[data-action="delete-history-record"], button[data-action="duplicate-history-record"]') && !histEditOk('data.editRecords')) return;   // 🔒
             
             // 삭제
             const deleteBtn = target.closest('button[data-action="delete-history-record"]');
@@ -321,6 +326,7 @@ export function setupHistoryRecordListeners() {
         DOM.historyRecordsModal.addEventListener('click', async (e) => {
             const saveAllBtn = e.target.closest('#history-record-save-all-btn');
             if (!saveAllBtn) return;
+            if (!histEditOk('data.editRecords')) return;   // 🔒 이력 기록 수정(2026-12-01)
             const dateKey = document.getElementById('history-records-date').textContent;
             if (!dateKey) return;
 

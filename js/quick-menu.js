@@ -10,9 +10,9 @@
 // ⚠️ 시트에 .fixed.inset-0 + justify-center 모양을 쓰지 않는다 — js/modal-esc.js 가 모달로 보고 ESC 로 닫으려 든다. ESC 는 여기서 처리한다.
 // 색·모양은 css/dash-d.css(#quick-menu-*) — 토큰을 쓰므로 다크 모드는 html.dark 토큰을 따른다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
-import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=99a0aa3b592d-9d529bbc';
-import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=e1321dfa3e98-a54bc4d0';
+import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
+import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=cc22bd8f09c8-9d529bbc';
+import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=4f5e3e8c30f8-a54bc4d0';
 
 const BTN_ID = 'quick-menu-btn';
 const SHEET_ID = 'quick-menu-sheet';
@@ -35,10 +35,10 @@ const ITEMS = [
     { key: 'locrec', label: '변경추천표', ok: () => locRecAllowed(), run: () => openLocRecFromDash(),
       icon: svg('<path d="M7 7h11l-3-3M17 17H6l3 3"/>') },
     { key: 'insp', label: '샘플검수 매니저', ok: () => true,
-      run: () => import('./inspection-logic.js?v=9ceac1029852-aad5f436').then(m => m.openInspectionManager()),
+      run: () => import('./inspection-logic.js?v=2edd81923271-aad5f436').then(m => m.openInspectionManager()),
       icon: svg('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>') },
     { key: 'total-insp', label: '전량검수 매니저', ok: () => true,
-      run: () => import('./total-inspection-logic.js?v=c7a18787eb67-9fc94c2e').then(m => m.openTotalInspection()),
+      run: () => import('./total-inspection-logic.js?v=7a27f055c917-9fc94c2e').then(m => m.openTotalInspection()),
       icon: svg('<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>') }
 ];
 

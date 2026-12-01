@@ -11,15 +11,15 @@ import {
     clearTodayList,
     deleteInspectionList,
     openInspectionListWindow
-} from './inspection-logic.js?v=9ceac1029852-aad5f436';
-import { openPackPicker } from './inspection-packs.js?v=f50cb9cba088-59151e29';
-import { openManualAdd } from './inspection-manual.js?v=9ceac1029852-6555fd07';
+} from './inspection-logic.js?v=2edd81923271-aad5f436';
+import { openPackPicker } from './inspection-packs.js?v=88aaffaff03f-59151e29';
+import { openManualAdd } from './inspection-manual.js?v=2edd81923271-6555fd07';
 import { initInspSegments } from './inspection-segments.js?v=95f7641dc727-fc1be8ff';
 // 아래 함수들은 다른 작업 묶음에서 들어온다(goPrevInspectionItem·toggleTodoCollapsed — inspection-logic.js,
 // dropNewPhoto — inspection-media.js). 이름으로 import 하면 아직 없을 때 모듈 전체가 깨지므로 namespace 로 받고
 // typeof 로 확인한 뒤 부른다.
-import * as InspLogic from './inspection-logic.js?v=9ceac1029852-aad5f436';
-import * as InspMedia from './inspection-media.js?v=9ceac1029852-cad5241c';
+import * as InspLogic from './inspection-logic.js?v=2edd81923271-aad5f436';
+import * as InspMedia from './inspection-media.js?v=2edd81923271-cad5241c';
 
 const callIfFn = (mod, name, ...args) => {
     const fn = mod[name];

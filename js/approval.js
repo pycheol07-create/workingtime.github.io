@@ -42,7 +42,7 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     inTodoList, waitingForMe, buildEditSubmit, stampsToClear, lastActIsEdit, decideGuard, DECIDE_GUARD_TEXT, seenAtFor,
     autoLine, isDefaultShape, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, matchesSearch } from './lib/approval-logic.js?v=db43a82d0396-d6ff9177';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
-import { resolve as resolvePerm, can } from './lib/perm.js?v=512d710c6e6b-8fec5531';   // 편집 권한 approval.edit(2026-11-30)
+import { resolve as resolvePerm, can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
 
 const $ = (id) => document.getElementById(id);
 const APP_BASE = 'artifacts/team-work-logger-v2';

@@ -5,13 +5,14 @@ import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { isPersistentLeaveType, leaveTypeLabel } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, showConfirm, getTodayDateString, getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
-import { renderAttendanceDailyHistory } from './ui-history.js?v=7f1cf1c4f504-b575143a';
-import { clearLocalCache, updateAttendanceTime } from './history-data-manager.js?v=7f1cf1c4f504-a9403e97';
+import { renderAttendanceDailyHistory } from './ui-history.js?v=b5ed1d4fee76-b575143a';
+import { clearLocalCache, updateAttendanceTime } from './history-data-manager.js?v=b5ed1d4fee76-05c81804';
 import { validateClockInOut, normalizeClock } from './lib/clock-in-out.js?v=2b0fa162a240-d1eeb61e';
 import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { findDailyLeaveDup } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { augmentHistoryWithPersistentLeave } from './history-enricher.js?v=c341849aeebc-c768d8df';
+import { histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 import { doc, updateDoc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // 수정 모달이 지금 다루고 있는 근태의 '원본'.
@@ -132,6 +133,9 @@ export function setupHistoryAttendanceListeners() {
 
 // 리스트 내 클릭 핸들러 (위임)
 function handleAttendanceListClicks(e) {
+    // 🔒 출퇴근·근태 추가·수정·삭제 = 근태 수정 권한(2026-12-01). 버튼은 그릴 때 숨기고 여기서 한 번 더 막는다
+    if (e.target.closest('button[data-action="edit-clockinout"], button[data-action="edit-attendance"], button[data-action="delete-attendance"], button[data-action="open-add-attendance-modal"]')
+        && !histEditOk('data.editAttendance')) return;
     // 0. 출퇴근 시각 수정 — dailyAttendance 전용. onLeaveMembers 와 섞지 않는다.
     const clockBtn = e.target.closest('button[data-action="edit-clockinout"]');
     if (clockBtn) {
@@ -344,6 +348,7 @@ function setupAttendanceModalButtons() {
     // --- 수정 모달 확인 버튼 ---
     if (DOM.confirmEditAttendanceBtn) {
         DOM.confirmEditAttendanceBtn.addEventListener('click', async () => {
+            if (!histEditOk('data.editAttendance')) return;   // 🔒
             const dateKey = DOM.editAttendanceDateKeyInput.value;
             const index = parseInt(DOM.editAttendanceRecordIndexInput.value, 10);
             const member = DOM.editAttendanceMemberName.value;
@@ -461,6 +466,7 @@ function setupAttendanceModalButtons() {
     // --- 추가 모달 확인 버튼 ---
     if (DOM.confirmAddAttendanceBtn) {
         DOM.confirmAddAttendanceBtn.addEventListener('click', async () => {
+            if (!histEditOk('data.editAttendance')) return;   // 🔒
             const dateKey = DOM.addAttendanceDateKeyInput.value;
             const member = DOM.addAttendanceMemberNameInput.value.trim();
             const type = DOM.addAttendanceTypeSelect.value;

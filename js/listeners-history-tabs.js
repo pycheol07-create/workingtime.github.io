@@ -4,18 +4,20 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getWeekOfYear } from './utils.js?v=65bb3512764f-e315797c';
 
 // 💡 실적 예측 함수 불러오기 추가
-import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=7f1cf1c4f504-1e33345c';
-import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=7f9de54106c1-85aca8bb';
-import * as UILeave from './ui-history-leave.js?v=2cd85c46e0ed-4c985a8b';
-import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=f59ea80ea480-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=f59ea80ea480-bba56cb8';
-import { confirmDiscardManagementEdits } from './ui-history-management.js?v=f7cf514cd049-688719b9';
-import { historyLoadFailed } from './history-data-manager.js?v=7f1cf1c4f504-a9403e97';
-import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg } from './history-sections.js?v=b52edcc3bc59-1af66818';
-import { saveView } from './view-state.js?v=889e2b485d5a-0da8b754';
+import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=b5ed1d4fee76-c525bcf8';
+import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=7d64ca8a283e-3a001af3';
+import * as UILeave from './ui-history-leave.js?v=b47e61c98931-db92b1a3';
+import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=470ac1ded595-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=470ac1ded595-81f0a26c';
+import { confirmDiscardManagementEdits } from './ui-history-management.js?v=29a4c4659ea2-0bea53a2';
+import { historyLoadFailed } from './history-data-manager.js?v=b5ed1d4fee76-05c81804';
+import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=253b6cedba06-d3b3a5fd';
+import { histCan } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+import { onPerm } from './feature-gate.js?v=f932134c9ee4-cda21766';
+import { saveView } from './view-state.js?v=416254b8bc57-0da8b754';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
-import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=84b67615cb52-4715e3b0';
-import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=f59ea80ea480-96e4e33e';
+import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
+import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=470ac1ded595-8a474c51';
 
 // 좌측 트리 단위(globalGranularity) → 각 로우데이터 서브탭의 뷰 이름 매핑
 const SUBTAB_VIEW = {
@@ -153,7 +155,7 @@ async function activateMainTab(tabName, sub, ops = null) {
     // 📍 마일스톤 탭: 처음 들어올 때 1회 구독 + 리스너 바인딩
     if (tabName === 'milestones') {
         try {
-            const mod = await import('./ui-history-milestones.js?v=b52d40c333e7-10ac295c');
+            const mod = await import('./ui-history-milestones.js?v=75c2c104368a-46809d0d');
             mod.subscribeMilestones();
             mod.bindMilestoneListeners();
             clearPanelLoadError(document.getElementById(MAIN_PANELS[tabName]));   // 앞서 실패해 띄운 오류 상자
@@ -207,6 +209,47 @@ function activateSubTab(subTabName) {
 }
 
 let sectionNav = null;   // 좌측 레일(js/page-nav.js) — 켜짐 표시만 맡는다
+// history.html 이 첫 화면(주소 복원 또는 showSection('insight'))을 끝냈는가 — 그 전엔 판정 변화로 화면을 옮기지 않는다
+//   (State.context.activeHistoryView 는 기본값이 'rawdata' 라 첫 화면 전인지 알 수 없다)
+let firstScreenDone = false;
+export const markFirstScreenDone = () => { firstScreenDone = true; };
+
+// 🔒 화면 권한(2026-12-01 — 일반 직원도 data.view 면 들어온다). 레일 항목은 권한대로, 항목이 다 숨은 그룹은 통째로 숨긴다(inline display).
+//    버튼을 숨겨도 다른 코드의 [data-main-tab].click()·주소 복원이 부르므로 showSection 이 다시 본다.
+function applyRailVisibility() {
+    const nav = document.getElementById('history-section-nav');
+    if (!nav) return;
+    nav.querySelectorAll('.pn-item[data-pn-id]').forEach(b => {
+        b.style.display = sectionAllowed(b.dataset.pnId, histCan) ? '' : 'none';
+    });
+    nav.querySelectorAll('.pn-group').forEach(g => {
+        const any = [...g.querySelectorAll('.pn-item[data-pn-id]')].some(b => b.style.display !== 'none');
+        g.style.display = any ? '' : 'none';
+    });
+}
+
+// 볼 수 있는 화면이 하나도 없을 때(data.view 만 있음) — 패널을 다 닫고 안내 한 줄
+const NO_SECTION_ID = 'history-noperm-notice';
+function showNoSectionNotice() {
+    leaveOpsReport();
+    if (sectionNav) sectionNav.setActive(null);   // 켜짐 표시를 숨은 항목에 두지 않는다
+    const cur = document.querySelector('#history-section-nav .pn-current');
+    if (cur) cur.textContent = '볼 수 있는 화면 없음';
+    for (const id of Object.values(MAIN_PANELS)) document.getElementById(id)?.classList.add('hidden');
+    setTreeVisible(false);
+    let box = document.getElementById(NO_SECTION_ID);
+    if (!box) {
+        const anchor = document.getElementById(MAIN_PANELS.ops);
+        if (!anchor || !anchor.parentElement) return;
+        box = document.createElement('div');
+        box.id = NO_SECTION_ID;
+        box.className = 'p-8 text-center text-gray-500';
+        box.textContent = '데이터 관리 안에서 볼 수 있는 화면이 없습니다 — 관리자에게 권한을 요청하세요.';
+        anchor.parentElement.insertBefore(box, anchor);
+    }
+    box.classList.remove('hidden');
+}
+const hideNoSectionNotice = () => document.getElementById(NO_SECTION_ID)?.classList.add('hidden');
 
 /** 데이터 관리 10개 화면 중 하나를 연다(js/history-sections.js 의 id). 첫 화면·레일·해시 복원이 모두 이것을 부른다.
  *  옛 화면 id(insight·productivity·staffing·report·settlement·taskowner — history.html 첫 화면 'insight' 등)는 운영 리포트의 그 탭으로.
@@ -219,8 +262,18 @@ export async function showSection(id) {
         req = { sub: t.sub, settle: t.settle === '1', detail: t.detail === 'tables', owner: t.owner === '1' };
         id = 'ops';
     }
+    if (!SECTIONS[id]) return;
+    // 🔒 권한 없는 화면이면 볼 수 있는 첫 화면으로(첫 화면·주소 복원·레일 클릭 모두 여기를 지난다). 하나도 없으면 안내.
+    applyRailVisibility();
+    if (!sectionAllowed(id, histCan)) {
+        State.context.opsRequest = null;   // 막힌 화면 몫의 운영 리포트 요청이 다른 화면에 섞이지 않게
+        req = null;
+        const alt = firstAllowedSection(histCan);
+        if (!alt) { showNoSectionNotice(); return; }
+        id = alt;
+    }
+    hideNoSectionNotice();
     const s = SECTIONS[id];
-    if (!s) return;
     if (s.main === OPS_MAIN) {
         req = req || State.context.opsRequest || null;
         State.context.opsRequest = null;
@@ -264,6 +317,15 @@ export function setupHistoryTabsListeners() {
     });
 
     setupGranularityListeners();
+
+    // 권한 판정이 나오거나 바뀌면(로그인 바뀜) 레일을 다시 거르고, 지금 화면을 못 보게 됐으면 볼 수 있는 화면으로 — 한 번만 등록
+    onPerm(() => {
+        applyRailVisibility();
+        if (!firstScreenDone) return;   // 첫 화면 전 — history.html 이 showSection 으로 연다
+        const c = State.context || {};
+        const cur = sectionIdFor(c.activeHistoryView, c.activeMainHistoryTab);
+        if (cur && !sectionAllowed(cur, histCan)) showSection(cur).catch(err => console.error('화면 전환 실패:', err));
+    });
 }
 
 // 3. 좌측 사이드바의 일/주/월/년 단위 버튼 리스너

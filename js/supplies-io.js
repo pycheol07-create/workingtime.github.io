@@ -17,14 +17,14 @@ import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512
 import { findByBarcode } from './lib/supplies-units.js?v=38146ad5b84d-33598b26';
 import { isLive, atMs } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';
 import { ledgerErrorText } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
-import { newBatchId, loadStock, watchCart, cartPress, cartSend, cartClear, cartEntryId, ledgerEntryOnServer, loadLedger, commitRevert } from './supplies-ledger-store.js?v=a3d29534eb1e-2b92609d';
+import { newBatchId, loadStock, watchCart, cartPress, cartSend, cartClear, cartEntryId, ledgerEntryOnServer, loadLedger, commitRevert } from './supplies-ledger-store.js?v=82b436aa1462-2b92609d';
 import {
     safeItems, searchItems, favoriteItems, looksLikeBarcode, hangulBarcodeHint, burstCode, cardSummary, fmt, baseUnit, SESSION_KEY,
     dropdownGroups, speechText, slotId, slotOf, countsDesc, pressSlot, unpressSlot, slotRows, otherDirCount, slotEmptiedBy, agoText, slotIsOld,
     kstDayStartMs, kstTimeText, historyRows
 } from './lib/supplies-io.js?v=167eae41e003-f29708e5';
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { canFeature, currentPerm, denyNotice } from './feature-gate.js?v=8eb8407683ec-cda21766';
+import { canFeature, currentPerm, denyNotice } from './feature-gate.js?v=f932134c9ee4-cda21766';
 // 편집 권한(supplies.edit, 2026-11-30) — 누름·전송·비우기·되돌리기는 이 화면 전체가 편집이다. 저장소(supplies-ledger-store.js)도 한 번 더 본다.
 //   판정 전(권한 확인 중·실패)은 권한 문제로 안내하지 않는다(리뷰 — 느린 망에서 편집자가 '관리자에게 요청'을 보지 않게)
 const IO_EDIT_SEL = '#si-units button, #si-save, #si-reset, [data-clear], [data-revert]';

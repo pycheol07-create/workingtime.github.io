@@ -7,14 +7,14 @@
 import { FEATURES as ALL_FEATURES, FEATURE_GROUPS, FEATURE_BY_ID, RETIRED_FEATURE_IDS } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
 // 권한 화면에는 없앤 기능(RETIRED_FEATURE_IDS — 기존 부족수량관리 등)을 안 보인다. 저장된 권한은 그대로 둔다(모델이 지우지 않음)
 const FEATURES = ALL_FEATURES.filter(f => !RETIRED_FEATURE_IDS.includes(f.id));
-import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import {
     createPermModel, autoAssignedCount, effectiveSet, resolvedOf, setAdmin, setRole, setFeature, resetToRole,
     usersOfRole, holdersOf, adminCount, addRole, renameRole, deleteRole, setRoleFeature, setDefaultRole, setEnforce,
     canRestrictAdmin, adminHoldersOf
-} from './lib/perm-model.js?v=5acd7b1efc47-80de1c55';
-import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=88c6f872f513-bda14b1d';
-import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=13bea4915752-c9741504';
+} from './lib/perm-model.js?v=79ddaa9a19b9-7dd4eab7';
+import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=3eab020152a4-bda14b1d';
+import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, isMoneyAdminOnly, MONEY_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=b6b2398c4fd1-ceacc2ca';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 
 let model = null;
@@ -114,9 +114,10 @@ const DANGER_BADGE = {
     0: ''
 };
 const RULE_TEXT = { yes: '예', partial: '일부', no: '아니오(화면만)' };
-// 데이터 관리(data.*) — 지금은 관리자만 효과(history.html 이 관리자만 들인다)
+// 지금은 관리자만 효과인 기능(운영 계획 편집 — 규칙 isAdmin) · 금액은 관리자만인 기능(data.reports — D1, 2026-12-01)
 const ADMIN_ONLY_TAG = (id) => (isAdminOnlyNow(id)
-    ? `<span class="ml-1 text-[10px] text-gray-400" title="${esc(DATA_ADMIN_ONLY_NOTE)}">(지금은 관리자만 효과)</span>` : '');
+    ? `<span class="ml-1 text-[10px] text-gray-400" title="${esc(DATA_ADMIN_ONLY_NOTE)}">(관리자만 효과)</span>`
+    : isMoneyAdminOnly(id) ? `<span class="ml-1 text-[10px] text-gray-400" title="${esc(MONEY_ADMIN_ONLY_NOTE)}">(금액은 관리자만)</span>` : '');
 const GRANTABLE = FEATURES.filter(f => f.grantable);
 
 const roleIdsSorted = () => Object.keys(model.roles)
@@ -189,7 +190,7 @@ function drawPeople() {
         const ex = p.admin ? (nAdminDeny ? `<span class="text-red-600 dark:text-red-400 font-bold">-${nAdminDeny}</span>` : '') : `${nAllow ? `<span class="text-green-600 dark:text-green-400 font-bold">+${nAllow}</span>` : ''} ${nDeny ? `<span class="text-red-600 dark:text-red-400 font-bold">-${nDeny}</span>` : ''}`.trim();
         const roleCell = p.admin
             ? (nAdminDeny ? `<span class="text-sm font-bold text-amber-700 dark:text-amber-300" title="관리자인데 막은 기능이 있습니다">관리자(제한 ${esc(nAdminDeny)})</span>`
-                : `<span class="text-sm font-bold text-blue-700 dark:text-blue-300">관리자(전체)</span>${restrictable ? '' : '<span class="block text-[10px] text-gray-400">자동화 계정은 제한할 수 없습니다</span>'}`)
+                : `<span class="text-sm font-bold text-blue-700 dark:text-blue-300">관리자(전체)</span>`)
             : `<select class="pm-role-select w-full p-2 border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 rounded-md text-sm font-bold dark:text-white" data-pm-act="role" data-email="${esc(u.email)}">${roleOptions(p.roleId || '')}</select>`;
         const open = openEmail === u.email && (!p.admin || restrictable);
         const prev = previewEmail === u.email;
@@ -199,7 +200,8 @@ function drawPeople() {
         const detail = open && p.admin ? `<div class="mt-3 p-3 rounded-lg bg-amber-50/60 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <span class="text-[11px] text-gray-600 dark:text-gray-300">관리자 세부 제한 — 체크를 풀면 이 관리자도 그 기능을 쓰지 못합니다. 편집을 끄면 보기만 됩니다. <b>설정·관리</b>는 끌 수 없고, 일반으로 내리면 제한은 지워집니다.<br>
-                        ${ADMIN_PENDING_IDS.size ? '⚠️ <b>(준비 중)</b> 표시 기능은 화면별 작업이 끝나기 전이라 아직 막히지 않습니다. ' : ''}관리자는 이 화면에서 제한을 풀 수 있으므로 실수 방지용입니다(관리자끼리의 보안 장치는 아님).</span>
+                        ${ADMIN_PENDING_IDS.size ? '⚠️ <b>(준비 중)</b> 표시 기능은 화면별 작업이 끝나기 전이라 아직 막히지 않습니다. ' : ''}관리자는 이 화면에서 제한을 풀 수 있으므로 실수 방지용입니다(관리자끼리의 보안 장치는 아님).
+                        ${p.kind === 'system' ? '<br><b class="text-red-600 dark:text-red-400">⚠️ 자동화(시스템) 계정입니다 — 봇이 쓰는 기능(데이터 관리 입장·업무 예상 등)을 끄면 업무마감 봇·업무예상 알림이 조용히 멈출 수 있습니다.</b>' : ''}</span>
                     <button type="button" class="text-xs font-bold text-gray-600 dark:text-gray-300 hover:underline px-2 py-1 rounded" data-pm-act="reset" data-email="${esc(u.email)}">전체로 되돌리기</button>
                 </div>
                 ${featureGrid(id => set.has(id), f => (set.has(f.id)
@@ -259,7 +261,7 @@ function drawPreview(email) {
         .filter(n => surface !== 'shell' || !SHELL_EXCLUDED_ACTIONS.includes(n));
     const list = (arr, empty = '없음') => arr.length ? arr.map(x => `<span class="inline-block mr-1.5 mb-1 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700">${esc(x)}</span>`).join('') : `<span class="text-gray-400">${empty}</span>`;
     const pages = ALL_FEATURES.filter(f => f.kind === 'page' && r.set.has(f.id))   // 실제 입장 범위 — 메뉴에서 없앤 화면도 주소로는 들어간다
-        .map(f => f.label + (RETIRED_FEATURE_IDS.includes(f.id) ? ' (메뉴 없음 · 주소로만)' : '') + (!r.isAdmin && isAdminOnlyNow(f.id) ? ' (지금은 관리자만 입장)' : ''));
+        .map(f => f.label + (RETIRED_FEATURE_IDS.includes(f.id) ? ' (메뉴 없음 · 주소로만)' : '') + '');
     const danger = FEATURES.filter(f => f.kind !== 'page' && f.danger >= 1 && r.set.has(f.id)).map(f => f.label + (f.danger >= 2 ? ' (!!)' : ''));
     const noRule = FEATURES.filter(f => f.danger >= 1 && f.rule === 'no' && r.set.has(f.id)).map(f => f.label);
     return `<div class="pm-preview mt-3 p-3 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-900/20 text-xs text-gray-700 dark:text-gray-200 space-y-2">
@@ -325,7 +327,7 @@ function drawFeatures() {
 // ── 이벤트 ──────────────────────────────────────────────
 
 const DANGER_MSG = '되돌리기 어려운 기능입니다(덮어쓰기·삭제·마감).\n정말 이 권한을 줄까요?';
-/** data.* 를 일반 직원에게 줄 때 — 막지 않고 안내만(사용자 결정: 데이터 관리는 지금 관리자만). */
+/** 운영 계획 편집을 일반 직원에게 줄 때 — 막지 않고 안내만(규칙이 관리자만 받는다). */
 const warnAdminOnlyNow = (id, on) => { if (on && isAdminOnlyNow(id)) showAlert(DATA_ADMIN_ONLY_NOTE); };
 const confirmDanger = async (id, on) => !on || !FEATURE_BY_ID[id] || FEATURE_BY_ID[id].danger < 2 || showConfirm(DANGER_MSG, { okText: '권한 주기', danger: true });
 

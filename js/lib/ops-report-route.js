@@ -100,6 +100,11 @@ export const canSettle = (can) => typeof can === 'function' && !!can(SETTLE_FEAT
 export const canDetail = (can) => typeof can === 'function' && !!can(DETAIL_FEATURE);
 /** 업무 상세의 담당 변화(직원 이름)를 볼 수 있나. */
 export const canOwner = (can) => typeof can === 'function' && !!can(OWNER_FEATURE);
+/** 급여·인건비 금액을 보이나(사용자 결정 D1, 2026-12-01) — 관리자이고 data.reports 가 있을 때만.
+ *  급여(adminPrivate/settings)는 관리자일 때만 받는다(js/app.js) — 일반 직원은 data.reports 가 있어도 인건비·예상급여 칸이 '—'.
+ *  데이터 관리 안의 금액 판정은 모두 이것 하나로 한다(js/history-perm.js moneyOk). */
+export const MONEY_FEATURE = 'data.reports';
+export const canMoney = (can, isAdmin) => !!isAdmin && typeof can === 'function' && !!can(MONEY_FEATURE);
 /** 생산성 탭 업무 표(금액 없음)를 볼 수 있나. */
 export const canTaskTable = (can) => typeof can === 'function' && !!can(TASK_TABLE_FEATURE);
 

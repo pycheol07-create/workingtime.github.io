@@ -3,8 +3,10 @@
 import { formatDuration, getWeekOfYear, buildMemberHourlyWageMap, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { getDiffHtmlForMetric } from './ui-history-reports-logic.js?v=0dc885574511-28b3f058';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
+import { moneyOk, MONEY_DASH } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 
-const renderSummaryView = (mode, dataset, periodKey, wageMap = {}, previousPeriodDataset = null) => {
+// money = 인건비·처리비용 칸을 보이나(D1 — 관리자 + data.reports, js/history-perm.js moneyOk). 아니면 칸·증감 모두 '—'
+const renderSummaryView = (mode, dataset, periodKey, wageMap = {}, previousPeriodDataset = null, money = false) => {
     const records = dataset.workRecords || [];
     const quantities = dataset.taskQuantities || {};
 
@@ -123,9 +125,9 @@ const renderSummaryView = (mode, dataset, periodKey, wageMap = {}, previousPerio
 
     const durationDiff = previousPeriodDataset ? getDiffHtmlForMetric('totalDuration', totalDuration, prevTotalDuration) : '';
     const quantityDiff = previousPeriodDataset ? getDiffHtmlForMetric('totalQuantity', totalQuantity, prevTotalQuantity) : '';
-    const costDiff = previousPeriodDataset ? getDiffHtmlForMetric('totalCost', totalCost, prevTotalCost) : '';
+    const costDiff = money && previousPeriodDataset ? getDiffHtmlForMetric('totalCost', totalCost, prevTotalCost) : '';
     const throughputDiff = previousPeriodDataset ? getDiffHtmlForMetric('overallAvgThroughput', overallAvgThroughputNum, prevOverallAvgThroughput) : '';
-    const costPerItemDiff = previousPeriodDataset ? getDiffHtmlForMetric('overallAvgCostPerItem', overallAvgCostPerItemNum, prevOverallAvgCostPerItem) : '';
+    const costPerItemDiff = money && previousPeriodDataset ? getDiffHtmlForMetric('overallAvgCostPerItem', overallAvgCostPerItemNum, prevOverallAvgCostPerItem) : '';
 
     let html = `<div id="summary-card-${escapeHtml(periodKey)}" class="bg-white p-4 rounded-lg shadow-sm mb-6 scroll-mt-4">`;
     html += `<h3 class="text-xl font-bold mb-4">${escapeHtml(periodKey)} 요약</h3>`;
@@ -144,7 +146,7 @@ const renderSummaryView = (mode, dataset, periodKey, wageMap = {}, previousPerio
         </div>
         <div class="bg-gray-50 p-3 rounded">
             <div class="text-xs text-gray-500">총 인건비</div>
-            <div class="text-lg font-bold">${Math.round(totalCost).toLocaleString()} 원</div>
+            <div class="text-lg font-bold">${money ? `${Math.round(totalCost).toLocaleString()} 원` : MONEY_DASH}</div>
             ${costDiff}
         </div>
         <div class="bg-gray-50 p-3 rounded">
@@ -154,7 +156,7 @@ const renderSummaryView = (mode, dataset, periodKey, wageMap = {}, previousPerio
         </div>
         <div class="bg-gray-50 p-3 rounded">
             <div class="text-xs text-gray-500">평균 처리비용</div>
-            <div class="text-lg font-bold">${escapeHtml(overallAvgCostPerItemStr)} 원/개</div>
+            <div class="text-lg font-bold">${money ? `${escapeHtml(overallAvgCostPerItemStr)} 원/개` : MONEY_DASH}</div>
             ${costPerItemDiff}
         </div>
     </div>`;
@@ -188,7 +190,7 @@ const renderSummaryView = (mode, dataset, periodKey, wageMap = {}, previousPerio
                 hasTaskData = true;
 
                 const tableThroughputDiff = previousPeriodDataset ? getDiffHtmlForMetric('avgThroughput', summary.avgThroughput, prevSummary?.avgThroughput) : '';
-                const tableCostDiff = previousPeriodDataset ? getDiffHtmlForMetric('avgCostPerItem', summary.avgCostPerItem, prevSummary?.avgCostPerItem) : '';
+                const tableCostDiff = money && previousPeriodDataset ? getDiffHtmlForMetric('avgCostPerItem', summary.avgCostPerItem, prevSummary?.avgCostPerItem) : '';
                 const tableStaffDiff = previousPeriodDataset ? getDiffHtmlForMetric('avgStaff', summary.avgStaff, prevSummary?.avgStaff) : '';
                 
                 // 해당 업무의 실제(인당 평균) 소요 시간
@@ -201,7 +203,7 @@ const renderSummaryView = (mode, dataset, periodKey, wageMap = {}, previousPerio
                                 ${tableThroughputDiff}
                            </td>
                            <td class="px-4 py-3 text-right">
-                                <div>${summary.avgCostPerItem.toFixed(0)}</div>
+                                <div>${money ? summary.avgCostPerItem.toFixed(0) : MONEY_DASH}</div>
                                 ${tableCostDiff}
                            </td>
                            <td class="px-4 py-3 text-right">
@@ -281,7 +283,7 @@ export const renderWeeklyHistory = (selectedWeekKey, allHistoryData, appConfig) 
                             : null;
         const prevData = prevWeekKey ? weeklyData[prevWeekKey] : null;
         
-        view.innerHTML = renderSummaryView('weekly', currentData, selectedWeekKey, combinedWageMap, prevData);
+        view.innerHTML = renderSummaryView('weekly', currentData, selectedWeekKey, combinedWageMap, prevData, moneyOk());
 
     } catch (error) {
         console.error("Error in renderWeeklyHistory:", error);
@@ -337,7 +339,7 @@ export const renderMonthlyHistory = (selectedMonthKey, allHistoryData, appConfig
                              : null;
         const prevData = prevMonthKey ? monthlyData[prevMonthKey] : null;
             
-        view.innerHTML = renderSummaryView('monthly', currentData, selectedMonthKey, combinedWageMap, prevData);
+        view.innerHTML = renderSummaryView('monthly', currentData, selectedMonthKey, combinedWageMap, prevData, moneyOk());
         
     } catch (error) {
         console.error("Error in renderMonthlyHistory:", error);
@@ -393,7 +395,7 @@ export const renderYearlyHistory = (selectedYearKey, allHistoryData, appConfig) 
                              : null;
         const prevData = prevYearKey ? yearlyData[prevYearKey] : null;
 
-        view.innerHTML = renderSummaryView('yearly', currentData, selectedYearKey, combinedWageMap, prevData);
+        view.innerHTML = renderSummaryView('yearly', currentData, selectedYearKey, combinedWageMap, prevData, moneyOk());
 
     } catch (error) {
         console.error("Error in renderYearlyHistory:", error);

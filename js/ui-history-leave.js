@@ -4,9 +4,13 @@ import { showToast, isMemberActiveOn, friendlyFirebaseError, escapeHtml, showCon
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ✅ 엑셀 변환 함수 불러오기
-import { downloadLeaveLedgerExcel } from './history-excel.js?v=e8be3a9d5342-084171ab';
+import { downloadLeaveLedgerExcel } from './history-excel.js?v=53645652efb5-084171ab';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
+import { histCan, histEditOk, histIsAdmin, histAdminOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+
+// 🔒 권한(2026-12-01): 연차 관리 창(등록·수정·삭제) = 근태 수정(data.editAttendance) · 총 연차 설정 저장 = 관리자만(규칙 mainConfig = isAdmin)
+const LEAVE_EDIT = 'data.editAttendance';
 
 let currentYear = new Date().getFullYear();
 let fullLeaveConfig = {}; 
@@ -58,7 +62,10 @@ export async function initLeaveManagement() {
     }
     
     const saveBtn = document.getElementById('save-leave-settings-btn');
-    if (saveBtn) saveBtn.onclick = saveLeaveSettings;
+    if (saveBtn) {
+        saveBtn.onclick = saveLeaveSettings;
+        saveBtn.style.display = histIsAdmin() ? '' : 'none';
+    }
 
     const refreshBtn = document.getElementById('refresh-leave-sheet-btn');
     if (refreshBtn) {
@@ -223,6 +230,7 @@ export async function renderLeaveSheet() {
             return;
         }
 
+        const admin = histIsAdmin(), canManage = histCan(LEAVE_EDIT);
         rowData.forEach(row => {
             const tr = document.createElement('tr');
             tr.className = "hover:bg-gray-50 transition-colors";
@@ -236,7 +244,7 @@ export async function renderLeaveSheet() {
                 <td class="px-6 py-3 font-medium text-gray-900 border-b border-gray-100">${escapeHtml(row.member)}</td>
                 <td class="px-6 py-3 text-center border-b border-gray-100">
                     <input type="number" class="w-20 text-center border border-gray-300 rounded px-2 py-1 focus:ring-2 focus:ring-blue-500 outline-none total-leave-input font-bold text-blue-600" 
-                           data-member="${escapeHtml(row.member)}" value="${escapeHtml(row.total)}" min="0" step="0.5">
+                           data-member="${escapeHtml(row.member)}" value="${escapeHtml(row.total)}" min="0" step="0.5"${admin ? '' : ' readonly title="총 연차 설정은 관리자만 바꿀 수 있습니다"'}>
                 </td>
                 <td class="px-6 py-3 text-center border-b border-gray-100 ${row.periodClass}">
                     ${escapeHtml(row.periodText)}
@@ -246,7 +254,7 @@ export async function renderLeaveSheet() {
                 <td class="px-6 py-3 text-xs text-gray-500 border-b border-gray-100">
                     <div class="flex justify-between items-center w-full min-h-[2rem]">
                         <span class="break-words max-w-[85%] leading-relaxed">${escapeHtml(row.history)}</span>
-                        <button class="px-2 py-1.5 bg-white hover:bg-gray-100 text-gray-700 text-xs font-bold rounded border border-gray-300 manage-leave-btn flex-shrink-0 shadow-sm transition-colors" data-member="${escapeHtml(row.member)}">관리</button>
+                        ${canManage ? `<button class="px-2 py-1.5 bg-white hover:bg-gray-100 text-gray-700 text-xs font-bold rounded border border-gray-300 manage-leave-btn flex-shrink-0 shadow-sm transition-colors" data-member="${escapeHtml(row.member)}">관리</button>` : ''}
                     </div>
                 </td>
             `;
@@ -268,6 +276,7 @@ export async function renderLeaveSheet() {
 }
 
 async function openLeaveManager(member) {
+    if (!histEditOk(LEAVE_EDIT)) return;
     let allLeaves = [];
     const docRef = doc(State.db, 'artifacts', 'team-work-logger-v2', 'persistent_data', 'leaveSchedule');
     
@@ -488,6 +497,7 @@ async function openLeaveManager(member) {
     // Firestore에 최종 적용하는 함수 — nextLeaves: 저장할 이 사람의 연차/반차 목록(사본)
     const saveChanges = async (nextLeaves) => {
         if (saving) return;
+        if (!histEditOk(LEAVE_EDIT)) return;   // 🔒 저장 직전에도
         setSaving(true);
         try {
             // 서버 목록(트랜잭션)에서 이 사람의 연차/반차 내역을 모두 지운 뒤 수정된 리스트를 다시 밀어넣는다.
@@ -701,6 +711,7 @@ async function renderLeaveSheetKeepingEdits() {
 }
 
 async function saveLeaveSettings() {
+    if (!histAdminOk()) return;
     const inputs = document.querySelectorAll('.total-leave-input');
 
     // 바뀐 사람 — 화면을 열 때 읽은 값과 다른 칸만(isLeaveDirty 와 같은 기준: 설정 없으면 15).

@@ -6,16 +6,17 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, getWeekOfYear, getAllTaskKeys, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { augmentHistoryWithPersistentLeave } from './history-enricher.js?v=c341849aeebc-c768d8df';
 import { fetchAllHistoryData, refreshRecentHistory, syncTodayToHistory, getDailyDocRef, selfHealRecentHistory, historyLoadFailed,
-         fetchPlannedData, getPlannedQuantitiesForDate, getUpcomingPlannedDateStrings, clearLocalCache, isDayClosedOnServer } from './history-data-manager.js?v=7f1cf1c4f504-a9403e97';
+         fetchPlannedData, getPlannedQuantitiesForDate, getUpcomingPlannedDateStrings, clearLocalCache, isDayClosedOnServer } from './history-data-manager.js?v=b5ed1d4fee76-05c81804';
 import { checkMissingQuantities } from './analysis-logic.js?v=ad17bad984b3-0bfe0ae3';
 import { historyDotState } from './lib/history-dot.js?v=de7b25f4e5a2-7a530696';
-import { startPlannedAutosave, flushPlannedAutosave, startPlannedLive, stopPlannedLive } from './planned-autosave.js?v=725af56f34d9-4b829cba';
-import { renderQuantityModalInputs, applyPlannedPrefill } from './ui.js?v=7f1cf1c4f504-a84d3554';
+import { startPlannedAutosave, flushPlannedAutosave, startPlannedLive, stopPlannedLive } from './planned-autosave.js?v=fcc2732b4fb5-4b829cba';
+import { renderQuantityModalInputs, applyPlannedPrefill } from './ui.js?v=b5ed1d4fee76-a84d3554';
 import { plannedPrefill, doneTasksOf } from './lib/planned-prefill.js?v=585777796ac6-3504c033';
 import { aliasNameMap, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { changedQuantities, changedZeroList } from './lib/history-merge.js?v=f882da56f066-3d3139d2';
+import { histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 import { getIncomingQtyByDateFromCache } from './widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
-import { getAutoQuantitiesForDate, getTransmitQuantitiesForDate, ensureMibalHistory } from './ui-history-prediction.js?v=7f1cf1c4f504-1e33345c';
+import { getAutoQuantitiesForDate, getTransmitQuantitiesForDate, ensureMibalHistory } from './ui-history-prediction.js?v=b5ed1d4fee76-c525bcf8';
 import { doc, setDoc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 let isRenderingList = false;
@@ -55,8 +56,8 @@ export const retryHistoryLoad = async () => {
         await loadAndRenderHistoryList();
         if (historyLoadFailed()) return;   // 또 실패 — 오류 화면은 그대로
         clearPanelLoadErrors();
-        const { sectionIdFor } = await import('./history-sections.js?v=b52edcc3bc59-1af66818');
-        const { showSection } = await import('./listeners-history-tabs.js?v=f59ea80ea480-8058cdde');
+        const { sectionIdFor } = await import('./history-sections.js?v=253b6cedba06-d3b3a5fd');
+        const { showSection } = await import('./listeners-history-tabs.js?v=470ac1ded595-0260bb9d');
         await showSection(sectionIdFor(prevMain, prevSub) || 'insight');
     } catch (e) {
         console.error('이력 다시 시도 실패:', e);
@@ -620,6 +621,7 @@ export const switchHistoryView = async (view, preserveKey = null) => {
 };
 
 export const openHistoryQuantityModal = async (dateKey) => {
+    if (!histEditOk('data.editRecords')) return;   // 🔒 지난 날 처리량 수정 = 이력 기록 수정(2026-12-01)
     const todayDateString = getTodayDateString();
     const isToday = dateKey === todayDateString;
 
@@ -685,6 +687,7 @@ export const openHistoryQuantityModal = async (dateKey) => {
 
     State.context.quantityModalContext.onConfirm = async (newQuantities, confirmedZeroTasks) => {
         if (!dateKey) return;
+        if (!histEditOk('data.editRecords')) return false;   // 🔒 저장 직전에도 한 번 더
 
         // 달라진 칸만 쓴다. 칸 이름에 '.' 이 있어도 merge 의 중첩 맵은 그 칸 하나만 건드린다.
         const 바뀐칸 = changedQuantities(그릴때처리량, newQuantities);

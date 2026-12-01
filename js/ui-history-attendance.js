@@ -3,6 +3,10 @@
 import { formatTimeTo24H, formatDuration, getWeekOfYear, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { context, LEAVE_TYPES, appState, appConfig } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { systemAccountSet } from './attendance-stats.js?v=5c598c396464-15815b0d';
+import { histCan } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+
+// 🔒 근태·출퇴근 추가·수정·삭제 = data.editAttendance(2026-12-01 — 일반 직원도 데이터 관리에 들어온다). 저장 함수도 따로 막는다
+const canEditAtt = () => histCan('data.editAttendance');
 
 // 근태 요약 표의 열 순서. 기존 순서를 유지하되, LEAVE_TYPES에 있는데 여기 없는 종류는
 // 뒤에 자동으로 붙는다 → 근태 종류가 추가돼도 표에서 누락되지 않는다.
@@ -79,7 +83,7 @@ const getFilterDropdown = (mode, key, currentFilterValue, options = []) => {
 const renderClockInOutTable = (dateKey, data) => {
     const att = (data && data.dailyAttendance) || {};
     const 멤버들 = Object.keys(att).filter(m => att[m] && typeof att[m] === 'object').sort();
-    const 관리자 = appState.currentUserRole === 'admin';
+    const 관리자 = canEditAtt();   // 이름은 옛 그대로 — 판정은 근태 수정 권한
     // 시스템계정은 근무시간 집계에서 빠진다. 표에 아무 표시 없이 섞여 있으면
     // '표엔 5명인데 인력운영은 4명' 이 되어 숫자가 틀린 것처럼 보인다.
     let 시스템 = new Set();
@@ -125,7 +129,7 @@ const renderClockInOutTable = (dateKey, data) => {
         <div class="bg-white p-4 rounded-lg shadow-sm mb-4">
             <div class="flex justify-between items-center mb-2">
                 <h4 class="font-bold text-gray-800">출퇴근 시각 <span class="text-xs font-normal text-gray-400">${멤버들.length}명</span></h4>
-                ${관리자 ? '' : '<span class="text-xs text-gray-400">수정은 관리자만 가능합니다</span>'}
+                ${관리자 ? '' : '<span class="text-xs text-gray-400">수정 권한이 없습니다(근태 수정)</span>'}
             </div>
             <div class="m-xscroll"><table class="w-full text-sm text-left">
                 <thead class="text-xs text-gray-500 border-b">
@@ -149,11 +153,12 @@ export const renderAttendanceDailyHistory = (dateKey, allHistoryData) => {
     view.innerHTML = '<div class="text-center text-gray-500">근태 기록 로딩 중...</div>';
 
     const data = allHistoryData.find(d => d.id === dateKey);
+    const canEdit = canEditAtt();
 
     let html = `
         <div class="mb-4 pb-2 border-b flex justify-between items-center">
             <h3 class="text-xl font-bold text-gray-800">${escapeHtml(dateKey)} 근태 현황</h3>
-            <div>
+            <div>${canEdit ? `
                 <button class="bg-blue-500 hover:bg-blue-600 text-white font-semibold py-1 px-3 rounded-md text-sm"
                         data-action="open-add-attendance-modal" data-date-key="${escapeHtml(dateKey)}">
                     수동 추가
@@ -161,7 +166,7 @@ export const renderAttendanceDailyHistory = (dateKey, allHistoryData) => {
                 <button class="bg-white dark:bg-gray-800 border border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 font-semibold py-1 px-3 rounded-md text-sm ml-4" 
                         data-action="request-history-deletion" data-date-key="${escapeHtml(dateKey)}">
                     삭제
-                </button>
+                </button>` : ''}
             </div>
         </div>
     `;
@@ -260,9 +265,9 @@ export const renderAttendanceDailyHistory = (dateKey, allHistoryData) => {
                         <span class="px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-700">${escapeHtml(entry.type)}</span>
                     </td>
                     <td class="px-6 py-4 text-gray-500 font-mono text-xs">${escapeHtml(detailText)}</td>
-                    <td class="px-6 py-4 text-right space-x-2">
+                    <td class="px-6 py-4 text-right space-x-2">${canEdit ? `
                         <button data-action="edit-attendance" data-date-key="${escapeHtml(dateKey)}" data-index="${escapeHtml(entry.originalIndex)}" class="text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline">수정</button>
-                        <button data-action="delete-attendance" data-date-key="${escapeHtml(dateKey)}" data-index="${escapeHtml(entry.originalIndex)}" class="text-xs font-medium text-red-500 hover:text-red-700 hover:underline">삭제</button>
+                        <button data-action="delete-attendance" data-date-key="${escapeHtml(dateKey)}" data-index="${escapeHtml(entry.originalIndex)}" class="text-xs font-medium text-red-500 hover:text-red-700 hover:underline">삭제</button>` : ''}
                     </td>
                 </tr>`;
             });
@@ -281,9 +286,9 @@ export const renderAttendanceDailyHistory = (dateKey, allHistoryData) => {
                         <span class="px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-700">${escapeHtml(entry.type)}</span>
                     </td>
                     <td class="px-6 py-4 text-gray-500 font-mono text-xs">${escapeHtml(detailText)}</td>
-                    <td class="px-6 py-4 text-right space-x-2">
+                    <td class="px-6 py-4 text-right space-x-2">${canEdit ? `
                         <button data-action="edit-attendance" data-date-key="${escapeHtml(dateKey)}" data-index="${escapeHtml(originalIndex)}" class="text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline">수정</button>
-                        <button data-action="delete-attendance" data-date-key="${escapeHtml(dateKey)}" data-index="${escapeHtml(originalIndex)}" class="text-xs font-medium text-red-500 hover:text-red-700 hover:underline">삭제</button>
+                        <button data-action="delete-attendance" data-date-key="${escapeHtml(dateKey)}" data-index="${escapeHtml(originalIndex)}" class="text-xs font-medium text-red-500 hover:text-red-700 hover:underline">삭제</button>` : ''}
                     </td>
                 </tr>`;
         });

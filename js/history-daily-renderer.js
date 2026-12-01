@@ -8,6 +8,7 @@ import {
     formatDuration, isWeekday, calcTotalPauseMinutes, formatTimeTo24H, getTodayDateString, buildMemberHourlyWageMap
 } from './utils.js?v=65bb3512764f-e315797c';
 import { getDiffHtmlForMetric } from './ui-history-reports-logic.js?v=0dc885574511-28b3f058';
+import { histCan, moneyOk, MONEY_DASH } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 
 /**
  * 일별 상세 화면 렌더링 (KPI 카드 및 업무별 진행바 등)
@@ -207,15 +208,19 @@ export const renderHistoryDetail = (dateKey, previousDayData = null) => {
                         </div>`;
     }
 
+    // 🔒 권한(2026-12-01): 처리량 수정·삭제·기록 관리 = 이력 기록 수정(data.editRecords) · 개당 처리비용(인건비) = 금액(D1, 관리자만)
+    const canEditRec = histCan('data.editRecords');
+    const money = moneyOk();
+
     // 7. HTML 조립
     let html = `
     <div class="mb-6 pb-4 border-b flex justify-between items-center">
       <h3 class="text-2xl font-bold text-gray-800">${escapeHtml(dateKey)}</h3>
-      <div>
+      <div>${canEditRec ? `
         <button class="bg-blue-500 hover:bg-blue-600 text-white font-semibold py-1 px-3 rounded-md text-sm"
                 data-action="open-history-quantity-modal" data-date-key="${escapeHtml(dateKey)}">처리량 수정</button>
         <button class="bg-white dark:bg-gray-800 border border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 font-semibold py-1 px-3 rounded-md text-sm ml-4"
-                data-action="request-history-deletion" data-date-key="${escapeHtml(dateKey)}">삭제</button>
+                data-action="request-history-deletion" data-date-key="${escapeHtml(dateKey)}">삭제</button>` : ''}
       </div>
     </div>
     <div class="flex flex-wrap gap-4 mb-6">
@@ -286,7 +291,7 @@ export const renderHistoryDetail = (dateKey, previousDayData = null) => {
 
             html += `<div class="flex justify-between items-center text-sm border-b pb-1">
                  <span class="font-semibold text-gray-600">${escapeHtml(task)}</span>
-                 <span>${metrics.avgCostPerItem.toFixed(0)} 원/개 ${diffHtml} ${dateSpan}</span>
+                 <span>${money ? `${metrics.avgCostPerItem.toFixed(0)} 원/개 ${diffHtml} ${dateSpan}` : MONEY_DASH}</span>
                </div>`;
         });
     if (!hasCostPerItem) html += `<p class="text-gray-500 text-sm">처리량이 없어 계산 불가.</p>`;
@@ -296,11 +301,11 @@ export const renderHistoryDetail = (dateKey, previousDayData = null) => {
     // 하단 업무별 시간 비중 (프로그레스 바)
     html += `<div class="bg-white p-4 rounded-lg shadow-sm">
                 <div class="flex justify-between items-center mb-3">
-                    <h4 class="text-lg font-bold text-gray-700">업무별 시간 비중</h4>
+                    <h4 class="text-lg font-bold text-gray-700">업무별 시간 비중</h4>${canEditRec ? `
                     <button class="text-xs bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-semibold py-1 px-2 rounded transition"
                             data-action="open-record-manager" data-date-key="${escapeHtml(dateKey)}">
                         기록 관리
-                    </button>
+                    </button>` : ''}
                 </div>
                 <div class="space-y-3">`;
     

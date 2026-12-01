@@ -5,7 +5,7 @@
 // 주소 뒤 해시는 예전 형식(#tab=메인탭&sub=서브탭, js/hash-state.js) 그대로 쓴다 — 옛 주소·Ctrl+K 목적지가 계속 동작한다.
 // 2026-11-05 운영 리포트 통합 2단계: 요약·생산성·인력 적정성·업무 리포트·팀 결산·업무 담당 변화 → '운영 리포트'(main ops) 한 화면의 탭.
 //   옛 화면은 레일에서 뺐고 LEGACY_SECTIONS 에 남긴다 — 옛 주소는 js/lib/ops-report-route.js 가 운영 리포트 탭으로 바꾼다.
-import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=84b67615cb52-4715e3b0';
+import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
 
 export const SECTIONS = {
     ops:          { main: OPS_MAIN,       label: '운영 리포트' },   // 탭: 요약·생산성·인력·비용 + [보고서 만들기] (js/ui-history-ops-report.js)
@@ -54,6 +54,35 @@ export const SECTION_GROUPS = [
     { title: '기록',      ids: ['work', 'attendance', 'inspection', 'leave'] },
     { title: '보고',      ids: ['management', 'milestones'] }
 ];
+
+// 화면 권한(2026-12-01 사용자 결정 — 데이터 관리를 data.view 가진 일반 직원에게도 연다). 하나라도 있으면 그 화면을 연다.
+//   운영 리포트 = 분석 또는 보고서(안쪽 탭은 js/lib/ops-report-route.js 가 다시 거른다) · 개인 리포트·경영 지표·마일스톤 = 보고서 ·
+//   업무 예상·물량 추세 = 예상 · 기록 4개 = 이력 보기. 기능 id 는 js/lib/feature-catalog.js.
+export const SECTION_FEATURES = {
+    ops:        ['data.analysis', 'data.reports'],
+    personal:   ['data.reports'],
+    forecast:   ['data.forecast'],
+    prediction: ['data.forecast'],
+    work:       ['data.records'],
+    attendance: ['data.records'],
+    inspection: ['data.records'],
+    leave:      ['data.records'],
+    management: ['data.reports'],
+    milestones: ['data.reports']
+};
+
+/** 이 화면을 열 수 있나. can = (기능 id) => boolean. 모르는 화면·can 없음 = false(닫는 쪽). */
+export function sectionAllowed(id, can) {
+    const ids = SECTION_FEATURES[id];
+    if (!ids || typeof can !== 'function') return false;
+    return ids.some(f => !!can(f));
+}
+
+/** 레일 순서(SECTION_GROUPS)로 열 수 있는 첫 화면 id — 하나도 없으면 null. */
+export function firstAllowedSection(can) {
+    for (const g of SECTION_GROUPS) for (const id of g.ids) if (sectionAllowed(id, can)) return id;
+    return null;
+}
 
 // 날짜 트리(기간)를 쓰지 않는 화면 — 업무 예상(미래 기준)·물량 추세 예측(전체 이력)·마일스톤(자체 목록)·검수·연차
 // (운영 리포트 안의 팀 결산은 자체 기간 선택이라 트리를 숨긴다 — js/lib/ops-report-route.js isOpsTreeless)

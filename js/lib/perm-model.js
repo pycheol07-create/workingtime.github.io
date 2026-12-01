@@ -6,7 +6,7 @@
 
 import { ALL_FEATURE_IDS, PRESET_ROLES, DEFAULT_ROLE_ID, isFeatureId, FEATURE_BY_ID, EDIT_OF, EDIT_FOR } from './feature-catalog.js?v=d867173fc4e3-66196886';
 import { resolve, combine, roleFeatures, overridesOf, bestRole, diffFromRole, menuNamesFor, sameSet, normEmail, featureForMenuItem,
-    PERM_SCHEMA, schemaOf, upgradeIds, adminDenyOf } from './perm.js?v=512d710c6e6b-8fec5531';
+    PERM_SCHEMA, schemaOf, upgradeIds, adminDenyOf } from './perm.js?v=d32ad24fb2be-7ac181cd';
 
 const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 const grantable = (id) => isFeatureId(id) && FEATURE_BY_ID[id].grantable;
@@ -74,8 +74,8 @@ export const createPermModel = (cfg, people) => {
             roleId = b.roleId; allow = b.allow; deny = b.deny; auto = true;
         }
         const kind = p.kind === 'system' ? 'system' : 'member';
-        // 관리자 제한 — 시스템 계정은 제한하지 않는다(업무마감봇·업무예상알림 프로필). 저장된 값이 있어도 화면에서 버린다
-        const adminDeny = r.isAdmin && kind === 'member' ? adminDenyOf(c, e) : [];
+        // 관리자 제한 — 팀원·시스템 계정 모두(2026-12-01 사용자 요청. 시스템 계정은 권한 화면이 봇 멈춤을 경고한다)
+        const adminDeny = r.isAdmin ? adminDenyOf(c, e) : [];
         m.persons[e] = { email: e, kind, admin: r.isAdmin,
                          roleId, allow, deny, adminDeny, auto, origAdmin: r.isAdmin, origSet: r.set };
         m.order.push(e);
@@ -121,10 +121,10 @@ export const setRole = (m, email, roleId) => {
     touch(m, e);
 };
 
-/** 관리자를 제한할 수 있나 — 관리자 + 팀원(시스템 계정은 안 됨). */
+/** 관리자를 제한할 수 있나 — 관리자면 팀원·시스템 계정 모두(2026-12-01 사용자 요청: 시스템 계정도 제한). */
 export const canRestrictAdmin = (m, email) => {
     const p = m && m.persons[normEmail(email)];
-    return !!(p && p.admin && p.kind !== 'system');
+    return !!(p && p.admin);
 };
 
 /** 기능 하나 켜기/끄기 — 결과 집합에서 역할과의 차이를 다시 계산해 예외로 둔다.
@@ -133,7 +133,6 @@ export const setFeature = (m, email, id, on) => {
     const e = normEmail(email), p = m.persons[e];
     if (!p || !grantable(id)) return;
     if (p.admin) {
-        if (p.kind === 'system') return;
         const set = pairOn(effectiveSet(m, e), id, on);
         p.adminDeny = ALL_FEATURE_IDS.filter(x => grantable(x) && !set.has(x));
         touch(m, e);
@@ -234,7 +233,7 @@ export const permFieldsForSave = (m, groups, cfgBefore) => {
         out.memberRoles[e] = p.admin ? 'admin' : 'user';
         if (p.admin) {
             out.memberMenuAccess[e] = [];   // 관리자 메뉴는 resolve 가 정한다(예전과 같은 값)
-            const d = p.kind === 'system' ? [] : uniq(p.adminDeny || []).filter(grantable);
+            const d = uniq(p.adminDeny || []).filter(grantable);
             if (d.length) out.permAdminDeny[e] = ALL_FEATURE_IDS.filter(x => d.includes(x));
             continue;
         }

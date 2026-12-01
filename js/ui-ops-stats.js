@@ -12,11 +12,11 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc } from './utils.js?v=65bb3512764f-e315797c';
 import { periodBounds } from './lib/ops-supplies.js?v=f5cbd8a554cf-1a2dc6de';
-import { STATS_SECTIONS } from './lib/ops-report-route.js?v=84b67615cb52-4715e3b0';
+import { STATS_SECTIONS } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
 import { buildInspReport, INSP_LOG_MAX } from './lib/ops-insp.js?v=fe78bbb6adc1-f4bf8003';
 import { mdw } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';
 import { loadInspData, invalidateInspData } from './ops-insp-store.js?v=03eafdd886ea-b6677284';
-import { renderOpsSupplies, leaveOpsSupplies, isSuppliesLoading, suppliesSummary, setSuppliesReloadHook } from './ui-ops-supplies.js?v=8778071ce560-55e3ccef';
+import { renderOpsSupplies, leaveOpsSupplies, isSuppliesLoading, suppliesSummary, setSuppliesReloadHook } from './ui-ops-supplies.js?v=225521a15ea1-55e3ccef';
 import { renderOpsInboundDiff, leaveOpsInboundDiff, isInboundDiffLoading, inboundSummary, setInboundReloadHook } from './ui-ops-inbound-diff.js?v=1ee217fda9b9-084944bd';
 
 const $ = (id) => document.getElementById(id);

@@ -6,6 +6,11 @@ import { showToast, getTodayDateString, escapeHtml, friendlyFirebaseError, showC
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { milestoneTaskFilter, milestoneTaskMatch, milestoneView } from './lib/milestone-tasks.js?v=f6cd161422ca-434e8f58';
+import { histCan, histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+
+// 🔒 마일스톤 추가·수정·삭제 = 보고서(data.reports) + 이력 기록 수정(data.editRecords) 둘 다(사용자 결정 D4, 2026-12-01)
+const canEditMs = () => histCan('data.reports') && histCan('data.editRecords');
+const msEditOk = () => histEditOk('data.reports') && histEditOk('data.editRecords');
 import {
     doc, collection, getDocs, setDoc, deleteDoc, onSnapshot, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -67,6 +72,8 @@ function renderList() {
     const listEl = document.getElementById('milestone-list');
     const emptyEl = document.getElementById('milestone-empty-state');
     if (!listEl) return;
+    const addBtn = document.getElementById('milestone-add-btn');
+    if (addBtn) addBtn.style.display = canEditMs() ? '' : 'none';   // 🔒 D4
 
     if (_loadFailed) {
         if (emptyEl) emptyEl.classList.add('hidden');
@@ -83,6 +90,7 @@ function renderList() {
         if (emptyEl) emptyEl.classList.remove('hidden');
     } else {
         if (emptyEl) emptyEl.classList.add('hidden');
+        const canEdit = canEditMs();
         listEl.innerHTML = filtered.map(m => {
             const typeInfo = TYPE_LABELS[m.type] || TYPE_LABELS.memo;
             const tagHtml = (m.tags || []).map(t => `<span class="inline-block bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-[11px] px-2 py-0.5 rounded-full">${escapeHtml(t)}</span>`).join('');
@@ -104,7 +112,7 @@ function renderList() {
                         </div>
                         <div class="flex gap-2 shrink-0">
                             <button data-action="compare" data-id="${escapeHtml(m.id)}" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-sm">효과 비교</button>
-                            <button data-action="edit" data-id="${escapeHtml(m.id)}" class="bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-xs font-bold py-1.5 px-3 rounded-lg">수정</button>
+                            ${canEdit ? `<button data-action="edit" data-id="${escapeHtml(m.id)}" class="bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-xs font-bold py-1.5 px-3 rounded-lg">수정</button>` : ''}
                         </div>
                     </div>
                     ${previewBar}
@@ -222,6 +230,7 @@ function getAllTaskTypes() {
 // 등록/수정 모달
 // ============================================================
 export function openEditModal(milestoneId = null, presetData = null) {
+    if (!msEditOk()) return;
     const modal = document.getElementById('milestone-edit-modal');
     if (!modal) return;
     const existing = milestoneId ? _milestones.find(m => m.id === milestoneId) : null;
@@ -275,6 +284,7 @@ export function openEditModal(milestoneId = null, presetData = null) {
 }
 
 async function saveMilestone() {
+    if (!msEditOk()) return;
     const id = document.getElementById('milestone-edit-id').value;
     const date = document.getElementById('milestone-edit-date').value;
     const type = document.getElementById('milestone-edit-type').value;
@@ -312,6 +322,7 @@ async function saveMilestone() {
 }
 
 async function deleteMilestone(id) {
+    if (!msEditOk()) return;
     if (!(await showConfirm('', { title: '이 마일스톤을 삭제할까요?', okText: '삭제하기', danger: true }))) return;
     try {
         await deleteDoc(doc(colRef(), id));

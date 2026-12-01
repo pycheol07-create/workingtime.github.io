@@ -14,7 +14,7 @@
 //   permEnforce      'warn'|'block'                    페이지 가드 모드(5단계)
 //   memberMenuAccess { email: [메뉴 이름] }            파생값(옛 코드 호환)
 //   permSchema       2                                 없거나 1 = 보기/편집 나누기 전(권한 개편 2, 2026-11-30)
-//   permAdminDeny    { email: [id] }                   관리자인데 막은 기능(관리자만 · 시스템 계정·관리자 전용은 불가)
+//   permAdminDeny    { email: [id] }                   관리자인데 막은 기능(관리자만 · 시스템 계정 포함 2026-12-01 · 관리자 전용은 불가)
 
 import { FEATURES, FEATURE_BY_ID, ALL_FEATURE_IDS, ACTION_MENU_NAMES, isFeatureId, childFeaturesOf, EDIT_FOR } from './feature-catalog.js?v=d867173fc4e3-66196886';
 
@@ -134,7 +134,7 @@ export const resolve = (cfg, email, opts = {}) => {
     if (own(c.resignedEmails, e)) return { ...base, resigned: true, source: 'resigned' };
     const role = own(opts, 'role') ? opts.role : (c.memberRoles || {})[e];
     if (role === 'admin') {
-        // 관리자 = 전체 − 관리자 제한(permAdminDeny). 칸이 없으면 예전처럼 전체(봇 계정 포함 — 시스템 계정은 저장 때 제한을 버린다)
+        // 관리자 = 전체 − 관리자 제한(permAdminDeny). 칸이 없으면 예전처럼 전체(시스템 계정도 제한할 수 있다 — 2026-12-01)
         const deny = new Set(adminDenyOf(c, e));
         return { ...base, isAdmin: true, source: 'admin', set: new Set(ALL_FEATURE_IDS.filter(id => !deny.has(id))) };
     }

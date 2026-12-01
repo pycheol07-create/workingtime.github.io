@@ -2,7 +2,7 @@
 // 🔒 페이지 입장 가드 (권한 개편 5단계, 2026-10-19 — 설계 4.3)
 //
 // 쓰는 법 — 각 페이지에 한 줄, 공통 상단바(app-shell.js) 스크립트 바로 앞에:
-//   <script type="module" src="js/page-gate.js?v=ddc59cd0f19c-d1e977d0" data-perm-page="location.view"></script>
+//   <script type="module" src="js/page-gate.js?v=962f876345ce-61542127" data-perm-page="location.view"></script>
 //   이름 붙은 Firebase 앱을 쓰는 페이지(scan.html)는 data-perm-app="scanApp" 을 더한다.
 //   ⚠️ 주소 뒤 ?f=… 로 넘기지 않는다 — 배포.py 가 내부 .js 주소의 ? 뒤를 ?v=빌드번호 로 갈아 끼워 값이 사라진다.
 //   data-perm-page 가 없으면 주소(파일 이름)로 기능을 찾는다(js/lib/perm-gate.js pageFeatureFromPath).
@@ -28,10 +28,10 @@
 import { getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, updateDoc, increment, FieldPath } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { resolve, can } from './lib/perm.js?v=512d710c6e6b-8fec5531';
+import { resolve, can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { featureLabel, isFeatureId } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
 import { enforceModeOf, gateDecision, pageFeatureFromPath, hitDayKey, HIT_KEY_RE, HIT_COLLECTION,
-    isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE } from './lib/perm-gate.js?v=13bea4915752-c9741504';
+    isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE } from './lib/perm-gate.js?v=b6b2398c4fd1-ceacc2ca';
 
 const APP_ID = 'team-work-logger-v2';
 const MAIN_PROJECT = 'work-tool-e2943';     // 다른 서버를 고른 스캐너(scan.html QR 설정)는 가드하지 않는다
@@ -240,7 +240,7 @@ function applyConfig(db, user, cfg) {
 
     const d = gateDecision(resolved, FEATURE, mode);
     saveOk(d === 'allow' ? fp(user.uid) : '');
-    if (d === 'allow' && !resolved.isAdmin && isAdminOnlyNow(FEATURE)) showBanner(esc(DATA_ADMIN_ONLY_NOTE));   // history.html 이 되돌려 보낸다
+    if (d === 'allow' && !resolved.isAdmin && isAdminOnlyNow(FEATURE)) showBanner(esc(DATA_ADMIN_ONLY_NOTE));   // 입장 기능 중엔 지금 해당 없음(관리자만 효과 = data.planEdit, 2026-12-01)
     else if (d === 'allow') { removeOverlay(); removeBanner(); }
     else if (d === 'block') showBlocked();
     else showWarn();

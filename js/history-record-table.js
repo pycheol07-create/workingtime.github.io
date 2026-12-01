@@ -5,11 +5,13 @@ import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, formatDuration, calcTotalPauseMinutes, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { deductedPauseMinutes } from './lib/pause-edit.js?v=92411e3106e1-3c05ca8b';
+import { histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 
 /**
  * 기록 관리 모달을 엽니다.
  */
 export const openHistoryRecordManager = (dateKey) => {
+    if (!histEditOk('data.editRecords')) return;   // 🔒 기록 관리 창은 통째로 편집 화면이다(2026-12-01) — 창 안 일괄 적용·추가·저장·삭제·복제 처리기(listeners-history-records.js)와 저장 함수(history-data-manager.js)도 따로 막는다
     const data = State.allHistoryData.find(d => d.id === dateKey);
     if (!data) {
         showToast('데이터를 찾을 수 없습니다.', true);
