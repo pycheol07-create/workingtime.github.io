@@ -26,13 +26,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/style.css?v=f40b368af7cc-35ff4575">
-    <link rel="stylesheet" href="css/dash-d.css?v=766243b75cdb-d7239e29">
+    <link rel="stylesheet" href="css/dash-d.css?v=1678e605e85a-96b8bb61">
     <link rel="stylesheet" href="css/form-d.css?v=518b14ef02d3-a3ea6587">
     <link rel="stylesheet" href="css/refill-modal.css?v=31a039b85c99-84b6c019">
     <link rel="stylesheet" href="css/locrec-modal.css?v=e37211dbac8c-6453996f">
 </head>
 <body class="overflow-hidden transition-colors duration-200" data-shell="index" data-shell-bar="off">
-    <div id="toast-container" class="fixed bottom-24 md:bottom-5 right-5 z-[200] space-y-2 w-full max-w-xs"></div>
+    <div id="toast-container" class="fixed bottom-24 md:bottom-20 right-5 z-[200] space-y-2 w-full max-w-xs"></div>
 
     <div id="dash-root" class="flex h-screen overflow-hidden w-full transition-colors duration-200">
 
@@ -567,7 +567,7 @@
             ]);
 
             try {
-                await import('./js/app.js?v=3baa4bea04bc-2ba8f711');
+                await import('./js/app.js?v=7dfc90d82b3e-2ba8f711');
             } catch (e) {
                 console.error("메인 앱 스크립트 로딩 실패:", e);
             }
@@ -655,10 +655,10 @@
     <script type="module">
         import { appState } from './js/state.js?v=c7f5fc984ef9-a2ce38c0';
         import { addNotice, toggleNotice, deleteNotice, editNotice, noticeMemberNames } from './js/notice-logic.js?v=d3eff32efbc4-c08a5845';
-        import { renderNoticeWidget } from './js/ui-main.js?v=b5ed1d4fee76-d7b62405';
+        import { renderNoticeWidget } from './js/ui-main.js?v=139ca7fba542-d7b62405';
         import { initIncomingScheduleWidget } from './js/widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
-        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=1732429ffe20-e2bff3e0';
-        import { initDashInsights } from './js/dash-insights.js?v=a25790ae5abe-8750fc39';
+        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=83c354e1e11a-e2bff3e0';
+        import { initDashInsights } from './js/dash-insights.js?v=546960da9460-8750fc39';
         initDashInsights();   // 하단 세 카드 — 오늘 진행 띠가 자료를 다 실은 뒤 그린다('dash-forecast-ready')
 
         // 🚚 입고 예정 위젯 — 캐시부터 그림. 데이터 구독은 로그인 후 app.js 가 시작
@@ -885,6 +885,6 @@
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <!-- 공통 상단바(대시보드는 바 없이 메뉴 캐시만 채운다 — data-shell-bar="off") -->
     <script type="module" src="js/app-shell.js?v=45f64604b24c-1454a9a2"></script>
-    <script src="js/app-version.js?v=3885d10c1b13-ba38a4da"></script>
+    <script src="js/app-version.js?v=82a814b5dca8-5cbee9e8"></script>
 </body>
 </html>

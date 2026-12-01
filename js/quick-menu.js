@@ -1,5 +1,5 @@
 // === js/quick-menu.js ===
-// 대시보드(index.html) 휴대폰 '퀵메뉴' (2026-11-27) — 오른쪽 아래 둥근 단추(예전 새로고침 단추 자리·모양). 새로고침은 당겨서(js/pull-refresh.js).
+// 대시보드(index.html) '퀵메뉴' (2026-11-27 휴대폰 · 2026-12-01 PC 도 — PC 는 단추 위에 작은 창으로 뜬다) — 오른쪽 아래 둥근 단추(예전 새로고침 단추 자리·모양). 새로고침은 당겨서(js/pull-refresh.js).
 //   누르면 아래에서 시트가 올라와 바로가기 6개(큰 칸, 아이콘+이름). 바깥 누르기·Esc·단추 다시 누르기로 닫힌다.
 //   권한: 메뉴(셸·사이드바)와 같은 판정 — lib/perm.js can + app.js 가 넣은 State.appState.perm. 없는 항목은 숨긴다.
 //     페이지 바로가기는 각 페이지 page-gate 의 data-perm-page 와 같은 기능 id, 채우기는 refill-dash.js refillAllowed 그대로.
@@ -94,13 +94,13 @@ function close() {
     if (hadFocus) { try { btn.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }   // 닫으면 단추로 초점을 돌려놓는다
 }
 
-/** 대시보드에서 한 번 부른다(ui-main-board.js). 단추·시트는 body 에 붙는다. 휴대폰(md 미만)에서만 보인다(css/dash-d.css) */
+/** 대시보드에서 한 번 부른다(ui-main-board.js). 단추·시트는 body 에 붙는다. 휴대폰은 아래 시트, PC(md 이상)는 단추 위 작은 창(css/dash-d.css) */
 export function setupQuickMenu() {
     if (typeof document === 'undefined' || document.getElementById(BTN_ID)) return;
     btn = document.createElement('button');
     btn.id = BTN_ID;
     btn.type = 'button';
-    btn.className = 'fixed bottom-6 right-6 w-12 h-12 d-fab rounded-full z-50 md:hidden flex items-center justify-center';   // 색은 css/dash-d.css
+    btn.className = 'fixed bottom-6 right-6 w-12 h-12 d-fab rounded-full z-50 flex items-center justify-center';   // 색은 css/dash-d.css (PC 도 보임, 2026-12-01)
     btn.setAttribute('aria-label', '퀵메뉴');
     btn.setAttribute('aria-expanded', 'false');
     btn.setAttribute('aria-controls', SHEET_ID);
@@ -135,8 +135,8 @@ export function setupQuickMenu() {
         e.stopImmediatePropagation();
         close();
     }, true);
-    // 화면이 넓어지면(md 이상) 단추가 숨으므로 시트도 닫는다
-    try { matchMedia('(min-width:768px)').addEventListener('change', (m) => { if (m.matches) close(); }); } catch (e) { /* 옛 브라우저 */ }
+    // 휴대폰 ↔ PC 모양이 바뀌면(창 폭이 md 를 넘나듦) 열린 창을 닫는다
+    try { matchMedia('(min-width:768px)').addEventListener('change', close); } catch (e) { /* 옛 브라우저 */ }
 
     document.body.appendChild(backdrop);
     document.body.appendChild(sheet);

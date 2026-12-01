@@ -288,7 +288,7 @@ html.dark #personnel-hover-tooltip { background: #2A3038; box-shadow: 0 0 0 1px 
 #dash-root .d-row-hover:hover { background: var(--c-surface-2); }
 #dash-root .d-hoverbar { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-sm); }
 
-/* 휴대폰 퀵메뉴(js/quick-menu.js, body 에 붙음 — 2026-11-27 새로고침 단추 자리). 새로고침은 당겨서(js/pull-refresh.js) */
+/* 퀵메뉴(js/quick-menu.js, body 에 붙음 — 2026-11-27 휴대폰 새로고침 단추 자리, 2026-12-01 PC 도). 새로고침은 당겨서(js/pull-refresh.js) */
 #quick-menu-btn.d-fab { background: var(--c-accent); color: #FFFFFF; box-shadow: var(--sh-pop); }
 #quick-menu-btn svg { width: 22px; height: 22px; }
 #quick-menu-btn.qm-btn-open { z-index: 62; }
@@ -315,7 +315,17 @@ html.dark #personnel-hover-tooltip { background: #2A3038; box-shadow: 0 0 0 1px 
 #quick-menu-sheet .qm-sub { font-size: 11px; color: var(--c-text-3); line-height: 1.2; }
 #quick-menu-sheet .qm-note { font-size: 13px; color: var(--c-text-3); text-align: center; padding: 18px 0; margin: 0; }
 #quick-menu-sheet .qm-note[hidden] { display: none; }
-@media (min-width:768px) { #quick-menu-sheet, #quick-menu-backdrop { display: none !important; } }
+/* PC(md 이상) — 아래 시트 대신 단추 위에 뜨는 작은 창. 바깥은 어둡게 하지 않고(누르면 닫힘만) */
+@media (min-width:768px) {
+    #quick-menu-backdrop { background: transparent; }
+    #quick-menu-sheet { left: auto; right: 24px; bottom: 84px; width: 380px; max-height: calc(100vh - 120px);
+        border: 1px solid var(--c-line); border-radius: var(--r-card); padding: 14px 14px 14px;
+        transform: translateY(8px); opacity: 0; transition: transform .16s ease, opacity .16s ease; }
+    #quick-menu-sheet.qm-open { transform: translateY(0); opacity: 1; }
+    #quick-menu-sheet .qm-handle { display: none; }
+    #quick-menu-sheet .qm-item { min-height: 84px; transition: background .12s, border-color .12s; }
+    #quick-menu-sheet .qm-item:hover { background: var(--c-accent-soft); border-color: var(--c-accent-mid); }
+}
 @media (prefers-reduced-motion: reduce) { #quick-menu-sheet, #quick-menu-backdrop, #pull-refresh-ind { transition: none !important; } }
 
 /* 휴대폰 당겨서 새로고침 표시(js/pull-refresh.js, body 에 붙음). 위치·이동은 스크립트가 style 로 */
