@@ -12,7 +12,7 @@ import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { REFILL_TASK } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
 import { isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { dayKey, dayStatus, dashProgress } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
-import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
+import { memberNameFor } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
 
 export const isRefillTask = (task) => isT(task, REFILL_TASK);
 export const refillAllowed = () => can(State.appState.perm, 'location.refill');
@@ -65,8 +65,9 @@ export const refillProgressTone = () => last.tone || '';
 export function syncRefillDash(present) {
     const want = !!present && refillAllowed() && !!State.db && !!State.auth;
     if (want === active) { if (want) paint(); return; }
-    // 카드 없이 연 창(휴대폰 퀵메뉴 — js/quick-menu.js)은 보드를 다시 그려도 닫지 않는다. 닫힌 뒤 다음 그리기에서 정리된다
-    if (!want && fromQuick && mods && mods.table.isOpen() && refillAllowed()) return;
+    // 카드 없이 연 창(퀵메뉴 — js/quick-menu.js·다른 화면의 셸 퀵메뉴)은 보드를 다시 그려도 닫지 않는다. 닫힌 뒤 다음 그리기에서 정리된다
+    //   여는 중(지시서 읽기를 기다리는 동안)도 같다 — 다른 화면에서 막 와서 첫 그리기가 겹치면 구독을 끊어 창이 안 열렸다(리뷰 2026-12-01)
+    if (!want && fromQuick && mods && (quickOpening || mods.table.isOpen()) && refillAllowed()) return;
     fromQuick = false;
     active = want;
     if (want) {
@@ -93,9 +94,14 @@ function waitMeta(store, ms) {
 
 /** [지시서] 버튼 · 업무 시작 때. 오늘 지시서가 없거나 휴일이면 안내만 한다 */
 let fromQuick = false;   // 퀵메뉴에서 연 창(카드 없이) — 이때만 보드를 다시 그려도 창을 유지(리뷰: 카드에서 연 창은 예전처럼)
+let quickOpening = false;   // 퀵메뉴로 여는 중(모듈·지시서를 기다리는 동안)
 export async function openRefillFromDash({ quick = false } = {}) {
     if (!refillAllowed()) return;
     fromQuick = !!quick;
+    quickOpening = !!quick;
+    try { await openRefill(); } finally { quickOpening = false; }
+}
+async function openRefill() {
     let m;
     try { m = await load(); }
     catch (e) { showToast('채우기 지시서를 열지 못했습니다. 새로고침해 주세요.', true); return; }

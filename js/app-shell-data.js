@@ -24,12 +24,50 @@ export const ACTION_LINKS = {
 };
 
 // 대시보드가 주소 뒤에서 읽는 #open= 값 → 여는 창. 이 목록에 없는 값은 무시한다.
-export const OPEN_TARGETS = ['quantity', 'leave', 'noti'];
+//   refill·locrec·insp·totalinsp 는 다른 화면의 퀵메뉴(SHELL_QUICK_ITEMS, 2026-12-01)가 쓴다. 값에 하이픈 금지(parseOpenHash 가 [a-z]+ 만 읽는다)
+export const OPEN_TARGETS = ['quantity', 'leave', 'noti', 'refill', 'locrec', 'insp', 'totalinsp'];
 /** '#open=quantity' → 'quantity'. 형식이 다르거나 목록에 없으면 null. */
 export const parseOpenHash = (hash) => {
     const m = /^#open=([a-z]+)$/.exec(String(hash || ''));
     return m && OPEN_TARGETS.includes(m[1]) ? m[1] : null;
 };
+
+// ── 다른 화면의 퀵메뉴(2026-12-01) — 공통 셸(js/app-shell.js)이 오른쪽 아래 둥근 단추로 띄운다 ──
+// 대시보드 퀵메뉴(js/quick-menu.js ITEMS)와 같은 항목·순서·아이콘(svg 안쪽 path). 대시보드는 아직 자기 표를 쓴다 — 바꿀 때 둘 다.
+//   perm: 기능 id(lib/perm.js can) — 없으면 로그인한 직원 모두. only: 'mobile' | 'pc'(768px 기준) — 없으면 둘 다.
+//   href: 앱 기준 상대경로(그 화면으로 이동) · open: 대시보드 index.html#open=<값> 으로 가서 창을 연다(OPEN_TARGETS 에 있어야 함).
+export const SHELL_QUICK_ITEMS = Object.freeze([
+    { key: 'supplies-io', label: '비품 입·출고', only: 'mobile', perm: 'supplies.edit', href: 'supplies-io.html',
+      icon: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/>' },
+    { key: 'scan', label: '부족수량 스캔', sub: '입고 스캐너', only: 'mobile', perm: 'scan.view', href: 'scan.html',
+      icon: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/>' },
+    { key: 'leave', label: '내 연차·근태관리', only: 'pc', perm: 'dash.leave', open: 'leave',
+      icon: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/>' },
+    { key: 'ship', label: '플랫폼 출고', only: 'pc', perm: 'ship.platform', href: 'ship.html',
+      icon: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>' },
+    { key: 'refill', label: '채우기표', perm: 'location.refill', open: 'refill',
+      icon: '<path d="M4 20h16"/><path d="M7 16V9M12 16V5M17 16v-4"/>' },
+    { key: 'locrec', label: '변경추천표', perm: 'location.locrec', open: 'locrec',
+      icon: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>' },
+    { key: 'insp', label: '샘플검수 매니저', open: 'insp',
+      icon: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>' },
+    { key: 'totalinsp', label: '전량검수 매니저', open: 'totalinsp',
+      icon: '<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>' }
+].map(it => Object.freeze(it)));
+
+// 퀵메뉴를 붙이지 않는 화면 — 대시보드(자기 퀵메뉴)·입고 스캐너·박스 QR(스캔 화면, 아래쪽을 가린다)
+export const SHELL_QUICK_EXCLUDED = Object.freeze(['index.html', 'scan.html', 'box-qr.html']);
+
+/** 퀵메뉴 항목 고르기 — canFn(id)=권한, pc=PC 모양인가, pageFile=지금 화면(그 화면으로 가는 항목은 뺀다) */
+export const shellQuickItemsFor = ({ canFn, pc, pageFile } = {}) => SHELL_QUICK_ITEMS.filter(it => {
+    if (it.only && it.only !== (pc ? 'pc' : 'mobile')) return false;
+    if (it.href && it.href === pageFile) return false;
+    if (!it.perm) return true;
+    try { return !!(canFn && canFn(it.perm)); } catch (e) { return false; }
+});
+
+/** 퀵메뉴 항목 → 갈 곳(앱 기준 상대경로) */
+export const shellQuickHref = (it) => (it.href ? it.href : 'index.html#open=' + it.open);
 
 // ── 메뉴를 어떻게 여는가 — 한 곳에서 정한다 ──
 // 'named-window' : 대시보드 사이드바와 같다(1a, 열기 방식은 그대로). 페이지마다 이름 붙은 창/새 탭.

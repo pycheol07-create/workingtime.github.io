@@ -30,7 +30,7 @@ import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup,
 import { getStorage, ref as sRef, uploadBytes, getBlob, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
-import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
+import { memberNameFor } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
 import { showConfirm } from './utils.js?v=65bb3512764f-e315797c';   // utils.js 는 import 가 없어 앱 전체를 끌어오지 않는다
 import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, COMMENT_MAX, mergeForms, normalizeForm, validateForm,
     validateValues, cleanValues, actionsFor, buildCreate, buildSave, buildSubmit, buildWithdraw, buildDecision,

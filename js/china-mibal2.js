@@ -41,7 +41,7 @@ import {
     graceDaysFrom, legacyDatesFrom, selectedDatesFrom, oldMapFromScan
 } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { setShellContext } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
-import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
+import { memberNameFor } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
 import { mountBusyBanner } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 import { latestDoneView, collectorQuiet } from './lib/busy-view.js?v=659be9925d1c-88862baa';
 import { friendlyFirebaseError, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';

@@ -11,8 +11,8 @@
 // 색·모양은 css/dash-d.css(#quick-menu-*) — 토큰을 쓰므로 다크 모드는 html.dark 토큰을 따른다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
-import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=cc22bd8f09c8-9d529bbc';
-import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=4f5e3e8c30f8-a54bc4d0';
+import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=e5535220050f-a1ffa2ad';
+import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=a46c8cceb69b-84634713';
 
 const BTN_ID = 'quick-menu-btn';
 const SHEET_ID = 'quick-menu-sheet';
@@ -39,7 +39,7 @@ const ITEMS = [
       icon: svg('<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>') },
     { key: 'refill', label: '채우기표', ok: () => refillAllowed(), run: () => openRefillFromDash({ quick: true }),
       icon: svg('<path d="M4 20h16"/><path d="M7 16V9M12 16V5M17 16v-4"/>') },
-    { key: 'locrec', label: '변경추천표', ok: () => locRecAllowed(), run: () => openLocRecFromDash(),
+    { key: 'locrec', label: '변경추천표', ok: () => locRecAllowed(), run: () => openLocRecFromDash({ quick: true }),
       icon: svg('<path d="M7 7h11l-3-3M17 17H6l3 3"/>') },
     { key: 'insp', label: '샘플검수 매니저', ok: () => true,
       run: () => import('./inspection-logic.js?v=2edd81923271-aad5f436').then(m => m.openInspectionManager()),

@@ -5,27 +5,27 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/f
 import { waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeFirebase, loadAppConfig, loadLeaveSchedule, loadPrivateConfig, applyPrivateConfig } from './config.js?v=f37aaf429f84-7da08469';
 import { displayCurrentDate, showToast } from './utils.js?v=65bb3512764f-e315797c';
-import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=6f60269bc703-a84d3554';
-import { initializeAppListeners } from './app-listeners.js?v=61964a853ff3-60136d0c';
+import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=ebe05e356121-a84d3554';
+import { initializeAppListeners } from './app-listeners.js?v=30aaaa48f817-60136d0c';
 import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { renderLongRunWarning } from './long-run-warn.js?v=5b49c7c10800-1d9ce55a';
-import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=17e2edf7e57f-5cd27cd7';
-import { subscribeNotices, unsubscribeNotices } from './notice-logic.js?v=d3eff32efbc4-c08a5845';
+import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=b8b02b8d3f89-5cd27cd7';
+import { subscribeNotices, unsubscribeNotices } from './notice-logic.js?v=87d6a89ad8c4-c08a5845';
 
 // ✅ 분리된 모듈 가져오기
-import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=61964a853ff3-be3588c4';
-import { setupNotificationListeners } from './app-notifications.js?v=2ea8413ffd18-af702167';
-import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=6f60269bc703-68f6c921';
-import { healYesterdayOnStartup } from './history-data-manager.js?v=6f60269bc703-05c81804';
+import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=30aaaa48f817-be3588c4';
+import { setupNotificationListeners } from './app-notifications.js?v=68e1f8cc1eb1-af702167';
+import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=ebe05e356121-68f6c921';
+import { healYesterdayOnStartup } from './history-data-manager.js?v=ebe05e356121-05c81804';
 import { initWorkCalendarWidget } from './widget-calendar.js?v=c6c6aeb64375-58fcf375';
 import { subscribeLeaveSchedule, unsubscribeLeaveSchedule } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { subscribeEzadmin, unsubscribeEzadmin } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
 import { unsubscribeShipAuto } from './ship-auto-sync.js?v=3c1bb413a79b-249b6957';
 import { subscribeIncomingSchedule, unsubscribeIncomingSchedule } from './widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
-import { startSuppliesAlert, stopSuppliesAlert } from './supplies-alert-dash.js?v=ac0e4879c771-e04c17d7';
+import { startSuppliesAlert, stopSuppliesAlert } from './supplies-alert-dash.js?v=aa5105618e09-e04c17d7';
 import { setShellContext, clearShellMenuCache, onBeforeLeaveSave } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
-import { parseOpenHash } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
+import { parseOpenHash } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
 import { resolve as resolvePerm, can, menuConfigOf } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 
 // 이 모듈은 대시보드(index)와 데이터 관리(history.html)가 함께 쓴다. 대시보드에서만 할 일은 이것으로 가른다.
@@ -184,7 +184,7 @@ async function startAppAfterLogin(user) {
     startSuppliesAlert();
 }
 
-// ── 다른 화면에서 대시보드의 창을 열어 달라는 주소(#open=quantity|leave|noti) — UI 1단계 1b ──
+// ── 다른 화면에서 대시보드의 창을 열어 달라는 주소(#open=quantity|leave|noti, 퀵메뉴 refill|locrec|insp|totalinsp) — UI 1단계 1b ──
 // 공통 상단바 메뉴('오늘 처리량 입력'·'내 연차관리')와 알림 종이 index.html#open=… 으로 온다.
 // 기존 버튼을 눌러 여는 것과 같은 길로 연다 — 메뉴 권한으로 사이드바에서 빠진 버튼(연결이 끊긴 버튼)이면 열지 않는다.
 // 봇(업무마감봇·업무예상알림)은 해시 없이 열기 때문에 여기 걸리지 않는다.
@@ -209,6 +209,26 @@ async function handleOpenHash() {
         const modal = document.getElementById('notification-modal');
         const bell = pick(document.getElementById('notification-bell-btn'), document.getElementById('notification-bell-btn-mobile'));
         if (modal && modal.classList.contains('hidden') && bell) bell.click();
+    } else if (what === 'refill' || what === 'locrec' || what === 'insp' || what === 'totalinsp') {
+        // 다른 화면의 퀵메뉴(js/app-shell.js, 2026-12-01) — 대시보드 퀵메뉴(js/quick-menu.js)와 같은 함수로 연다.
+        //   모듈은 그때 불러온다(정적 import 로 잇으면 모듈 순환). 권한은 각 함수가 다시 본다(refillAllowed·locRecAllowed).
+        // 오늘 데이터 첫 스냅샷(처리량과 같은 15초) + 첫 업무판 그리기가 끝난 뒤에 연다 — 첫 그리기의 syncRefillDash·syncLocRecDash(카드 없음)가
+        //   막 연 창을 닫지 않게(리뷰 2026-12-01). 검수 창은 오늘 업무 기록을 읽으므로 원래 기다려야 한다
+        const ok = await Promise.race([whenTodayLoaded().then(() => true), new Promise(r => setTimeout(() => r(false), 15000))]);
+        if (!ok) { showToast('오늘 데이터를 아직 받지 못해 창을 열지 않았습니다. 다시 눌러 주세요.', true); return; }
+        await new Promise(r => { setTimeout(r, 500); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))); });   // 숨은 탭은 rAF 가 멈춘다 — 0.5초면 그냥 간다
+        try {
+            if (what === 'refill') {
+                const m = await import('./refill-dash.js?v=e5535220050f-a1ffa2ad');
+                if (m.refillAllowed()) await m.openRefillFromDash({ quick: true });
+            } else if (what === 'locrec') {
+                const m = await import('./locrec-dash.js?v=a46c8cceb69b-84634713');
+                if (m.locRecAllowed()) await m.openLocRecFromDash({ quick: true });
+            } else {
+                if (what === 'insp') (await import('./inspection-logic.js?v=2edd81923271-aad5f436')).openInspectionManager();
+                else (await import('./total-inspection-logic.js?v=7a27f055c917-9fc94c2e')).openTotalInspection();
+            }
+        } catch (e) { console.warn('[open] 창을 열지 못했습니다', what, e); }
     }
 }
 

@@ -7,10 +7,10 @@ import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-
 import { getLeaveDisplayLabel } from './ui-main-utils.js?v=a649174fd12c-06309b7b';
 import { myWorkState, recentTasksFor } from './lib/my-work.js?v=470ecb003aaf-1a1aebb7';
 import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=cc22bd8f09c8-9d529bbc';
-import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=4f5e3e8c30f8-a54bc4d0';
+import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=e5535220050f-a1ffa2ad';
+import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=a46c8cceb69b-84634713';
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { setupQuickMenu } from './quick-menu.js?v=35ed4cd2bc95-28dea66a';
+import { setupQuickMenu } from './quick-menu.js?v=b4ceaa6a6453-4ede1f3f';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====
@@ -921,5 +921,7 @@ export const renderCompletedWorkLog = (appState) => {
 };
 
 // 휴대폰: 오른쪽 아래 둥근 단추는 퀵메뉴(js/quick-menu.js — 예전 새로고침 단추 자리), 새로고침은 #app-content 를 당겨서(js/pull-refresh.js). 2026-11-27
-setupQuickMenu();
+//   퀵메뉴는 대시보드에서만 — 이 파일은 데이터 관리(history.html)도 싣는데, 그 화면에는 dash-d.css 가 없어 모양 없는 단추가 떴다.
+//   다른 화면은 공통 셸 퀵메뉴(js/app-shell.js app-shell-quick, 2026-12-01)가 맡는다.
+if (document.body && document.body.dataset.shell === 'index') setupQuickMenu();
 setupPullRefresh();

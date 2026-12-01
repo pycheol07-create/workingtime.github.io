@@ -21,7 +21,7 @@ import { createFixBar, afterClick } from './inbound-fix-bar.js?v=baa4e9239f99-10
 import { friendlyFirebaseError } from './utils.js?v=65bb3512764f-e315797c';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
 import { setShellContext } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
-import { memberNameFor } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
+import { memberNameFor } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
 import { createUploadStatus } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 
 const { db, auth } = initializeFirebase();

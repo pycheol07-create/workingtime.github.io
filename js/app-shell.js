@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=45f64604b24c-1454a9a2"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=6228f25273b9-4cfd68fd"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -19,10 +19,16 @@
 //   다른 화면은 navigate(이동 전 저장 훅). 팔레트도 섀도 DOM 안, 열 때 만들고 닫을 때 없앤다.
 // 2026-11-27: 레일·메뉴 서랍의 '데이터 관리'에 마우스를 올리면 대시보드처럼 2차 메뉴(데이터 관리 화면 목록)가 옆에 펼쳐진다
 //   (js/history-flyout.js attachFlyout 한 벌, 마우스 화면만 — 처음 쓸 때 늦게 불러온다). 항목 → history.html#tab=…(같은 화면이면 해시만).
+// 2026-12-01: 퀵메뉴 — 대시보드(js/quick-menu.js)에만 있던 오른쪽 아래 둥근 단추를 다른 화면에도(app-shell-quick, 섀도 DOM).
+//   항목·아이콘은 app-shell-data.js SHELL_QUICK_ITEMS. 페이지 이동은 이동 전 저장 훅(interceptLink), 대시보드 창은 index.html#open=…(js/app.js handleOpenHash).
+//   붙이는 조건: 대시보드·입고 스캐너·박스 QR 아님 · 봇 아님 · 창 안(iframe) 아님 · 권한 판정(page-gate window.__perm) 뒤 · 로그아웃이면 뗀다.
 
 import { visibleMenuFor } from './menu-catalog.js?v=3eab020152a4-bda14b1d';
-import { PAGE_DEFAULTS, HOME_FILE, resolveMenuGroups, absUrl, pageFileOf, currentTitle, shellLinkTarget, buildDestinations, menuLabel } from './app-shell-data.js?v=e42c6a10ca7a-9319c795';
+import { PAGE_DEFAULTS, HOME_FILE, resolveMenuGroups, absUrl, pageFileOf, currentTitle, shellLinkTarget, buildDestinations, menuLabel,
+         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
 import { rank } from './hangul-search.js?v=081b2de73c15-baed8498';
+import { currentPerm, onPerm } from './feature-gate.js?v=f932134c9ee4-cda21766';
+import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { isAutomation, loadDismissed, addDismissed, pickPopup, findOpenModal, notiLink, notiLinkLabel, sortUnreadFirst } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 
 const BASE = new URL('../', import.meta.url).href;      // 앱 폴더(js/ 의 부모)
@@ -252,6 +258,58 @@ li[aria-selected="true"] .l { font-weight: 600; }
     kbd { display: none; }
 }`;
 
+// 퀵메뉴(2026-12-01) — 대시보드 css/dash-d.css #quick-menu-* 와 같은 모양(값 사본). 휴대폰 = 아래 시트, PC(768px+) = 단추 위 380px 작은 창.
+//   z 45 = 레일과 같다(상단바 40 위 · 페이지 확인창·토스트(50~) 아래). 단추·시트·바깥막이가 모두 이 호스트 안이라 그 층을 넘지 않는다.
+//   ⚠️ role="dialog"·data-act·바깥 문서의 .fixed.inset-0 을 만들지 않는다(봇·js/modal-esc.js) — 전부 섀도 안.
+const QUICK_CSS = `${TOKENS}
+:host { all: initial; position: fixed; right: 0; bottom: 0; width: 0; height: 0; z-index: 45; display: block;
+        --qm-accent-mid: #7FA1E6; --qm-pop: 0 8px 24px rgba(30,40,60,.12);
+        font-family: var(--as-font); font-size: 14px; line-height: 1.4; color: var(--as-text); }
+:host([data-theme="dark"]) { --qm-accent-mid: #4F73BF; --qm-pop: 0 8px 24px rgba(0,0,0,.50); --as-accent-soft: rgba(47,98,201,.22); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.fab { position: fixed; right: 24px; bottom: 24px; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px;
+       display: flex; align-items: center; justify-content: center; background: var(--as-accent); color: #FFFFFF;
+       box-shadow: var(--qm-pop); cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
+.fab svg { width: 22px; height: 22px; }
+.fab:focus-visible { outline: 2px solid var(--as-accent-deep); outline-offset: 2px; }
+.back { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(17,20,24,.40); opacity: 0; transition: opacity .18s ease; }
+.back.open { opacity: 1; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; background: var(--as-bg); color: var(--as-text);
+         border-top-left-radius: 18px; border-top-right-radius: 18px; box-shadow: var(--qm-pop); border-top: 1px solid var(--as-line);
+         padding: 8px 16px calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateY(100%); transition: transform .2s ease;
+         max-height: 85vh; overflow-y: auto; overscroll-behavior: contain; }
+.sheet.open { transform: translateY(0); }
+.handle { width: 40px; height: 4px; border-radius: 999px; background: var(--as-line-strong); margin: 0 auto 10px; }
+.title { font-size: 14px; font-weight: 700; color: var(--as-text-2); margin: 0 4px 10px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 92px; padding: 10px 6px;
+        background: var(--as-surface-2); border: 1px solid var(--as-line); border-radius: 14px; color: var(--as-text); text-align: center;
+        text-decoration: none; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.item:active { background: var(--as-accent-soft); border-color: var(--qm-accent-mid); }
+.item:focus-visible { outline: 2px solid var(--as-accent); outline-offset: 2px; }
+.ico { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 999px;
+       background: var(--as-accent-soft); color: var(--as-accent-deep); }
+.ico svg { width: 22px; height: 22px; }
+.label { font-size: 13px; font-weight: 600; line-height: 1.25; word-break: keep-all; }
+.sub { font-size: 11px; color: var(--as-text-3); line-height: 1.2; }
+.note { font-size: 13px; color: var(--as-text-3); text-align: center; padding: 18px 0; margin: 0; }
+@media (min-width: 768px) {
+    .back { background: transparent; }
+    .sheet { left: auto; right: 24px; bottom: 84px; width: 380px; max-height: calc(100vh - 120px);
+             border: 1px solid var(--as-line); border-radius: 18px; padding: 14px;
+             transform: translateY(8px); opacity: 0; transition: transform .16s ease, opacity .16s ease; }
+    .sheet.open { transform: translateY(0); opacity: 1; }
+    .handle { display: none; }
+    .item { min-height: 84px; transition: background .12s, border-color .12s; }
+    .item:hover { background: var(--as-accent-soft); border-color: var(--qm-accent-mid); }
+}
+@media (prefers-reduced-motion: reduce) { .sheet, .back { transition: none !important; } }`;
+const QM_ICON = (d) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const QM_ICON_MENU = QM_ICON('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>');
+const QM_ICON_CLOSE = QM_ICON('<path d="M6 6l12 12M18 6L6 18"/>');
+const QM_PC_MQ = '(min-width: 768px)';
+
 function readCache() {
     try {
         const c = JSON.parse(localStorage.getItem(MENU_CACHE_KEY) || 'null');
@@ -309,6 +367,7 @@ function start() {
         }
         renderBar();
         syncNoti(ctx);
+        syncQuick();
         if (signedIn === true) loadTermHelp();
     };
 
@@ -323,12 +382,13 @@ function start() {
     // 메뉴 서랍·빠른 이동 호스트 — syncTheme 이 읽으므로 그보다 먼저 선언한다(첫 renderBar 의 레일이 syncTheme 을 부른다)
     let overlayHost = null, prevFocus = null;
     let paletteHost = null, palettePrev = null;
+    let quickHost = null;   // 퀵메뉴(2026-12-01) — 아래 '퀵메뉴' 절
 
     // ── 바 ──
     let barHost = null, barRoot = null;
     const syncTheme = () => {
         const dark = document.documentElement.classList.contains('dark');
-        [barHost, overlayHost, popHost, paletteHost, panelHost, railHost].forEach(h => { if (h) { if (dark) h.setAttribute('data-theme', 'dark'); else h.removeAttribute('data-theme'); } });
+        [barHost, overlayHost, popHost, paletteHost, panelHost, railHost, quickHost].forEach(h => { if (h) { if (dark) h.setAttribute('data-theme', 'dark'); else h.removeAttribute('data-theme'); } });
     };
 
     function renderBar() {
@@ -1015,7 +1075,7 @@ function start() {
         if (!hasHooks()) return;
         const path = e.composedPath();
         // 셸 자신의 링크(바·서랍·알림 팝업)는 각자 가로챈다
-        if (path.some(n => n && (n === barHost || n === overlayHost || n === popHost || n === panelHost))) return;
+        if (path.some(n => n && (n === barHost || n === overlayHost || n === popHost || n === panelHost || n === quickHost))) return;
         const a = path.find(n => n && n.tagName === 'A' && n.hasAttribute('href'));
         if (!a || a.hasAttribute('download')) return;
         const t = a.getAttribute('target');
@@ -1226,6 +1286,121 @@ function start() {
     window.addEventListener('keydown', onShortcut, true);
     // 바가 없는 대시보드의 검색 버튼(index.html — 섀도 밖 일반 버튼, 봇 선택자와 무관한 id)
     document.querySelectorAll('[data-shell-search]').forEach(btn => btn.addEventListener('click', (e) => { e.preventDefault(); openPalette(); }));
+
+    // ── 퀵메뉴 (2026-12-01) ── 대시보드(js/quick-menu.js)와 같은 단추·시트를 다른 화면에도. 단추는 늘 있고 시트는 hidden 으로 여닫는다.
+    //   권한은 page-gate 판정(window.__perm) — 판정이 없는 화면(admin.html 등 page-gate 없음)에는 붙지 않는다.
+    const quickMq = window.matchMedia ? window.matchMedia(QM_PC_MQ) : null;
+    const quickPc = () => !!(quickMq && quickMq.matches);
+    let quickPrev = null;
+    const quickWanted = () => !SHELL_QUICK_EXCLUDED.includes(pageFile) && !inFrame && !isAutomation()
+        && signedIn !== false && !!currentPerm();
+    const quickIsOpen = () => !!quickHost && !quickHost.shadowRoot.querySelector('.sheet').hidden;
+    function syncQuick() {
+        if (!quickWanted()) { dropQuick(); return; }
+        if (quickHost) return;
+        quickHost = document.createElement('app-shell-quick');
+        const root = quickHost.attachShadow({ mode: 'open' });
+        root.innerHTML = `<style>${QUICK_CSS}</style>
+            <div class="back" hidden></div>
+            <section class="sheet" id="as-quick-sheet" aria-label="퀵메뉴" hidden><div class="handle" aria-hidden="true"></div><div class="title">퀵메뉴</div><div class="grid"></div><p class="note" hidden></p></section>
+            <button type="button" class="fab" aria-label="퀵메뉴" aria-expanded="false" aria-controls="as-quick-sheet">${QM_ICON_MENU}</button>`;
+        root.querySelector('.fab').addEventListener('click', () => (quickIsOpen() ? closeQuick() : openQuick()));
+        root.querySelector('.back').addEventListener('click', () => closeQuick());
+        // 항목 누르기 — interceptLink(이동 전 저장 훅)보다 먼저 돈다(안쪽 요소 리스너). 로케이션관리의 변경추천표만 이동 대신 그 화면 창을 연다.
+        root.querySelector('.grid').addEventListener('click', onQuickItem);
+        root.addEventListener('click', interceptLink);
+        document.body.appendChild(quickHost);
+        syncTheme();
+    }
+    function dropQuick() {
+        if (!quickHost) return;
+        closeQuick(false);
+        quickHost.remove();
+        quickHost = null;
+    }
+    function renderQuickItems() {
+        const root = quickHost.shadowRoot;
+        const perm = currentPerm();
+        const list = shellQuickItemsFor({ canFn: (id) => can(perm, id), pc: quickPc(), pageFile });
+        root.querySelector('.grid').innerHTML = list.map(it => {
+            const rel = shellQuickHref(it);
+            const t = shellLinkTarget(rel);   // 'same-tab'(1b)이면 없음
+            return `<a class="item" href="${esc(absUrl(rel, BASE))}" data-qm="${esc(it.key)}"${t ? ` target="${esc(t)}"` : ''}>`
+                + `<span class="ico">${QM_ICON(it.icon)}</span><span class="label">${esc(it.label)}</span>`
+                + (it.sub ? `<span class="sub">${esc(it.sub)}</span>` : '') + '</a>';
+        }).join('');
+        const note = root.querySelector('.note');
+        note.hidden = list.length > 0;
+        note.textContent = '쓸 수 있는 바로가기가 없습니다.';
+    }
+    function onQuickItem(e) {
+        const a = e.target.closest && e.target.closest('a.item');
+        if (!a) return;
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // 새 탭 열기는 브라우저 기본
+        // 로케이션관리에 있으면 변경추천표는 그 화면의 창(js/locrec-card.js window.openLocRecTable — 권한이 있어 카드가 시작됐을 때만 있다)
+        if (a.dataset.qm === 'locrec' && pageFile === 'location.html' && typeof window.openLocRecTable === 'function') {
+            e.preventDefault();
+            closeQuick(false);
+            try { window.openLocRecTable(); } catch (err) { console.warn('[퀵메뉴] 변경 추천을 열지 못했습니다', err); }
+            return;
+        }
+        // 나머지는 링크 그대로 — 바깥 interceptLink 가 이동 전 저장 훅을 거쳐 간다. 시트만 닫는다(이동이 취소돼도 닫힌 채)
+        closeQuick(false);
+    }
+    function openQuick() {
+        if (!quickHost || quickIsOpen()) return;
+        if (!currentPerm()) { dropQuick(); return; }   // 그새 로그아웃(판정 없음)
+        const root = quickHost.shadowRoot;
+        quickPrev = deepActive();
+        renderQuickItems();
+        const sheet = root.querySelector('.sheet'), back = root.querySelector('.back'), fab = root.querySelector('.fab');
+        back.hidden = false;
+        sheet.hidden = false;
+        void sheet.offsetHeight;                 // 올라오는 움직임이 보이게 한 번 그린 뒤 클래스를 붙인다
+        sheet.classList.add('open');
+        back.classList.add('open');
+        fab.setAttribute('aria-expanded', 'true');
+        fab.setAttribute('aria-label', '퀵메뉴 닫기');
+        fab.innerHTML = QM_ICON_CLOSE;
+        window.addEventListener('keydown', onQuickKey, true);
+        const first = root.querySelector('.item');
+        if (first) { try { first.focus({ preventScroll: true }); } catch (err) { /* 무시 */ } }
+    }
+    function closeQuick(restoreFocus = true) {
+        if (!quickIsOpen()) return;
+        const root = quickHost.shadowRoot;
+        const sheet = root.querySelector('.sheet'), back = root.querySelector('.back'), fab = root.querySelector('.fab');
+        const hadFocus = !!root.activeElement && root.activeElement !== fab;
+        window.removeEventListener('keydown', onQuickKey, true);
+        sheet.classList.remove('open');
+        back.classList.remove('open');
+        sheet.hidden = true;
+        back.hidden = true;
+        fab.setAttribute('aria-expanded', 'false');
+        fab.setAttribute('aria-label', '퀵메뉴');
+        fab.innerHTML = QM_ICON_MENU;
+        const p = quickPrev; quickPrev = null;
+        if (restoreFocus && hadFocus) {
+            // 열기 전 초점(입력칸 등)으로, 없으면 단추로
+            const to = (p && p.isConnected && typeof p.focus === 'function') ? p : fab;
+            try { to.focus({ preventScroll: true }); } catch (err) { /* 무시 */ }
+        }
+    }
+    // Esc — 열려 있을 때만 먹는다(페이지 모달 ESC·js/modal-esc.js 까지 가지 않게). 셸 창(팔레트·서랍·알림)·페이지 모달이 떠 있으면 그쪽에 양보.
+    function onQuickKey(e) {
+        if (!(e.key === 'Escape' || e.key === 'Esc') || !quickIsOpen()) return;
+        if (paletteHost || overlayHost || panelHost || popHost) return;
+        if (findOpenModal(document)) return;   // 페이지 모달이 위에 떠 있으면 그 창의 Esc 에 양보(리뷰 2026-12-01)
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeQuick();
+    }
+    if (quickMq) {
+        // 휴대폰 ↔ PC 모양이 바뀌면 열린 창을 닫는다(항목이 다르다)
+        const onQm = () => closeQuick(false);
+        if (quickMq.addEventListener) quickMq.addEventListener('change', onQm); else if (quickMq.addListener) quickMq.addListener(onQm);
+    }
+    onPerm(() => syncQuick());
 
     window.AppShell = { navigate, goHome, openMenu, closeMenu, openPalette, closePalette, openNoti: () => openPanel(), closeNoti: () => closePanel() };
 
