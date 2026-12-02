@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=1b36ec3984ba-16eb76b5';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=ebe05e356121-68f6c921';
+import { getSubscribedDate } from './app-sync.js?v=55ebd838e10b-68f6c921';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
@@ -18,8 +18,8 @@ import { LEGACY_SIM_TASKS, legacySimTasksOf, namesOf, timeTaskExcludeOf, DEFAULT
          DEFAULT_FORECAST_EXCLUDED_TASKS, DEFAULT_LOADOUT_SOURCES, defaultAutoModeOf, defaultTimeTaskDepsOf,
          isDefaultNextDayDep, defaultPrecursorMapOf, transmitTaskIdOf } from './lib/forecast-task-ids.js?v=28bd3f560a2f-d1a439bd';
 import { summarizeTransmitChunks, transmitValueFor, transmitNoneFor, lastWorkedDayBefore, lockedTransmitNone, mergeTransmitByDate, TRANSMIT_SOURCES,
-         parsePickMarks, PICK_MARK_TASKS, PICK_MARK_KEEP_DAYS } from './lib/ship-transmit.js?v=7beb8439d0b6-0878ef61';
-import { setPickMark, PICK_MARKS_PATH } from './pick-mark-store.js?v=8a9afa964433-a70d2e6b';
+         parsePickMarks, PICK_MARK_TASKS, PICK_MARK_KEEP_DAYS } from './lib/ship-transmit.js?v=9cea2bde16e8-85383ea2';
+import { setPickMark, PICK_MARKS_PATH } from './pick-mark-store.js?v=6ea634f8913a-a70d2e6b';
 import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { histIsAdmin, histAdminOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 // 🔒 예정 물량 저장·자동값 되돌리기·계획 확정·확정 취소·확정 계획 지우기 = 관리자만(2026-12-01 — 일반 직원도 data.forecast 로 이 화면에 온다).
@@ -40,7 +40,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=ebe05e356121-05c81804';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=55ebd838e10b-05c81804';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -2014,6 +2014,13 @@ const saveTransmitNoneLock = (v) => {
  *  - 전 근무일은 달력이 아니라 실제 근무 기록으로 정한다 — 기록을 못 찾으면(이력 미로드 등) null.
  *  - 전 근무일에 그 업무의 사전작업 기록이 있으면 null(전송이 빠진 신호).
  *  - 그날 한 번 내린 판정은 그날 안에서 유지한다(오늘 실측이 이기는 순서는 autoValueFor 가 지킨다). */
+/** 이 업무(직진·에이블리)의 사전작업이 다른 전송 업무의 사전작업과 겹치나 — 기본 설정은 둘 다 '직진배송 사전작업'(2026-12-02) */
+const precursorSharedWithOther = (taskKey) => {
+    const other = isT(taskKey, TASK.direct) ? tName(TASK.ably) : (isT(taskKey, TASK.ably) ? tName(TASK.direct) : null);
+    if (!other) return false;
+    const mine = precursorTasks(taskKey), theirs = precursorTasks(other);
+    return mine.some(k => theirs.includes(k));
+};
 const transmitNoneForDate = (dateStr, taskKey, historyData) => {
     const today = getTodayDateString();
     if (dateStr !== today) return null;
@@ -2022,7 +2029,8 @@ const transmitNoneForDate = (dateStr, taskKey, historyData) => {
         return transmitNoneFor({
             targetDate: dateStr, today, taskId: transmitTaskIdOf(taskKey, State.appConfig), taskKey, liveByDate: transmitLive.byDate,
             prevDate: lastWorkedDayBefore(dateStr, historyData),
-            hasPrecursorOn: (d, k) => hasPrecursorRecordOn(historyData, d, k)
+            hasPrecursorOn: (d, k) => hasPrecursorRecordOn(historyData, d, k),
+            precursorShared: precursorSharedWithOther(taskKey)
         });
     });
     if (r.changed) saveTransmitNoneLock(r.lock);

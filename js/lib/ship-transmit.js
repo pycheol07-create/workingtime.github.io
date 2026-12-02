@@ -201,7 +201,8 @@ export function transmitValueFor({ targetDate, taskId, taskKey, byDate, nextWork
  *      (합이 있으면 transmitValueFor 몫 — 사전작업 기록이 없어 null 이 된 경우도 여기서 0 으로 만들지 않는다)
  *    - P < L < T(쉬는 날 전송) · L == T(오늘 이미 전송 — 어제 행이 지워졌을 수 있다) → 판단 불가
  *    - 읽은 결과에 출고자동화 행이 없으면(L 없음) 판단 불가
- *    - P 에 그 업무의 사전작업 기록이 있으면 판단 불가 — 준비는 했는데 전송이 빠진 신호다
+ *    - P 에 그 업무의 사전작업 기록이 있으면 판단 불가 — 준비는 했는데 전송이 빠진 신호다.
+ *      단 사전작업을 다른 업무와 같이 쓰고(precursorShared) P 에 그 다른 업무 몫 전송이 있었으면(L == P) 0(2026-12-02)
  *  P 는 달력이 아니라 실제 근무 기록으로 정한다(lastWorkedDayBefore) — 회사 자체 휴무·표에 없는 공휴일이 있다.
  *  읽기 성공·오늘 읽음 여부는 부르는 쪽이 따진다(실패·오래된 자료면 liveByDate 를 넘기지 말 것).
  *  @param {object} p
@@ -212,27 +213,34 @@ export function transmitValueFor({ targetDate, taskId, taskKey, byDate, nextWork
  *  @param {object} p.liveByDate  이번 읽기의 summarizeTransmitChunks(...).byDate
  *  @param {string|null} p.prevDate  전 근무일 P(lastWorkedDayBefore 결과). 없으면 null
  *  @param {(d:string, taskKey:string)=>boolean} [p.hasPrecursorOn]  P 에 그 업무의 사전작업 기록이 있나(선택)
+ *  @param {boolean} [p.precursorShared]  이 업무의 사전작업이 다른 전송 업무(직진↔에이블리)와 겹치나 — 부르는 쪽이 설정으로 정한다(기본 false)
  *  @returns {{value:0, source:'transmit-none', detail:string}|null} */
-export function transmitNoneFor({ targetDate, today, taskId, taskKey, liveByDate, prevDate, hasPrecursorOn } = {}) {
+export function transmitNoneFor({ targetDate, today, taskId, taskKey, liveByDate, prevDate, hasPrecursorOn, precursorShared = false } = {}) {
     const srcs = sourcesOf(taskId);
     if (!srcs || typeof targetDate !== 'string' || !YMD_RE.test(targetDate)) return null;
     if (targetDate !== today) return null;
     if (!liveByDate || typeof liveByDate !== 'object') return null;
     const p = prevDate;
     if (typeof p !== 'string' || !YMD_RE.test(p) || !(p < targetDate)) return null;
-    if (typeof hasPrecursorOn === 'function' && hasPrecursorOn(p, taskKey)) return null;
 
     let latest = null;
     Object.keys(liveByDate).forEach(d => { if (YMD_RE.test(d) && (!latest || d > latest)) latest = d; });
     if (!latest) return null;
 
-    let none = false;
+    let none = false, sentThatDay = false;
     if (latest < p) none = true;
     else if (latest === p) {
-        const total = Math.round(srcs.reduce((a, k) => a + num((liveByDate[p] || {})[k]), 0));
+        const e = liveByDate[p] || {};
+        const total = Math.round(srcs.reduce((a, k) => a + num(e[k]), 0));
         none = !(total > 0);
+        sentThatDay = Math.round(ALL_SOURCES.filter(k => !srcs.includes(k)).reduce((a, k) => a + num(e[k]), 0)) > 0;
     }
     if (!none) return null;
+    // 사전작업 기록 = '준비는 했는데 전송이 빠진' 신호 — 단 그 사전작업을 다른 업무와 같이 쓰고(precursorShared) P 에 그 다른 업무
+    //   전송이 있었으면, 사전작업은 그 업무 몫으로 본다 → 이 업무는 정말 없던 것(0). 직진·에이블리는 기본 설정에서 같은
+    //   '직진배송 사전작업'을 쓴다 — 직진만 보낸 날 에이블리가 예상값으로 넘어가던 문제(2026-12-02 사용자 결정).
+    //   알고 받아들인 위험: 같은 날 이 업무 전송만 빠뜨린 경우와 구분되지 않는다(그날 0 으로 고정된다).
+    if (!(sentThatDay && precursorShared === true) && typeof hasPrecursorOn === 'function' && hasPrecursorOn(p, taskKey)) return null;
     return { value: 0, source: 'transmit-none', detail: `전 근무일(${fmtMd(p)}) 전송 없음 — 출고 자료 기준` };
 }
 
