@@ -7,6 +7,7 @@ import { menuLabel } from './app-shell-data.js?v=7f63d097ee6c-4907768e';   // �
 import { renderPermissionPanel } from './admin-perm.js?v=9bda928e083d-2ccac909';
 import { taskIdOf, isSystemTaskId } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { duplicateTasks, taskWidgetDefs, taskIdOfWidget, taskWidgetId } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';
+import { isAutoLeave, isYmd, leaveEntitlement, cleanPeriods, setManualPeriod, roundHalf, manualRangeFor, BASIS_LABEL } from './lib/leave-entitle.js?v=6c068e565bbc-e8da5e9a';
 
 // 📱 순서 바꾸기 ▲▼ — HTML5 끌어 옮기기는 터치에서 안 되므로, 터치 화면(hover 없음)에서만 보인다(admin.html .move-btns).
 //    누르면 같은 종류의 앞/뒤 줄과 자리를 바꾼다(admin.js handleMoveClick). 마우스 환경은 ☰ 끌기 그대로.
@@ -115,6 +116,7 @@ export function buildMemberItemHtml(member, maps, groupName, opts = {}) {
     const leaveResetDate = settings.leaveResetDate || '';
     const expirationDate = settings.expirationDate || '';
     const resignDate = resignedMembers[member] || '';
+    const leaveAuto = isAutoLeave(settings);
     const ranks = ['사원','주임','대리','과장','차장','부장','이사','상무','전무','사장','대표'];
     const rankOptions = ranks.map(r => `<option value="${escAttr(r)}" ${currentRank === r ? 'selected' : ''}>${escAttr(r)}</option>`).join('');
 
@@ -134,7 +136,8 @@ export function buildMemberItemHtml(member, maps, groupName, opts = {}) {
         : '';
 
     return `
-    <div class="flex flex-col gap-3 mb-4 p-4 rounded-xl border ${cardBg} member-item transition-colors" data-group-name="${escAttr(groupName)}">
+    <div class="flex flex-col gap-3 mb-4 p-4 rounded-xl border ${cardBg} member-item transition-colors" data-group-name="${escAttr(groupName)}" data-orig-name="${escAttr(member)}"${leaveAuto
+        ? ` data-leave-auto="1" data-leave-periods="${escAttr(JSON.stringify(cleanPeriods(settings.leavePeriods)))}"` : ''}>
         <div class="flex flex-wrap md:flex-nowrap justify-between items-start gap-4">
             <div class="flex flex-wrap items-center gap-3 w-full md:w-auto">
                 <span class="drag-handle text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 cursor-move" draggable="true">☰</span>${isResigned ? '' : MOVE_BTNS}
@@ -169,12 +172,12 @@ export function buildMemberItemHtml(member, maps, groupName, opts = {}) {
         </div>
 
         <div class="flex flex-wrap items-center gap-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-            <span class="text-xs font-bold text-gray-700 dark:text-gray-300 w-full md:w-auto mb-2 md:mb-0">연차 설정</span>
+            <span class="text-xs font-bold text-gray-700 dark:text-gray-300 w-full md:w-auto mb-2 md:mb-0">연차 설정${leaveAuto ? ' <span class="ml-1 text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded px-1">자동 계산</span>' : ''}</span>
             <div class="flex flex-col">
                 <label class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">입사일자</label>
                 <input type="date" value="${escAttr(joinDate)}" class="member-join-date w-32 p-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 rounded text-xs dark:text-gray-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
             </div>
-            <div class="flex flex-col">
+            ${leaveAuto ? autoLeaveFieldsHtml(settings, { totalLeave, leaveResetDate, expirationDate }) : `<div class="flex flex-col">
                 <label class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">총연차(일)</label>
                 <input type="number" value="${escAttr(totalLeave)}" class="member-total-leave w-16 p-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 rounded text-xs text-center dark:text-gray-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500" min="0">
             </div>
@@ -187,6 +190,7 @@ export function buildMemberItemHtml(member, maps, groupName, opts = {}) {
                 <label class="text-[11px] text-red-500 dark:text-red-400 mb-1 font-bold">사용 만료일</label>
                 <input type="date" value="${escAttr(expirationDate)}" class="member-leave-expiration-date w-32 p-1.5 border border-red-200 dark:border-red-800 bg-white dark:bg-gray-800 rounded text-xs text-red-700 dark:text-red-400 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
             </div>
+            <span class="text-[11px] text-gray-400 dark:text-gray-500" title="팀원 관리 맨 위 [연차 자동 계산으로 옮기기]">예전 방식(총연차 직접) — 자동 계산은 위 [옮기기]</span>`}
             <div class="hidden md:block w-px h-8 bg-gray-300 dark:bg-gray-600 mx-2"></div>
             <div class="flex flex-col">
                 <label class="text-[11px] text-gray-700 dark:text-gray-300 mb-1 font-bold">퇴사일 (비활성)</label>
@@ -195,6 +199,124 @@ export function buildMemberItemHtml(member, maps, groupName, opts = {}) {
         </div>
     </div>
     `;
+}
+
+// ── 연차 자동 계산(js/lib/leave-entitle.js) ─────────────────────────────────────
+// 자동 대상 행: 입사일 · 연차 기준 · 회사 추가 · 이번 기간 요약(읽기 전용) · 이번 기간 직접값(비우면 자동).
+// 옛 칸(totalLeave·leaveResetDate·expirationDate)은 숨은 칸으로 들고 다녀 저장 때 그대로 남긴다(되돌리기용).
+// 직접값 목록(leavePeriods)은 행의 data-leave-periods 에 — 저장(admin-logic.js)이 화면에서 설정을 통째로 다시 만들기 때문.
+
+/** 로컬 기준 오늘 'YYYY-MM-DD'. */
+export const localToday = () => {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+};
+
+/** 이번 기간 요약 문구 — '이번 기간 s~e · 법정 L + 추가 X = 총 T [자동]'. */
+export function leaveSummaryText(settings, asOf = localToday()) {
+    const ent = leaveEntitlement(settings, asOf);
+    if (ent.warn) return ent.warn;
+    const head = `이번 기간 ${ent.start}~${ent.end} · 법정 ${ent.legal} + 추가 ${ent.extra}`;
+    return ent.source === 'manual' ? `${head} → 총 ${ent.total} [직접]` : `${head} = 총 ${ent.total} [자동]`;
+}
+
+function autoLeaveFieldsHtml(settings, legacy) {
+    const asOf = localToday();
+    const ent = leaveEntitlement(settings, asOf);
+    const basis = settings.leaveBasis === 'fiscal' ? 'fiscal' : 'anniv';
+    const basisOptions = Object.entries(BASIS_LABEL).map(([v, l]) => `<option value="${v}" ${basis === v ? 'selected' : ''}>${escAttr(l)}</option>`).join('');
+    const manualVal = ent.source === 'manual' ? ent.total : '';
+    const range = manualRangeFor(ent);
+    return `
+            <div class="flex flex-col">
+                <label class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">연차 기준</label>
+                <select class="member-leave-basis w-24 p-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 rounded text-xs dark:text-gray-200 outline-none focus:border-blue-500" title="입사일 = 입사일마다 새 기간 · 회계연도 = 1/1~12/31(첫해 월차는 입사일부터 1년). 직급이 바뀌어도 저절로 바뀌지 않습니다">${basisOptions}</select>
+            </div>
+            <div class="flex flex-col">
+                <label class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">회사 추가(일)</label>
+                <input type="number" value="${escAttr(roundHalf(settings.extraLeave))}" min="0" step="0.5" class="member-extra-leave w-16 p-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 rounded text-xs text-center dark:text-gray-200 outline-none focus:border-blue-500" title="1년 이상 정기 연차에 매 기간 더합니다(첫해 월차에는 안 더함)">
+            </div>
+            <div class="flex flex-col">
+                <label class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">이번 기간 직접값</label>
+                <input type="number" value="${escAttr(manualVal)}" min="0" step="0.5" placeholder="자동" data-init="${escAttr(manualVal)}" data-s="${escAttr(range.s)}" data-e="${escAttr(range.e)}" class="member-period-total w-16 p-1.5 border border-amber-200 dark:border-amber-800 bg-white dark:bg-gray-800 rounded text-xs text-center dark:text-gray-200 outline-none focus:border-blue-500" title="이번 기간 총연차를 직접 정합니다. 비우면 자동 계산. 기간이 지나면 저절로 자동">
+            </div>
+            <span class="member-leave-summary text-[11px] text-gray-600 dark:text-gray-300 self-end pb-1.5">${escAttr(leaveSummaryText(settings, asOf))}</span>
+            <input type="hidden" class="member-total-leave" value="${escAttr(legacy.totalLeave)}">
+            <input type="hidden" class="member-leave-reset-date" value="${escAttr(legacy.leaveResetDate)}">
+            <input type="hidden" class="member-leave-expiration-date" value="${escAttr(legacy.expirationDate)}">`;
+}
+
+/** 행 화면값 → memberLeaveSettings 한 사람(저장·요약·옮기기 공용). 자동 대상이 아니면 옛 4칸만.
+ *  stored(선택): 저장 직전 서버(또는 화면을 열 때) 값. 이미 자동 대상이면 직접값 목록은 stored 를 쓰고,
+ *  이번 화면에서 직접값 칸을 고쳤을 때만(처음 그린 값 data-init 과 다를 때) 그 기간을 바꾼다 — 대장에서 바꾼 직접값을 덮지 않게. */
+export function readMemberLeaveSettings(item, asOf = localToday(), stored = null) {
+    const v = (sel) => { const el = item.querySelector(sel); return el ? el.value : ''; };
+    const base = {
+        joinDate: v('.member-join-date'),
+        totalLeave: Number(v('.member-total-leave')) || 0,
+        leaveResetDate: v('.member-leave-reset-date'),
+        expirationDate: v('.member-leave-expiration-date')
+    };
+    const ds = item.dataset || {};
+    if (ds.leaveAuto !== '1') return base;
+    const storedAuto = isAutoLeave(stored);
+    let periods = [];
+    if (storedAuto) periods = cleanPeriods(stored.leavePeriods);
+    else { try { periods = cleanPeriods(JSON.parse(ds.leavePeriods || '[]')); } catch (e) { periods = []; } }
+    const pt = item.querySelector('.member-period-total');
+    if (pt) {
+        const raw = String(pt.value || '').trim();
+        const init = String((pt.dataset && pt.dataset.init) || '').trim();
+        if (!storedAuto || raw !== init) {
+            periods = setManualPeriod(periods, asOf, pt.dataset.s, pt.dataset.e, raw === '' ? null : Number(raw));
+        }
+    }
+    return {
+        ...base,
+        leaveAuto: 1,
+        leaveBasis: v('.member-leave-basis') === 'fiscal' ? 'fiscal' : 'anniv',
+        extraLeave: roundHalf(v('.member-extra-leave')),
+        leavePeriods: periods
+    };
+}
+
+/** 입사일·기준·추가·직접값을 고칠 때 요약을 다시 쓴다. 직접값이 비어 있으면 그 칸의 기간(data-s/e)도 새 자동 기간으로. */
+export function refreshMemberLeaveSummary(item) {
+    if (!item || item.dataset.leaveAuto !== '1') return;
+    const asOf = localToday();
+    const pt = item.querySelector('.member-period-total');
+    const s = readMemberLeaveSettings(item, asOf);
+    if (pt && String(pt.value || '').trim() === '') {
+        const range = manualRangeFor(leaveEntitlement(s, asOf));
+        pt.dataset.s = range.s;
+        pt.dataset.e = range.e;
+    }
+    const notes = [];
+    if (pt && String(pt.value || '').trim() !== '' && !(isYmd(pt.dataset.s) && isYmd(pt.dataset.e))) notes.push('기간 없음 — 직접값 저장 안 됨');
+    const exEl = item.querySelector('.member-extra-leave');
+    const exRaw = exEl ? String(exEl.value || '').trim() : '';
+    if (exRaw !== '' && Number(exRaw) !== roundHalf(exRaw)) notes.push(`회사 추가 ${exRaw} → ${roundHalf(exRaw)}(0.5 단위 내림)`);
+    const out = item.querySelector('.member-leave-summary');
+    if (out) out.textContent = [leaveSummaryText(readMemberLeaveSettings(item, asOf), asOf), ...notes].join(' · ');
+}
+
+/** [연차 자동 계산으로 옮기기] 줄 — 재직자 중 자동이 아닌 사람이 있을 때만 보인다(화면 행 기준). */
+export function updateLeaveMigrateBar() {
+    const container = document.getElementById('team-groups-container');
+    if (!container) return;
+    let bar = document.getElementById('leave-auto-migrate-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'leave-auto-migrate-bar';
+        bar.className = 'hidden mb-4 p-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-900/20 flex flex-wrap items-center gap-3 text-sm';
+        bar.innerHTML = '<span class="leave-migrate-text text-gray-700 dark:text-gray-200"></span>'
+            + '<button type="button" id="leave-auto-migrate-btn" class="text-xs bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-2 rounded-md transition">연차 자동 계산으로 옮기기</button>';
+        container.parentNode.insertBefore(bar, container);
+    }
+    const n = [...container.querySelectorAll('.member-item')].filter(el => el.dataset.leaveAuto !== '1').length;
+    bar.classList.toggle('hidden', n === 0);
+    const text = bar.querySelector('.leave-migrate-text');
+    if (text) text.textContent = `연차를 예전 방식(총연차 직접)으로 쓰는 재직자 ${n}명 — 입사일로 자동 계산하게 옮길 수 있습니다(미리보기 후 [전체 저장]).`;
 }
 
 export function renderTeamGroups(teamGroups, memberWages, memberEmails, memberRoles, memberLeaveSettings = {}, memberRanks = {}, resignedMembers = {}, memberPositions = {}) {
@@ -228,6 +350,7 @@ export function renderTeamGroups(teamGroups, memberWages, memberEmails, memberRo
         `;
         container.appendChild(groupEl);
     });
+    updateLeaveMigrateBar();
 }
 
 // 🚪 퇴사자 별도 섹션 렌더. teamGroups 전체에서 resignedMembers에 있는 사람만 원 그룹과 함께 표시.

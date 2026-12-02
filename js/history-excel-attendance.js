@@ -136,14 +136,16 @@ export const downloadAttendanceExcel = (viewMode, key, format = 'xlsx') => {
 
 export const downloadLeaveLedgerExcel = (year, data) => {
     try {
-        const headers = ["이름", "총 연차", "기간 (리셋~만료)", "사용 개수", "잔여 연차", "사용 내역"];
-        const rows = data.map(row => [ row.member, row.total, row.periodText, row.used, row.remaining, row.history ]);
+        // 행 모양은 ui-history-leave.js renderLeaveSheet 의 rowData(js/lib/leave-entitle.js 로 계산)
+        const headers = ["이름", "기준", "법정", "추가", "총 연차", "구분", "기간", "사용", "잔여", "사용 내역"];
+        const rows = data.map(row => [ row.member, row.basisLabel || '-', row.legal ?? '', row.extra ?? '', row.total,
+            row.sourceLabel || '', row.periodText, row.used, row.remaining, row.history ]);
 
         const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, `${year}년 연차관리대장`);
 
-        worksheet['!cols'] = [ { wch: 10 }, { wch: 10 }, { wch: 25 }, { wch: 10 }, { wch: 10 }, { wch: 60 } ];
+        worksheet['!cols'] = [ { wch: 10 }, { wch: 9 }, { wch: 6 }, { wch: 6 }, { wch: 8 }, { wch: 8 }, { wch: 25 }, { wch: 8 }, { wch: 8 }, { wch: 60 } ];
         XLSX.writeFile(workbook, `${year}년_연차관리대장_${getTodayDateString()}.xlsx`);
         showToast('연차관리대장 엑셀 받기 완료');
     } catch (e) {

@@ -5,6 +5,7 @@ import { appState, appConfig, persistentLeaveSchedule, OTHER_LEAVE_TYPE, TIME_BA
 import { calculateDateDifference, getTodayDateString, calculateWorkingDays, getCurrentTime, isMemberActiveOn, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
+import { leaveSummary, leaveNthOf, legacyOptsFor, BASIS_LABEL } from './lib/leave-entitle.js?v=6c068e565bbc-e8da5e9a';
 
 // 근속연수 계산 헬퍼 함수 (#년 #개월 #일째)
 const calculateTenure = (joinDateStr) => {
@@ -34,132 +35,37 @@ const calculateTenure = (joinDateStr) => {
     return `${years}년 ${months}개월 ${days + 1}일째`;
 };
 
-// 근무 개월 수 계산 헬퍼
-const calculateMonthsWorked = (joinDateStr) => {
-    if (!joinDateStr || joinDateStr === '-') return 0;
-    const start = new Date(joinDateStr);
-    const now = new Date();
-    
-    let months = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
-    // 입사일(일자)이 지나지 않았으면 1개월 차감 (만근 기준)
-    if (now.getDate() < start.getDate()) {
-        months--;
-    }
-    return Math.max(0, months);
+// 연차 사용 내역 계산 — 총연차·기간·사용 집계는 js/lib/leave-entitle.js 한 벌(연차 관리 대장과 같은 계산).
+//   반환 모양은 예전 그대로(total·used·remaining·joinDate·leaveResetDate·expirationDate·isAutoCalculated·history 최신순).
+//   leaveResetDate/expirationDate 에는 계산된 이번 기간 시작/끝이 들어간다. source('auto'|'manual'|'legacy')·legal·extra·lapsed 추가.
+const leaveStatsOf = (memberName, asOf = getTodayDateString()) => {
+    const settings = (appConfig.memberLeaveSettings && appConfig.memberLeaveSettings[memberName]) || {};
+    // legacy(자동 아님): 연차 관리 대장과 같은 옵션(legacyOptsFor) — 기록 출처만 다르다(대장은 일일 기록까지 모은다)
+    return leaveSummary(settings, persistentLeaveSchedule.onLeaveMembers || [], memberName, asOf, legacyOptsFor(asOf));
 };
 
-// 연차 사용 내역 계산 & 자동 병합 로직
 export const calculateLeaveUsage = (memberName) => {
-    const leaveSettings = (appConfig.memberLeaveSettings && appConfig.memberLeaveSettings[memberName]) || { totalLeave: 15, joinDate: '-', leaveResetDate: '', expirationDate: '' };
-    let totalLeave = leaveSettings.totalLeave;
-    const joinDate = leaveSettings.joinDate;
-    const leaveResetDate = leaveSettings.leaveResetDate; 
-    const expirationDate = leaveSettings.expirationDate; 
-
-    let isAutoCalculated = false;
-
-    // 1순위: 관리자가 '적용 시작일'을 직접 설정한 경우 (우선 사용)
-    if (leaveResetDate && leaveResetDate !== '') {
-        isAutoCalculated = false;
-    } 
-    // 2순위: 12개월 미만 근속자인 경우 -> 근무 개월 수만큼 자동 부여
-    else if (joinDate && joinDate !== '-') {
-        const monthsWorked = calculateMonthsWorked(joinDate);
-        if (monthsWorked < 12) { 
-            totalLeave = monthsWorked; 
-            isAutoCalculated = true;
-        }
-    }
-
-    const rawHistory = (persistentLeaveSchedule.onLeaveMembers || [])
-        .filter(item => {
-            if (item.member !== memberName || item.type !== '연차') return false;
-            if (leaveResetDate && item.startDate < leaveResetDate) return false;
-            return true;
-        })
-        .sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''));
-
-    const mergedHistory = [];
-    if (rawHistory.length > 0) {
-        let current = {
-            ...rawHistory[0],
-            startDate: rawHistory[0].startDate,
-            endDate: rawHistory[0].endDate || rawHistory[0].startDate,
-            ids: [rawHistory[0].id] 
-        };
-        
-        let currentEndObj = new Date(current.endDate);
-
-        for (let i = 1; i < rawHistory.length; i++) {
-            const next = rawHistory[i];
-            const nextStartObj = new Date(next.startDate);
-            const nextEndObj = new Date(next.endDate || next.startDate);
-            
-            const dayAfterCurrentEnd = new Date(currentEndObj);
-            dayAfterCurrentEnd.setDate(dayAfterCurrentEnd.getDate() + 1);
-
-            if (nextStartObj <= dayAfterCurrentEnd) {
-                if (nextEndObj > currentEndObj) {
-                    currentEndObj = nextEndObj;
-                    current.endDate = next.endDate || next.startDate;
-                }
-                current.ids.push(next.id);
-            } else {
-                mergedHistory.push(current);
-                current = {
-                    ...next,
-                    startDate: next.startDate,
-                    endDate: next.endDate || next.startDate,
-                    ids: [next.id]
-                };
-                currentEndObj = new Date(current.endDate);
-            }
-        }
-        mergedHistory.push(current);
-    }
-
-    let realUsedCount = 0;
-    let cumulativeDays = 0;
-
-    const finalHistory = mergedHistory.map((item) => {
-        const days = calculateWorkingDays(item.startDate, item.endDate);
-        realUsedCount += days;
-        
-        const startNth = cumulativeDays + 1;
-        const endNth = cumulativeDays + days;
-        cumulativeDays += days;
-
-        const nthStr = (days > 1) ? `${startNth}~${endNth}` : `${startNth}`;
-
-        return {
-            ...item,
-            days,
-            nth: nthStr,
-            isMerged: item.ids.length > 1
-        };
-    });
-
+    const settings = (appConfig.memberLeaveSettings && appConfig.memberLeaveSettings[memberName]) || {};
+    const { ent, usage } = leaveStatsOf(memberName);
     return {
-        total: totalLeave,
-        used: realUsedCount,
-        remaining: totalLeave - realUsedCount,
-        joinDate: joinDate,
-        leaveResetDate: leaveResetDate, 
-        expirationDate: expirationDate, 
-        isAutoCalculated: isAutoCalculated, 
-        history: finalHistory.reverse() 
+        total: ent.total,
+        used: usage.used,
+        remaining: usage.remaining,
+        lapsed: usage.lapsed,
+        legal: ent.legal,
+        extra: ent.extra,
+        source: ent.source,
+        basis: ent.basis,
+        joinDate: settings.joinDate || '-',
+        leaveResetDate: ent.start,
+        expirationDate: ent.end,
+        isAutoCalculated: ent.source === 'auto' || !!ent.firstYear,
+        history: [...usage.history].reverse()
     };
 };
 
-/** 대시보드 근태 예정 — 그 연차(start~end)가 몇 번째인지 '3' 또는 '3~6'(내 연차관리의 '몇 번째'와 같은 계산). 못 찾으면 ''.
- *  붙은 연차는 calculateLeaveUsage 가 한 묶음으로 합치므로, 묶음 안의 위치만큼 더한다. */
-export const leaveNthLabel = (memberName, start, end) => {
-    const hit = calculateLeaveUsage(memberName).history.find(h => start >= h.startDate && start <= h.endDate);
-    const days = calculateWorkingDays(start, end || start);
-    if (!hit || !days) return '';
-    const n = parseInt(hit.nth, 10) + calculateWorkingDays(hit.startDate, start) - calculateWorkingDays(start, start);
-    return days > 1 ? `${n}~${n + days - 1}` : `${n}`;
-};
+/** 대시보드 근태 예정 — 그 연차(start~end)가 몇 번째인지 '3' 또는 '3~6'(내 연차관리의 '몇 번째'와 같은 계산). 못 찾으면 ''. */
+export const leaveNthLabel = (memberName, start, end) => leaveNthOf(leaveStatsOf(memberName).usage, start, end || start);
 
 // doneTasks(선택): 오늘 한 업무 — 정렬에만 쓴다. 칸 순서 = 누락 → 오늘 한 업무 → 나머지(각 묶음 안은 원래 순서).
 // 0(또는 값 없음)은 빈칸 + 흐린 placeholder 0 으로 보인다. 빈칸은 저장할 때 0 이다(listeners-form-quantity.js
@@ -543,7 +449,10 @@ export const renderLeaveTypeModalOptions = (leaveTypes = [], initialTab = 'setti
         const historyListEl = document.getElementById('status-history-list');
 
         if (totalEl) {
-            const autoCalcBadge = stats.isAutoCalculated ? '<span class="text-xs text-blue-500 block font-normal">(12개월 미만 자동 계산)</span>' : '';
+            const badgeText = stats.source === 'auto' ? `자동 계산 · ${BASIS_LABEL[stats.basis] || ''} 기준`
+                : stats.source === 'manual' ? '이번 기간 직접 입력'
+                : (stats.isAutoCalculated ? '12개월 미만 자동 계산' : '');
+            const autoCalcBadge = badgeText ? `<span class="text-xs text-blue-500 block font-normal">(${escapeHtml(badgeText)})</span>` : '';
             totalEl.innerHTML = `${escapeHtml(stats.total)}일 ${autoCalcBadge}`;
         }
         if (usedEl) usedEl.textContent = `${stats.used}일`;

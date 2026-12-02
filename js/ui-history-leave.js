@@ -1,13 +1,16 @@
 // === js/ui-history-leave.js ===
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { showToast, isMemberActiveOn, friendlyFirebaseError, escapeHtml, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast, isMemberActiveOn, friendlyFirebaseError, escapeHtml, showConfirm, showAlert, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ✅ 엑셀 변환 함수 불러오기
-import { downloadLeaveLedgerExcel } from './history-excel.js?v=53645652efb5-084171ab';
+import { downloadLeaveLedgerExcel } from './history-excel.js?v=d2ce419cf394-084171ab';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { histCan, histEditOk, histIsAdmin, histAdminOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+import { leaveSummary, leaveEntitlement, setManualPeriod, cleanPeriods, manualRangeFor, legacyOptsFor, BASIS_LABEL } from './lib/leave-entitle.js?v=6c068e565bbc-e8da5e9a';
+
+const SOURCE_LABEL = { auto: '자동', manual: '직접', legacy: '예전' };
 
 // 🔒 권한(2026-12-01): 연차 관리 창(등록·수정·삭제) = 근태 수정(data.editAttendance) · 총 연차 설정 저장 = 관리자만(규칙 mainConfig = isAdmin)
 const LEAVE_EDIT = 'data.editAttendance';
@@ -103,19 +106,21 @@ export async function initLeaveManagement() {
     await renderLeaveSheet();
 }
 
-/** 저장된 총연차(saveLeaveSettings 와 같은 기준 — 설정 없으면 15). */
-const savedTotalLeave = (member) => {
-    const config = fullLeaveConfig[member] || {};
-    return config.totalLeave !== undefined ? Number(config.totalLeave) : 15;
+/** 대장 기준일 — 고른 해가 올해면 오늘, 지난해면 그해 12/31, 다음 해면 1/1. */
+const asOfFor = (year) => {
+    const today = getTodayDateString();
+    const y = Number(today.slice(0, 4));
+    if (year === y) return today;
+    return year < y ? `${year}-12-31` : `${year}-01-01`;
 };
 
-/** 총연차 칸에 저장하지 않은 수정이 있는지. 숫자로 읽을 수 없는 칸은 저장에서도 빠지므로 세지 않는다. */
+/** 총연차 칸에 저장하지 않은 수정이 있는지(그린 값 data-orig 와 비교). 숫자로 읽을 수 없는 칸은 저장에서도 빠지므로 세지 않는다. */
 export function isLeaveDirty() {
     const inputs = document.querySelectorAll('.total-leave-input');
     for (const input of inputs) {
         const member = input.dataset.member;
         const val = parseFloat(input.value);
-        if (member && !isNaN(val) && val !== savedTotalLeave(member)) return true;
+        if (member && !isNaN(val) && val !== Number(input.dataset.orig)) return true;
     }
     return false;
 }
@@ -170,31 +175,40 @@ export async function renderLeaveSheet() {
 
     try {
         const members = await fetchAllMembers();
-        await fetchLeaveSettings(); 
-        const usageData = await fetchLeaveUsage(currentYear); 
+        await fetchLeaveSettings();
+        const usageData = await fetchLeaveUsage(currentYear, members);
 
         let rowData = members.map(member => {
             const config = fullLeaveConfig[member] || {};
-            const total = config.totalLeave !== undefined ? Number(config.totalLeave) : 15;
-            
+            const { ent, usage } = usageData[member];
+            const total = ent.total;
+
             // 입사일 정보 추가 (없으면 맨 뒤로 밀리도록 처리)
             const joinDate = config.joinDate || '9999-12-31';
 
-            const resetDate = config.leaveResetDate || '';
-            const expireDate = config.expirationDate || '';
             let periodText = '-';
             let periodClass = 'text-gray-400';
-
-            if (resetDate && expireDate) {
-                periodText = `${resetDate} ~ ${expireDate}`;
+            if (ent.start || ent.end) {
+                periodText = `${ent.start || ''} ~ ${ent.end || ''}`.trim();
                 periodClass = 'text-gray-600 font-mono text-xs';
             }
 
-            const used = usageData[member] ? usageData[member].count : 0;
-            const remaining = total - used;
-            const history = usageData[member] ? usageData[member].dates.join(', ') : '-';
+            const used = usage.used;
+            const remaining = usage.remaining;
+            const short = (d) => d.substring(2).replace(/-/g, '.');
+            const labels = usage.history.filter(h => h.days > 0).map(h => {
+                if (h.startDate === h.endDate) return short(h.startDate) + (h.days < 1 ? '(반)' : '');
+                return `${short(h.startDate)}~${short(h.endDate)}`;
+            });
+            const history = labels.length ? labels.join(', ') : '-';
+            const source = ent.source;
+            const sourceLabel = SOURCE_LABEL[source] || '';
+            const basisLabel = BASIS_LABEL[ent.basis] || '';
+            const range = manualRangeFor(ent);   // 총연차를 고치면 직접값이 될 기간(회계연도 첫해는 그해 12/31 까지)
 
-            return { member, total, periodText, used, remaining, history, periodClass, config, joinDate };
+            return { member, total, period: periodText, periodText, used, remaining, history, periodClass, config, joinDate,
+                source, sourceLabel, basisLabel, legal: source === 'legacy' ? '' : ent.legal, extra: source === 'legacy' ? '' : ent.extra,
+                lapsed: usage.lapsed, s: range.s, e: range.e, warn: ent.warn || '' };
         });
 
         // 정렬 적용 (입사일 등)
@@ -211,7 +225,7 @@ export async function renderLeaveSheet() {
                 if (typeof valA === 'number' && typeof valB === 'number') {
                     return sortState.dir === 'asc' ? valA - valB : valB - valA;
                 }
-                
+
                 valA = String(valA).toLowerCase();
                 valB = String(valB).toLowerCase();
                 if (valA < valB) return sortState.dir === 'asc' ? -1 : 1;
@@ -224,7 +238,7 @@ export async function renderLeaveSheet() {
         lastRenderedLeaveData = rowData;
 
         tbody.innerHTML = '';
-        
+
         if (rowData.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6" class="px-6 py-4 text-center text-gray-500">등록된 직원이 없습니다.</td></tr>';
             return;
@@ -234,17 +248,31 @@ export async function renderLeaveSheet() {
         rowData.forEach(row => {
             const tr = document.createElement('tr');
             tr.className = "hover:bg-gray-50 transition-colors";
-            
+
             let remainColor = 'text-gray-700';
             if (row.remaining < 0) remainColor = 'text-red-600 font-bold';
             else if (row.remaining <= 3) remainColor = 'text-orange-500 font-bold';
             else remainColor = 'text-green-600 font-bold';
 
+            // 자동 계산 대상: 법정·추가·기준 + [자동]/[직접] 배지. 직접값이면 관리자에게 [자동으로] 되돌리기.
+            const badgeCls = row.source === 'manual' ? 'bg-amber-50 text-amber-700 border-amber-200'
+                : row.source === 'auto' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-gray-50 text-gray-500 border-gray-200';
+            const detail = row.source === 'legacy' ? row.warn
+                : `법정 ${row.legal} + 추가 ${row.extra}${row.basisLabel ? ' · ' + row.basisLabel + ' 기준' : ''}${row.lapsed ? ' · 소멸 ' + row.lapsed : ''}`;
+            const toAutoBtn = admin && row.source === 'manual'
+                ? `<button type="button" class="reset-leave-auto-btn text-[11px] text-blue-600 hover:underline ml-1" data-member="${escapeHtml(row.member)}">자동으로</button>` : '';
+            const editTitle = !admin ? ' readonly title="총 연차 설정은 관리자만 바꿀 수 있습니다"'
+                : row.source === 'legacy' ? '' : ' title="고치면 이번 기간만 직접값이 됩니다(기간이 지나면 저절로 자동)"';
+
             tr.innerHTML = `
                 <td class="px-6 py-3 font-medium text-gray-900 border-b border-gray-100">${escapeHtml(row.member)}</td>
                 <td class="px-6 py-3 text-center border-b border-gray-100">
-                    <input type="number" class="w-20 text-center border border-gray-300 rounded px-2 py-1 focus:ring-2 focus:ring-blue-500 outline-none total-leave-input font-bold text-blue-600" 
-                           data-member="${escapeHtml(row.member)}" value="${escapeHtml(row.total)}" min="0" step="0.5"${admin ? '' : ' readonly title="총 연차 설정은 관리자만 바꿀 수 있습니다"'}>
+                    <input type="number" class="w-20 text-center border border-gray-300 rounded px-2 py-1 focus:ring-2 focus:ring-blue-500 outline-none total-leave-input font-bold text-blue-600"
+                           data-member="${escapeHtml(row.member)}" data-orig="${escapeHtml(row.total)}" data-mode="${escapeHtml(row.source)}" data-s="${escapeHtml(row.s || '')}" data-e="${escapeHtml(row.e || '')}" value="${escapeHtml(row.total)}" min="0" step="0.5"${editTitle}>
+                    <div class="mt-1 text-[11px] text-gray-500 whitespace-nowrap">
+                        <span class="px-1 rounded border ${badgeCls}">${escapeHtml(row.sourceLabel)}</span>${toAutoBtn}
+                        ${detail ? `<span class="block">${escapeHtml(detail)}</span>` : ''}
+                    </div>
                 </td>
                 <td class="px-6 py-3 text-center border-b border-gray-100 ${row.periodClass}">
                     ${escapeHtml(row.periodText)}
@@ -267,6 +295,9 @@ export async function renderLeaveSheet() {
                 const member = e.currentTarget.dataset.member;
                 openLeaveManager(member);
             });
+        });
+        tbody.querySelectorAll('.reset-leave-auto-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => resetLeaveToAuto(e.currentTarget.dataset.member));
         });
 
     } catch (e) {
@@ -574,11 +605,12 @@ async function fetchLeaveSettings() {
 }
 
 /**
- * 연차 사용 내역 집계 로직
+ * 연차 사용 내역 집계 — 기록은 예전처럼 세 곳에서 모은다(중앙 leaveSchedule + 일일 기록 + 메모리, id 로 중복 제거).
+ * 총연차·기간·집계는 js/lib/leave-entitle.js(내 연차관리와 같은 계산). → { 이름: { ent, usage } }
  */
-async function fetchLeaveUsage(year) {
+async function fetchLeaveUsage(year, members) {
     let allLeavesMap = new Map();
-    
+
     const generateKey = (l) => {
         const targetDate = l.startDate || l.date || (l.startTime ? l.startTime.substring(0, 10) : 'nodate');
         return l.id ? l.id : `${l.member}_${l.type}_${targetDate}_${l.endDate||''}`;
@@ -590,7 +622,7 @@ async function fetchLeaveUsage(year) {
         const snap = await getDoc(docRef);
         if (snap.exists() && snap.data().onLeaveMembers) {
             snap.data().onLeaveMembers.forEach(l => {
-                allLeavesMap.set(generateKey(l), l); 
+                allLeavesMap.set(generateKey(l), l);
             });
         }
     } catch (e) {
@@ -616,82 +648,13 @@ async function fetchLeaveUsage(year) {
     }
 
     const allLeaves = Array.from(allLeavesMap.values());
-    const usage = {}; 
-
-    allLeaves.forEach(record => {
-        if (record.type && (record.type.includes('연차') || record.type.includes('반차'))) {
-            const name = record.member;
-            
-            const memberConfig = fullLeaveConfig[name] || {};
-            const resetDate = memberConfig.leaveResetDate || '';
-            const expireDate = memberConfig.expirationDate || '';
-
-            let isMatch = false;
-
-            const recordDate = record.startDate || record.date || (record.startTime ? record.startTime.substring(0, 10) : '');
-
-            if (recordDate && recordDate.startsWith(String(year))) {
-                isMatch = true;
-            }
-            
-            if (!isMatch && resetDate && expireDate) {
-                if (recordDate >= resetDate && recordDate <= expireDate) {
-                    if (resetDate.startsWith(String(year)) || expireDate.startsWith(String(year))) {
-                        isMatch = true;
-                    }
-                }
-            }
-
-            // ★ 연차 사용기한(적용 시작일) 이전 내역은 정리 대상 — 같은 연도라도 집계에서 제외
-            if (isMatch && resetDate && recordDate && recordDate < resetDate) {
-                isMatch = false;
-            }
-
-            if (!isMatch) return;
-
-            if (!usage[name]) usage[name] = { count: 0, dates: [] };
-
-            let days = 0;
-            let label = "";
-
-            const displayDate = recordDate.substring(2).replace(/-/g, '.');
-            const displayEndDate = record.endDate ? record.endDate.substring(2).replace(/-/g, '.') : '';
-
-            if (record.type.includes('반차')) {
-                days = 0.5;
-                label = `${displayDate}(반)`;
-            } else {
-                if (record.endDate && record.endDate !== recordDate) {
-                    const start = new Date(recordDate); 
-                    const end = new Date(record.endDate);
-                    
-                    let diffDays = 0;
-                    for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
-                        const dayOfWeek = dt.getDay();
-                        if (dayOfWeek !== 0 && dayOfWeek !== 6) { 
-                            diffDays++; 
-                        }
-                    }
-                    if (diffDays === 0) diffDays = 1; 
-                    
-                    days = diffDays;
-                    label = `${displayDate}~${displayEndDate}`; 
-                } else {
-                    days = 1; 
-                    label = displayDate; 
-                }
-            }
-
-            usage[name].count += days;
-            usage[name].dates.push({ fullDate: recordDate, label: label });
-        }
+    const asOf = asOfFor(year);
+    // 예전 방식(자동 아님)은 내 연차관리와 같은 옵션 — 빈 기간은 고른 해, 만료일이 없으면 시작 = max(적용 시작일, 1/1)
+    const opts = legacyOptsFor(asOf);
+    const usage = {};
+    (members || []).forEach(name => {
+        usage[name] = leaveSummary(fullLeaveConfig[name] || {}, allLeaves, name, asOf, opts);
     });
-
-    Object.keys(usage).forEach(key => {
-        usage[key].dates.sort((a, b) => a.fullDate.localeCompare(b.fullDate));
-        usage[key].dates = usage[key].dates.map(item => item.label);
-    });
-
     return usage;
 }
 
@@ -701,7 +664,7 @@ async function renderLeaveSheetKeepingEdits() {
     document.querySelectorAll('.total-leave-input').forEach(input => {
         const member = input.dataset.member;
         const val = parseFloat(input.value);
-        if (member && !isNaN(val) && val !== savedTotalLeave(member)) pending[member] = input.value;
+        if (member && !isNaN(val) && val !== Number(input.dataset.orig)) pending[member] = input.value;
     });
     await renderLeaveSheet();
     document.querySelectorAll('.total-leave-input').forEach(input => {
@@ -714,13 +677,15 @@ async function saveLeaveSettings() {
     if (!histAdminOk()) return;
     const inputs = document.querySelectorAll('.total-leave-input');
 
-    // 바뀐 사람 — 화면을 열 때 읽은 값과 다른 칸만(isLeaveDirty 와 같은 기준: 설정 없으면 15).
-    // 설정이 없는 사람(화면 15)을 저장할 때마다 15 로 써 넣지 않게 한다.
+    // 바뀐 사람 — 화면에 그린 값(data-orig)과 다른 칸만(isLeaveDirty 와 같은 기준).
+    //   예전 방식(legacy) = totalLeave, 자동 계산 대상 = 그 기간(data-s~data-e) 직접값(leavePeriods)
     const desired = {};
     inputs.forEach(input => {
         const member = input.dataset.member;
         const val = parseFloat(input.value);
-        if (member && !isNaN(val) && val !== savedTotalLeave(member)) desired[member] = val;
+        if (member && !isNaN(val) && val !== Number(input.dataset.orig)) {
+            desired[member] = { val, mode: input.dataset.mode || 'legacy', s: input.dataset.s || '', e: input.dataset.e || '' };
+        }
     });
 
     const btn = document.getElementById('save-leave-settings-btn');
@@ -731,19 +696,30 @@ async function saveLeaveSettings() {
     try {
         const docRef = doc(State.db, 'artifacts', 'team-work-logger-v2', 'config', 'mainConfig');
 
-        // 저장 직전 서버 설정을 다시 읽어, 바뀐 사람의 totalLeave 만 보낸다(서버가 이미 같은 값이면 뺀다).
+        // 저장 직전 서버 설정을 다시 읽어, 바뀐 사람의 totalLeave(또는 leavePeriods)만 보낸다(서버가 이미 같은 값이면 뺀다).
         // 예전엔 화면을 열 때 받은 설정 전체를 다시 써서, 그 사이 다른 곳에서 바꾼 입사일·기간 등이 옛 값으로 돌아갔다.
-        // (merge 쓰기는 중첩 필드도 합치므로 { 사람: { totalLeave } } 만 보내면 나머지 필드는 그대로다)
+        // (merge 쓰기는 중첩 필드도 합치므로 { 사람: { totalLeave } } 만 보내면 나머지 필드는 그대로다. 배열 leavePeriods 는 통째로 바뀐다)
         const snap = await getDoc(docRef);
         const server = (snap.exists() && snap.data().memberLeaveSettings) || {};
+        const asOf = asOfFor(currentYear);
         const changed = {};
-        Object.entries(desired).forEach(([member, val]) => {
-            if ((server[member] || {}).totalLeave !== val) changed[member] = { totalLeave: val };
+        const skipped = [];
+        Object.entries(desired).forEach(([member, d]) => {
+            const sv = server[member] || {};
+            // 그 사이 자동 전환 여부가 바뀌었으면 건너뛴다(자동인데 입사일이 없으면 예전 방식 = totalLeave)
+            if ((d.mode === 'legacy') !== (leaveEntitlement(sv, asOf, legacyOptsFor(asOf)).source === 'legacy')) { skipped.push(member); return; }
+            if (d.mode === 'legacy') {
+                if (sv.totalLeave !== d.val) changed[member] = { totalLeave: d.val };
+                return;
+            }
+            const next = setManualPeriod(sv.leavePeriods, asOf, d.s, d.e, d.val);
+            if (JSON.stringify(next) !== JSON.stringify(cleanPeriods(sv.leavePeriods))) changed[member] = { leavePeriods: next };
         });
+        if (skipped.length) showToast(`다른 곳에서 연차 방식이 바뀐 ${skipped.length}명은 저장하지 않았습니다 — 새로고침 후 다시`, true);
 
         if (Object.keys(changed).length === 0) {
             fullLeaveConfig = server;
-            showToast("변경 사항이 없습니다.");
+            if (!skipped.length) showToast("변경 사항이 없습니다.");
             await renderLeaveSheet();   // 서버 값으로 다시 그려 미저장 표시(isLeaveDirty)를 푼다
             return;
         }
@@ -756,13 +732,36 @@ async function saveLeaveSettings() {
         Object.entries(changed).forEach(([member, v]) => { merged[member] = { ...(server[member] || {}), ...v }; });
         fullLeaveConfig = merged;
         showToast("총 연차 설정이 저장되었습니다.");
-        
-        await renderLeaveSheet(); 
+
+        await renderLeaveSheet();
     } catch (e) {
         console.error("Save settings error:", e);
         showToast("설정 저장 실패 — " + friendlyFirebaseError(e), true);
     } finally {
         btn.disabled = false;
         btn.innerHTML = originalText;
+    }
+}
+
+/** [자동으로] — 이번 기간 직접값을 빼서 자동 계산으로 돌린다(관리자만). 저장 직전 서버를 다시 읽어 그 사람 leavePeriods 만 보낸다. */
+async function resetLeaveToAuto(member) {
+    if (!histAdminOk()) return;
+    if (!member) return;
+    if (!(await showConfirm(`${member} · 이번 기간 직접 입력한 총연차를 지우고 자동 계산으로 돌립니다.`, { title: '자동 계산으로', okText: '자동으로' }))) return;
+    try {
+        const docRef = doc(State.db, 'artifacts', 'team-work-logger-v2', 'config', 'mainConfig');
+        const snap = await getDoc(docRef);
+        const server = (snap.exists() && snap.data().memberLeaveSettings) || {};
+        const sv = server[member] || {};
+        const next = setManualPeriod(sv.leavePeriods, asOfFor(currentYear), '', '', null);
+        if (JSON.stringify(next) !== JSON.stringify(cleanPeriods(sv.leavePeriods))) {
+            await setDoc(docRef, { memberLeaveSettings: { [member]: { leavePeriods: next } } }, { merge: true });
+            showToast('자동 계산으로 돌렸습니다.');
+        }
+        fullLeaveConfig = { ...server, [member]: { ...sv, leavePeriods: next } };
+        await renderLeaveSheetKeepingEdits();
+    } catch (e) {
+        console.error("Reset leave error:", e);
+        showToast("저장 실패 — " + friendlyFirebaseError(e), true);
     }
 }

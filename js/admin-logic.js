@@ -1,6 +1,6 @@
 // === js/admin-logic.js ===
 import { cleanPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { getAllDashboardDefinitions, readMenuItem } from './admin-ui.js?v=bd83eeb348a6-6be52dcb';
+import { getAllDashboardDefinitions, readMenuItem, readMemberLeaveSettings, localToday } from './admin-ui.js?v=4adca2c39e28-2558d4d1';
 import { withBuiltinMenus } from './menu-catalog.js?v=3eab020152a4-bda14b1d';
 import { buildResignedEmails } from './lib/resigned-emails.js?v=8d914278963b-7abcef2d';
 import { resolve as resolvePerm, menuNamesFor } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
@@ -51,7 +51,7 @@ export function detectEmailRenames(currentConfig, permModel) {
 /** permModel: 권한 화면 모델. 없으면 권한 칸을 저장 전 값 그대로 둔다(메뉴 미리보기용 호출 등) — 이때 저장은 admin.js 가 막는다.
  *  taskInfo: 객체를 주면 업무 이름 변경·삭제 결과를 채운다 { renames, reused, deleted, purged } (저장 확인창용 —
  *  deleted·purged 는 js/lib/task-config-sync.js deletedTasks·purgeDeletedTasks 결과). 반환값은 예전처럼 설정 하나. */
-export function collectConfigFromDOM(currentConfig, permModel = null, taskInfo = null) {
+export function collectConfigFromDOM(currentConfig, permModel = null, taskInfo = null, leaveBase = null) {
     // ⚠️ 아래 목록에 없는 설정도 그대로 보존해야 한다.
     //    saveAppConfig 는 문서를 통째로 덮어쓰므로(merge 아님), 여기서 빠뜨린 키는
     //    관리자 설정을 한 번 저장하는 순간 Firestore에서 사라진다.
@@ -94,6 +94,16 @@ export function collectConfigFromDOM(currentConfig, permModel = null, taskInfo =
 
     const emailCheck = new Map();
     let duplicateEmailError = null;
+    // 연차: 옛 4칸 + 자동 계산 칸(leaveAuto·leaveBasis·extraLeave·leavePeriods)을 행 화면값·data 속성에서 읽는다(admin-ui.js readMemberLeaveSettings).
+    //   설정을 화면에서 통째로 다시 만들기 때문에, 저장된 값(leaveBase = 저장 직전 서버 값, 없으면 currentConfig)에 읽은 값을 얹어
+    //   화면에 없는 칸도 남긴다. 직접값 목록은 저장된 값 + 이번 화면에서 바꾼 직접값만(대장에서 바꾼 직접값을 덮지 않게).
+    const leaveAsOf = localToday();
+    const leaveStored = leaveBase || (currentConfig && currentConfig.memberLeaveSettings) || {};
+    const leaveOf = (memberItem, memberName) => {
+        const orig = (memberItem.dataset && memberItem.dataset.origName) || memberName;
+        const stored = Object.prototype.hasOwnProperty.call(leaveStored, orig) ? leaveStored[orig] : null;
+        return { ...(stored || {}), ...readMemberLeaveSettings(memberItem, leaveAsOf, stored) };
+    };
 
     document.querySelectorAll('#menu-categories-container .menu-category-card').forEach(categoryCard => {
         const categoryNameInput = categoryCard.querySelector('.menu-category-name');
@@ -122,10 +132,6 @@ export function collectConfigFromDOM(currentConfig, permModel = null, taskInfo =
             const memberWage = Number(memberItem.querySelector('.member-wage').value) || 0;
             const memberRank = memberItem.querySelector('.member-rank')?.value || '사원'; 
 
-            const joinDate = memberItem.querySelector('.member-join-date').value;
-            const totalLeave = Number(memberItem.querySelector('.member-total-leave').value) || 0;
-            const leaveResetDate = memberItem.querySelector('.member-leave-reset-date').value;
-            const expirationDate = memberItem.querySelector('.member-leave-expiration-date').value;
             const resignDate = memberItem.querySelector('.member-resign-date')?.value || '';
 
             if (!memberName) return;
@@ -138,12 +144,7 @@ export function collectConfigFromDOM(currentConfig, permModel = null, taskInfo =
             // 퇴사일이 입력된 팀원만 퇴사 명단에 기록(데이터는 그대로 보존, 화면에서만 비활성)
             if (resignDate) newConfig.resignedMembers[memberName] = resignDate;
 
-            newConfig.memberLeaveSettings[memberName] = {
-                joinDate: joinDate,
-                totalLeave: totalLeave,
-                leaveResetDate: leaveResetDate,
-                expirationDate: expirationDate 
-            };
+            newConfig.memberLeaveSettings[memberName] = leaveOf(memberItem, memberName);
 
             if (memberEmail) {
                 const emailLower = memberEmail.toLowerCase();
@@ -167,10 +168,6 @@ export function collectConfigFromDOM(currentConfig, permModel = null, taskInfo =
         const memberEmail = memberItem.querySelector('.member-email').value.trim();
         const memberWage = Number(memberItem.querySelector('.member-wage').value) || 0;
         const memberRank = memberItem.querySelector('.member-rank')?.value || '사원';
-        const joinDate = memberItem.querySelector('.member-join-date').value;
-        const totalLeave = Number(memberItem.querySelector('.member-total-leave').value) || 0;
-        const leaveResetDate = memberItem.querySelector('.member-leave-reset-date').value;
-        const expirationDate = memberItem.querySelector('.member-leave-expiration-date').value;
         const resignDate = memberItem.querySelector('.member-resign-date')?.value || '';
 
         // 원래 소속 그룹으로 되돌림(그룹이 삭제됐으면 복원 생성해 데이터 보존)
@@ -182,7 +179,7 @@ export function collectConfigFromDOM(currentConfig, permModel = null, taskInfo =
         newConfig.memberRanks[memberName] = memberRank;
         const memberPosition = cleanPosition(memberItem.querySelector('.member-position')?.value);
         newConfig.memberPositions[memberName] = memberPosition;
-        newConfig.memberLeaveSettings[memberName] = { joinDate, totalLeave, leaveResetDate, expirationDate };
+        newConfig.memberLeaveSettings[memberName] = leaveOf(memberItem, memberName);   // 퇴사자도 자동 계산 칸 보존
 
         if (memberEmail) {
             const emailLower = memberEmail.toLowerCase();

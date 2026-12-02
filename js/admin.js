@@ -12,6 +12,7 @@ import { getPermModel } from './admin-perm.js?v=9bda928e083d-2ccac909';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { ensureTaskIds, newTaskId, isSystemTaskId, SYSTEM_TASKS, taskIdOf } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { planTaskWidget, widgetTaskChoices, duplicateTasks, migrateDashboardTaskItems, taskWidgetId } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';
+import { isAutoLeave, planLeaveMigration, BASIS_LABEL } from './lib/leave-entitle.js?v=6c068e565bbc-e8da5e9a';
 
 import {
     renderAdminUI,
@@ -32,14 +33,18 @@ import {
     loadMenuPageList,
     findDeadMenuItems,
     countNamelessMenuRows,
-    MOVE_BTNS
-} from './admin-ui.js?v=bd83eeb348a6-6be52dcb';
+    MOVE_BTNS,
+    readMemberLeaveSettings,
+    refreshMemberLeaveSummary,
+    updateLeaveMigrateBar,
+    localToday
+} from './admin-ui.js?v=4adca2c39e28-2558d4d1';
 
 import {
     collectConfigFromDOM,
     validateConfig,
     detectEmailRenames
-} from './admin-logic.js?v=dcc9d337534d-a1d8f3c6';
+} from './admin-logic.js?v=3eb3dd66ef11-c614bb52';
 
 let db, auth;
 let appConfig = {};
@@ -290,6 +295,13 @@ function setupEventListeners() {
     });
 
     document.body.addEventListener('click', handleDynamicClicks);
+    // 연차 자동 계산 행 — 입사일·기준·추가·직접값을 고치면 이번 기간 요약을 다시 쓴다
+    document.body.addEventListener('input', (e) => {
+        const t = e.target;
+        if (t && t.matches && t.matches('.member-join-date, .member-leave-basis, .member-extra-leave, .member-period-total')) {
+            refreshMemberLeaveSummary(t.closest('.member-item'));
+        }
+    });
     // 업무 등록 관리 탭을 열 때 업무 줄의 '쓰이는 곳' 칩을 지금 화면 기준으로 맞춘다(다른 탭에서 고정·처리량·위젯·원가를 바꿨을 수 있다).
     //   미리보기를 못 만들면(다른 탭 입력 오류) 알리지 않고 그대로 둔다 — 탭만 옮겨도 경고창이 뜨지 않게.
     document.addEventListener('admin-tab-changed', (e) => {
@@ -348,6 +360,7 @@ async function prepareLeaveCleanup(oldConfig, newConfig) {
     const changedMembers = Object.keys(newSettings).filter(member => {
         const oldS = oldSettings[member] || {};
         const newS = newSettings[member] || {};
+        if (isAutoLeave(newS)) return false;   // 연차 자동 계산 대상은 기간이 저절로 넘어가므로 기록을 지우지 않는다
         return (oldS.leaveResetDate || '') !== (newS.leaveResetDate || '') ||
                (oldS.expirationDate || '') !== (newS.expirationDate || '');
     });
@@ -420,7 +433,8 @@ async function handleSaveAll() {
         const permModel = renameEmails(uiModel, renames);
         const autoCount = autoAssignedCount(permModel);
         const taskInfo = {};
-        const newConfig = collectConfigFromDOM(appConfig, permModel, taskInfo);
+        // 연차 설정은 저장 직전 서버 값 위에 얹는다(그 사이 연차 관리 대장에서 바꾼 직접값·모르는 칸을 덮지 않게)
+        const newConfig = collectConfigFromDOM(appConfig, permModel, taskInfo, await readServerLeaveSettings());
         validateConfig(newConfig);
         // 같은 업무가 여러 그룹에 있으면 알린다(막지는 않는다 — 일부러 두 그룹에 둔 경우도 있다)
         const dups = duplicateTasks(newConfig.taskGroups);
@@ -552,6 +566,16 @@ function taskRenameMessage(info, beforeCfg) {
 }
 
 /** 서버의 지금 permRev(없으면 0). 캐시가 아니라 서버에서 읽는다 — 못 읽으면 예외(저장하지 않는다). */
+async function readServerLeaveSettings() {
+    try {
+        const snap = await getDocFromServer(doc(db, 'artifacts', 'team-work-logger-v2', 'config', 'mainConfig'));
+        return snap.exists() ? ((snap.data() || {}).memberLeaveSettings || {}) : {};
+    } catch (e) {
+        console.warn('연차 설정 서버 값을 못 읽음 — 화면을 열 때 값 기준으로 저장', e);
+        return null;
+    }
+}
+
 async function readServerPermRev() {
     const snap = await getDocFromServer(doc(db, 'artifacts', 'team-work-logger-v2', 'config', 'mainConfig'));
     return snap.exists() ? (Number((snap.data() || {}).permRev) || 0) : 0;
@@ -684,9 +708,55 @@ function handleMoveClick(btn) {
     btn.focus();
 }
 
+// [연차 자동 계산으로 옮기기] — 재직자 행 중 자동이 아닌 사람을 미리보기로 보여 주고, 확인하면 화면 행만 바꾼다.
+// 실제 쓰기는 [전체 저장](handleSaveAll → collectConfigFromDOM). 옛 칸(totalLeave·적용 시작일·만료일)은 그대로 남는다.
+async function migrateLeaveAuto() {
+    const today = localToday();
+    const rows = [...document.querySelectorAll('#team-groups-container .member-item')].filter(el => el.dataset.leaveAuto !== '1');
+    const items = rows.map(el => {
+        const name = el.querySelector('.member-name')?.value.trim() || '';
+        const rank = el.querySelector('.member-rank')?.value || '사원';
+        return { el, name, plan: planLeaveMigration(readMemberLeaveSettings(el, today), rank, today) };
+    }).filter(x => x.name);
+    if (!items.length) return;
+    const lineOf = ({ name, plan: p }) => p.ok
+        ? `· ${name}: 지금 ${p.before} → 법정 ${p.legal} + 추가 ${p.extra} = 총 ${p.total} (${BASIS_LABEL[p.basis]} 기준${p.source === 'manual' ? ', 이번 기간 직접값' : ''})${p.note ? ' — ' + p.note : ''}`
+        : `· ${name}: 건너뜀 — ${p.note}`;
+    // 저장 총연차를 안 남기는 사람(지금 기간이 끝났거나 없음)·건너뛰는 사람은 아래에 따로 모아 보인다
+    const normal = items.filter(x => x.plan.ok && !x.plan.attention).map(lineOf);
+    const watch = items.filter(x => !x.plan.ok || x.plan.attention).map(lineOf);
+    const lines = [...normal, ...(watch.length ? ['', `⚠ 확인 필요 ${watch.length}명 — 저장 총연차를 이번 기간에 남기지 않거나 옮기지 못함`, ...watch] : [])];
+    const okCount = items.filter(x => x.plan.ok).length;
+    if (!okCount) { showAlert(lines.join('\n'), { title: '옮길 수 있는 사람이 없습니다', isError: true }); return; }
+    const ok = await showConfirm(`${lines.join('\n')}\n\n화면에만 반영합니다 — [전체 저장]을 눌러야 저장됩니다.\n(예전 총연차·적용 시작일·만료일 값은 지우지 않고 남깁니다)`,
+        { title: `연차 자동 계산으로 옮기기 (${okCount}명)`, okText: '옮기기' });
+    if (!ok) return;
+    items.filter(x => x.plan.ok).forEach(({ el, name, plan }) => {
+        const v = (sel) => el.querySelector(sel)?.value || '';
+        // 행을 같은 함수로 다시 그린다 — 화면에서 고친(저장 전) 이름·이메일·급여·직급·직책·퇴사일은 그대로 옮긴다
+        const maps = {
+            memberWages: { [name]: Number(v('.member-wage')) || 0 },
+            memberEmails: { [name]: v('.member-email').trim() },
+            memberRanks: { [name]: v('.member-rank') || '사원' },
+            memberPositions: { [name]: v('.member-position') },
+            memberLeaveSettings: { [name]: plan.settings },
+            resignedMembers: v('.member-resign-date') ? { [name]: v('.member-resign-date') } : {}
+        };
+        const tmp = document.createElement('div');
+        tmp.innerHTML = buildMemberItemHtml(name, maps, el.dataset.groupName || '').trim();
+        const row = tmp.firstElementChild;
+        if (el.dataset.origName) row.dataset.origName = el.dataset.origName;   // 저장 때 원래 이름의 저장값을 찾는 열쇠
+        el.replaceWith(row);
+    });
+    setAdminDirty(true);
+    updateLeaveMigrateBar();
+}
+
 function handleDynamicClicks(e) {
     const moveBtn = e.target.closest && e.target.closest('.move-up-btn, .move-down-btn');
     if (moveBtn) { handleMoveClick(moveBtn); return; }
+
+    if (e.target.closest && e.target.closest('#leave-auto-migrate-btn')) { migrateLeaveAuto(); return; }
 
     // 🚪 퇴사자 섹션 접기/펼치기 (기본 접힘)
     const resignedToggle = e.target.closest('#resigned-toggle-btn');
@@ -835,11 +905,13 @@ function handleDynamicClicks(e) {
         // 기존 행과 같은 함수로 그린다. member-wage 는 월 기본급(저장 후 ÷209 = 시급)이라
         // 예전처럼 알바 시급을 기본값으로 넣으면 시급이 수십 원이 됐다 → 기본급 0 으로 시작.
         const newName = '새 팀원';
-        const maps = { memberLeaveSettings: { [newName]: { joinDate: today, totalLeave: 15, leaveResetDate: today } } };
+        // 새 팀원은 연차 자동 계산(입사일 기준)으로 시작한다
+        const maps = { memberLeaveSettings: { [newName]: { joinDate: today, leaveAuto: 1, leaveBasis: 'anniv', extraLeave: 0, leavePeriods: [] } } };
         const tmp = document.createElement('div');
         tmp.innerHTML = buildMemberItemHtml(newName, maps, groupName).trim();
         const newMemberEl = tmp.firstElementChild;
         container.appendChild(newMemberEl);
+        updateLeaveMigrateBar();
     }
     else if (e.target.classList.contains('add-task-btn')) {
         const container = e.target.closest('.task-group-card').querySelector('.tasks-container');
