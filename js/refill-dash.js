@@ -6,16 +6,32 @@
 // 카드는 30초마다 innerHTML 로 다시 그려진다 — 그릴 때는 refillProgressText() 로 마지막 값을 넣고, store 가 바뀌면 [data-refill-progress] 글자만 고친다.
 // ⚠️ Firebase 를 새로 만들지 않는다 — index 의 State.db · State.auth 를 넘긴다. 체크에 남는 이름은 memberNameFor(직원 이름)만.
 // ⚠️ 페이지를 열 때 저절로 창을 열지 않는다(업무마감봇 화면 보호). 창에는 role="dialog" · data-act 를 쓰지 않는다(refill-table.js).
+// 2026-12-02: 대시보드 밖 화면(공통 셸 퀵메뉴 → js/popup-host.js)에서도 연다 — configureDash 로 그 화면의 db·auth·권한·이름·안내를 넘긴다
+//   (기본값 = 대시보드·데이터 관리의 State). 그때는 창을 닫으면 구독을 끊는다(stopOnClose). 스타일은 처음 열 때 css/refill-modal.css 를 붙인다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getHolidayName } from './utils.js?v=65bb3512764f-e315797c';
+import { ensureCss } from './ensure-css.js?v=d3a57e909d65-6b3bfb4b';
 import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { REFILL_TASK } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
 import { isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { dayKey, dayStatus, dashProgress } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
-import { memberNameFor } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
+import { memberNameFor } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';
+
+// 이 화면의 Firebase·권한·이름·안내 — 처음 창을 만들기(load) 전에만 바꾼다(store·표 창은 한 탭에 하나)
+let deps = {
+    getDb: () => State.db,
+    getAuth: () => State.auth,
+    getPerm: () => State.appState.perm,
+    getMemberName: () => memberNameFor(State.appConfig && State.appConfig.memberEmails,
+        State.auth && State.auth.currentUser && State.auth.currentUser.email),
+    toast: (msg, isError) => showToast(msg, isError),
+    stopOnClose: false        // 창을 닫으면 구독을 끊는다(대시보드 밖 화면)
+};
+/** 대시보드 밖 화면이 부른다(js/popup-host.js). 준 칸만 바꾼다 */
+export function configureDash(o) { deps = { ...deps, ...(o || {}) }; }
 
 export const isRefillTask = (task) => isT(task, REFILL_TASK);
-export const refillAllowed = () => can(State.appState.perm, 'location.refill');
+export const refillAllowed = () => can(deps.getPerm(), 'location.refill');
 
 let mods = null;        // { store, table } — 처음 필요할 때 만든다
 let loading = null;
@@ -42,14 +58,16 @@ function paint() {
 async function load() {
     if (mods) return mods;
     if (!loading) {
-        loading = Promise.all([import('./refill-store.js?v=19c86fc8c3a0-f7e79867'), import('./refill-table.js?v=06a5690ce099-1791a889')]).then(([s, t]) => {
+        loading = Promise.all([import('./refill-store.js?v=19c86fc8c3a0-f7e79867'), import('./refill-table.js?v=a185a298fc24-e20c8584'), ensureCss('css/refill-modal.css')]).then(([s, t]) => {
+            const db = deps.getDb();
             const store = s.getRefillStore({
-                db: State.db, auth: State.auth, watchRequest: false,
-                getMemberName: () => memberNameFor(State.appConfig && State.appConfig.memberEmails,
-                    State.auth && State.auth.currentUser && State.auth.currentUser.email)
+                db, auth: deps.getAuth(), watchRequest: false,
+                getMemberName: () => deps.getMemberName()
             });
-            const table = t.mountRefillTable({ store, db: State.db });   // db: 공급처상품명 칸(2026-11-27)
+            const table = t.mountRefillTable({ store, db });   // db: 공급처상품명 칸(2026-11-27)
             store.on(S => { last = compute(S, store); paint(); });
+            // 대시보드 밖 화면: 닫으면 구독을 끊는다(카드가 없어 다음 보드 그리기가 정리해 주지 않는다)
+            table.onClose(() => { if (deps.stopOnClose) stopHosted(); });
             mods = { store, table };
             return mods;
         }).catch(e => { loading = null; throw e; });
@@ -63,7 +81,7 @@ export const refillProgressTone = () => last.tone || '';
 
 /** 보드를 그린 뒤 부른다. present = 화면에 '채우기' 카드가 있고 권한이 있음 → 구독 켜기, 아니면 끄기 */
 export function syncRefillDash(present) {
-    const want = !!present && refillAllowed() && !!State.db && !!State.auth;
+    const want = !!present && refillAllowed() && !!deps.getDb() && !!deps.getAuth();
     if (want === active) { if (want) paint(); return; }
     // 카드 없이 연 창(퀵메뉴 — js/quick-menu.js·다른 화면의 셸 퀵메뉴)은 보드를 다시 그려도 닫지 않는다. 닫힌 뒤 다음 그리기에서 정리된다
     //   여는 중(지시서 읽기를 기다리는 동안)도 같다 — 다른 화면에서 막 와서 첫 그리기가 겹치면 구독을 끊어 창이 안 열렸다(리뷰 2026-12-01)
@@ -100,16 +118,23 @@ export async function openRefillFromDash({ quick = false } = {}) {
     fromQuick = !!quick;
     quickOpening = !!quick;
     try { await openRefill(); } finally { quickOpening = false; }
+    // 대시보드 밖 화면: 창을 못 열었으면(지시서 없음·휴일 안내) 구독을 바로 끊는다
+    if (deps.stopOnClose && !(mods && mods.table.isOpen())) stopHosted();
+}
+function stopHosted() {
+    active = false;
+    fromQuick = false;
+    if (mods) mods.store.stop();
 }
 async function openRefill() {
     let m;
     try { m = await load(); }
-    catch (e) { showToast('채우기 지시서를 열지 못했습니다. 새로고침해 주세요.', true); return; }
+    catch (e) { deps.toast('채우기 지시서를 열지 못했습니다. 새로고침해 주세요.', true); return; }
     active = true; m.store.start();     // 여러 번 불러도 한 번만 구독. 카드 없이 불려도 동작하게 — 다음 보드 그리기(syncRefillDash)에서 정리된다
     await waitMeta(m.store, 6000);
     const S = m.store.get();
-    if (S.metaErr) { showToast(`채우기 지시서 상태를 읽지 못했습니다(${S.metaErr}).`, true); return; }
+    if (S.metaErr) { deps.toast(`채우기 지시서 상태를 읽지 못했습니다(${S.metaErr}).`, true); return; }
     last = compute(S, m.store); paint();
-    if (!last.open) { showToast(last.note || '오늘 채우기 지시서가 없습니다.'); return; }
+    if (!last.open) { deps.toast(last.note || '오늘 채우기 지시서가 없습니다.'); return; }
     m.table.open();
 }

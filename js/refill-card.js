@@ -12,7 +12,7 @@ import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { lastDays, dayLabel, fmtHM, progress, dayStatus, refillStrip, fmtCount } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { initFold } from './lib/card-fold.js?v=f5e7633be316-3d829324';
 import { getRefillStore, todayKey, holidayName } from './refill-store.js?v=19c86fc8c3a0-f7e79867';
-import { mountRefillTable } from './refill-table.js?v=06a5690ce099-1791a889';
+import { mountRefillTable } from './refill-table.js?v=a185a298fc24-e20c8584';
 
 /** window.localStorage 참조 자체가 던지는 브라우저도 있다 */
 const getStorage = () => { try { return window.localStorage; } catch (e) { return null; } };
@@ -29,6 +29,8 @@ export function initRefillCard({ db, auth, getMemberName }) {
 
     const store = getRefillStore({ db, auth, getMemberName });
     const table = mountRefillTable({ store, db });   // db: 공급처상품명 칸(2026-11-27)
+    // 공통 셸 퀵메뉴 [채우기표](js/popup-host.js)가 이 화면에서는 이 창을 연다 — 창·구독이 두 벌 생기지 않게(변경 추천 window.openLocRecTable 과 같은 방식)
+    window.openRefillTable = () => table.open();
 
     // ── 카드 ──
     let lastSelHtml = '';

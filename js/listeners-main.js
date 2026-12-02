@@ -6,12 +6,12 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { openEditRecordModal } from './edit-record-open.js?v=1e02b5a65d31-e8d69915';
 
 // app.js에서는 'render'만, app-data.js에서는 'updateDailyData'를 가져옵니다.
-import { render } from './app.js?v=ffcdfe55e159-20ec0e43';
+import { render } from './app.js?v=dcc5840b20f5-5d927fb2';
 import { updateDailyData } from './app-data.js?v=9a8d4e266c76-c4996a74';
 
 import { calcElapsedMinutes, showToast, showConfirm, getTodayDateString, getCurrentTime, formatTimeTo24H, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { AUTO_END_TIME } from './lib/record-close.js?v=c8683e426085-11b6fe97';
-import { applyDueLeaves } from './leave-auto-apply.js?v=aae2e8bcd423-afa2df94';
+import { applyDueLeaves } from './leave-auto-apply.js?v=a32a0a8e4140-afa2df94';
 import {
     renderPersonalAnalysis,
     renderQuantityModalInputs,
@@ -19,16 +19,16 @@ import {
     applyLocRecPrefill,
     renderManualAddModalDatalists,
     renderLeaveTypeModalOptions 
-} from './ui.js?v=1c13301764d7-a84d3554';
+} from './ui.js?v=354cc539c74f-a84d3554';
 import {
     processClockIn, processClockOut, cancelClockOut
-} from './app-logic.js?v=cb3631af10db-5cd27cd7';
-import { saveProgress, saveDayDataToHistory, previewDayClose, getPlannedQuantitiesForDate, isDayClosedOnServer } from './history-data-manager.js?v=1c13301764d7-05c81804';
+} from './app-logic.js?v=d377ae72d29b-5cd27cd7';
+import { saveProgress, saveDayDataToHistory, previewDayClose, getPlannedQuantitiesForDate, isDayClosedOnServer } from './history-data-manager.js?v=354cc539c74f-05c81804';
 import { changedQuantities, changedZeroList } from './lib/history-merge.js?v=f882da56f066-3d3139d2';
 import { plannedPrefill, doneTasksOf } from './lib/planned-prefill.js?v=585777796ac6-3504c033';
 import { aliasNameMap, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { checkMissingQuantities } from './analysis-logic.js?v=ad17bad984b3-0bfe0ae3';
-import { isLocRecTask } from './locrec-dash.js?v=a46c8cceb69b-84634713';
+import { isLocRecTask } from './locrec-dash.js?v=3b102d380928-d5cf8dd8';
 import { locRecDoneToday, refreshLocRecDone, invalidateLocRecDone } from './locrec-done.js?v=1d17d8efa04e-37785663';
 
 import { 
@@ -44,6 +44,31 @@ const clockInOrUndoClockOut = async (member) => {
     }
     return await processClockIn(member);
 };
+
+// ── 다른 화면(데이터 관리)에서도 부르는 창 열기(2026-12-02 — js/app.js openDashTarget) ──
+// '오늘 처리량 입력' 창은 setupMainScreenListeners 안의 함수(마감 확인창 미리보기와 엮여 있음)를 그대로 쓴다 — 설치 전이면 아무것도 안 한다.
+let todayQuantityOpener = null;
+export const openTodayQuantity = () => (todayQuantityOpener ? todayQuantityOpener() : Promise.resolve());
+
+/** 내 연차·근태관리 창 열기(대시보드 PC·휴대폰 버튼과 데이터 관리 바로 열기가 같이 쓴다). 로그인 전이면 안내하고 false */
+export function openMyLeave() {
+    const currentUser = State.appState.currentUser;
+    if (!currentUser) {
+        showToast('로그인이 필요합니다.', true);
+        if (DOM.loginModal) DOM.loginModal.classList.remove('hidden');
+        return false;
+    }
+
+    // 컨텍스트 설정
+    State.context.memberToSetLeave = currentUser;
+    if (DOM.leaveMemberNameSpan) DOM.leaveMemberNameSpan.textContent = currentUser;
+
+    // '연차 현황' 탭으로 모달 열기
+    renderLeaveTypeModalOptions(State.LEAVE_TYPES, 'status');
+
+    if (DOM.leaveTypeModal) DOM.leaveTypeModal.classList.remove('hidden');
+    return true;
+}
 
 export function setupMainScreenListeners() {
 
@@ -96,21 +121,7 @@ export function setupMainScreenListeners() {
     // 내 연차관리 버튼 리스너 (PC)
     if (DOM.openMyLeaveBtn) {
         DOM.openMyLeaveBtn.addEventListener('click', () => {
-            const currentUser = State.appState.currentUser;
-            if (!currentUser) {
-                showToast('로그인이 필요합니다.', true);
-                if (DOM.loginModal) DOM.loginModal.classList.remove('hidden');
-                return;
-            }
-            
-            // 컨텍스트 설정
-            State.context.memberToSetLeave = currentUser;
-            if (DOM.leaveMemberNameSpan) DOM.leaveMemberNameSpan.textContent = currentUser;
-
-            // '연차 현황' 탭으로 모달 열기
-            renderLeaveTypeModalOptions(State.LEAVE_TYPES, 'status');
-            
-            if (DOM.leaveTypeModal) DOM.leaveTypeModal.classList.remove('hidden');
+            if (!openMyLeave()) return;
             if (DOM.menuDropdown) DOM.menuDropdown.classList.add('hidden');
         });
     }
@@ -118,19 +129,7 @@ export function setupMainScreenListeners() {
     // 내 연차관리 버튼 리스너 (Mobile)
     if (DOM.openMyLeaveBtnMobile) {
         DOM.openMyLeaveBtnMobile.addEventListener('click', () => {
-            const currentUser = State.appState.currentUser;
-            if (!currentUser) {
-                showToast('로그인이 필요합니다.', true);
-                if (DOM.loginModal) DOM.loginModal.classList.remove('hidden');
-                return;
-            }
-
-            State.context.memberToSetLeave = currentUser;
-            if (DOM.leaveMemberNameSpan) DOM.leaveMemberNameSpan.textContent = currentUser;
-
-            renderLeaveTypeModalOptions(State.LEAVE_TYPES, 'status');
-
-            if (DOM.leaveTypeModal) DOM.leaveTypeModal.classList.remove('hidden');
+            if (!openMyLeave()) return;
             if (DOM.navContent) DOM.navContent.classList.add('hidden');
         });
     }
@@ -443,6 +442,8 @@ export function setupMainScreenListeners() {
         const quantityModalEl = document.getElementById('quantity-modal');
         if (quantityModalEl) quantityModalEl.classList.remove('hidden');
     };
+
+    todayQuantityOpener = openTodayQuantityModal;   // 데이터 관리 바로 열기(openTodayQuantity)
 
     if (DOM.openQuantityModalTodayBtn) {
         DOM.openQuantityModalTodayBtn.addEventListener('click', () => {

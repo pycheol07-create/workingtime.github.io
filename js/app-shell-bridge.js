@@ -35,6 +35,14 @@ export const onBeforeLeaveSave = (fn) => {
  *  셸이 확인 훅을 통과시킨 직후 세우고, 이동이 끝나지 않으면(같은 페이지에 남으면) 잠시 뒤 내린다. */
 export const leaveAlreadyConfirmed = () => !!window.__appShellLeaveConfirmed;
 
+/** 대시보드 창(index.html#open=값)을 이 화면에서 직접 연다고 셸에 알린다(2026-12-02) — 데이터 관리(js/app.js).
+ *  targets: 여는 값 목록(app-shell-data.js OPEN_TARGETS 중). fn(값) 이 false 를 주거나 던지면 셸은 지금처럼 대시보드로 이동한다.
+ *  셸 메뉴·빠른 이동·퀵메뉴에서 그 주소로 갈 때 쓴다(js/app-shell.js localOpenPlan 'page'). 한 화면에 하나 — 다시 부르면 바꾼다. */
+export const registerLocalOpen = (targets, fn) => {
+    if (typeof fn !== 'function' || !Array.isArray(targets)) return;
+    try { window.__appShellLocalOpen = { targets: targets.filter(t => typeof t === 'string'), fn }; } catch (e) { /* 무시 */ }
+};
+
 export const goTo = (url) => {
     if (window.AppShell && typeof window.AppShell.navigate === 'function') return window.AppShell.navigate(url);
     location.assign(url);

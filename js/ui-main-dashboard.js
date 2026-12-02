@@ -1,18 +1,18 @@
 // === js/ui-main-dashboard.js ===
-import { getAllDashboardDefinitions } from './ui.js?v=1c13301764d7-a84d3554';
+import { getAllDashboardDefinitions } from './ui.js?v=354cc539c74f-a84d3554';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getRegularMembersForCount, formatHM, escapeHtml, showToast, getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
 import { visibleMenuFor } from './menu-catalog.js?v=3eab020152a4-bda14b1d';
-import { sidebarLinkTarget, menuLabel, menuNameOfLabel } from './app-shell-data.js?v=7f63d097ee6c-4907768e';   // 창 이름 규칙(공통 상단바와 같은 표·같은 열기 방식)
+import { sidebarLinkTarget, menuLabel, menuNameOfLabel } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';   // 창 이름 규칙(공통 상단바와 같은 표·같은 열기 방식)
 import { onEzadminChange, 상태 as ezadmin상태, STALE_분 } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
-import { renderSuppliesAlert } from './supplies-alert-dash.js?v=aa5105618e09-e04c17d7';
+import { renderSuppliesAlert } from './supplies-alert-dash.js?v=c9d3fe9cda81-e04c17d7';
 import { canonicalTaskName } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { checkMissingQuantities } from './analysis-logic.js?v=ad17bad984b3-0bfe0ae3';
 import { minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
 import { taskPace, combinePace, expectedRatio, rowsForDashboard, paceDoneQty, endedLooksDone } from './lib/task-pace.js?v=da341b20b6b9-41f49a23';
 import { subscribeShipAuto, morningAutoToday, morningForecastToday } from './ship-auto-sync.js?v=3c1bb413a79b-249b6957';
-import { isLocRecTask } from './locrec-dash.js?v=a46c8cceb69b-84634713';
+import { isLocRecTask } from './locrec-dash.js?v=3b102d380928-d5cf8dd8';
 import { locRecDoneToday, refreshLocRecDone } from './locrec-done.js?v=1d17d8efa04e-37785663';   // 로케이션 동선관리 실적 = 변경 추천 표 오늘 완료 건수
 
 // 실시간 인원 현황 행 중 상세 펼침을 지원할 항목들
@@ -431,7 +431,7 @@ const quantityOpener = () => ['open-quantity-modal-today', 'open-quantity-modal-
  *  오늘 숫자를 받기 전에 열면 빈 칸이 저장될 수 있어 기다린다(app.js #open=quantity 와 같은 규칙). */
 const openQuantityFromCard = async () => {
     try {
-        const { whenTodayLoaded } = await import('./app-sync.js?v=1c13301764d7-68f6c921');
+        const { whenTodayLoaded } = await import('./app-sync.js?v=354cc539c74f-2b6d8a03');
         const ok = await Promise.race([whenTodayLoaded().then(() => true), new Promise(r => setTimeout(() => r(false), 15000))]);
         if (!ok) { showToast('오늘 데이터를 아직 받지 못해 처리량 입력 창을 열지 않았습니다. 사이드바에서 다시 눌러 주세요.', true); return; }
     } catch (e) { console.warn('[처리량 카드] 오늘 데이터 확인 실패:', e); return; }
@@ -637,7 +637,7 @@ const paintWorkloadPaceNow = () => {
     if (!paceMod) {
         if (!paceModLoading) {
             paceModLoading = true;
-            import('./ui-history-prediction.js?v=1c13301764d7-27199be5')
+            import('./ui-history-prediction.js?v=354cc539c74f-27199be5')
                 .then(m => { paceMod = m; paceLastAt = 0; schedulePace(); })
                 .catch(e => console.warn('[처리량 카드] 업무 예상 모듈 로드 실패:', e))
                 .finally(() => { paceModLoading = false; });

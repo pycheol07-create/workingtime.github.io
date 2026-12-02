@@ -6,9 +6,9 @@ import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
 import { getTodayDateString, getCurrentTime, showToast } from './utils.js?v=65bb3512764f-e315797c';
 // ✨ limit가 추가되었습니다.
 import { doc, onSnapshot, collection, query, where, limit, writeBatch, getDocs, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { renderDashboardLayout, renderTaskSelectionModal } from './ui.js?v=1c13301764d7-a84d3554';
+import { renderDashboardLayout, renderTaskSelectionModal } from './ui.js?v=354cc539c74f-a84d3554';
 import { renderTodoList } from './inspection-logic.js?v=2edd81923271-aad5f436';
-import { renderNotificationList } from './app-notifications.js?v=68e1f8cc1eb1-af702167';
+import { renderNotificationList } from './app-notifications.js?v=90bb170f34fb-af702167';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { PRIVATE_CONFIG_KEYS } from './config.js?v=f37aaf429f84-7da08469';
 import { isAutomation, loadDismissed, pickPopup, findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
@@ -571,9 +571,16 @@ function reconcileActiveLocksDebounced() {
     }, 5_000);
 }
 
+// 바로 여는 연차 창(popup/leave.html, js/popup-page.js — 2026-12-02)은 오늘 업무 기록 중 '내 것'만 한 번 읽는다.
+//   그 목록으로 잠금 전체를 맞추면 다른 사람 잠금을 '진행 중 아님'으로 잘못 볼 수 있어 그 창에서는 잠금 맞추기를 끈다.
+//   (외출·조퇴로 끝낸 기록의 잠금은 forceEndMemberWork 트랜잭션이 이미 지운다. 나머지는 대시보드 탭이 맞춘다)
+let _lockReconcileOff = false;
+export function disableLockReconcile() { _lockReconcileOff = true; }
+
 /** 이 탭에서 업무를 끝냈을 때(종료·강제 종료) 부른다 — 남은 잠금이 없는지 바로(5초 뒤) 확인한다.
  *  js/app-logic.js 의 종료 함수들과 forceEndMemberWork 가 커밋 성공 뒤에 부른다. */
 export function markLocalWorkEnded() {
+    if (_lockReconcileOff) return;
     _staleLockPending = true;
     try { reconcileActiveLocksDebounced(); } catch (e) { console.error('Stale lock reconcile failed:', e); }
 }

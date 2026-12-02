@@ -11,8 +11,8 @@
 //   칸 문서의 by(이름)는 화면에만 보인다(로그에 남기지 않는다).
 
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
-import { setShellContext } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
-import { memberNameFor } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
+import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { memberNameFor } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';
 import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { findByBarcode } from './lib/supplies-units.js?v=38146ad5b84d-33598b26';
 import { isLive, atMs } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';

@@ -4,7 +4,7 @@
 //   · 내용·범위·배치 계산은 js/lib/box-qr.js(시험 tests/box-qr.test.js). Firestore 는 읽지도 쓰지도 않는다(로그인 확인만 — 권한 scan.view, js/page-gate.js).
 import qrcode from '../vendor/qrcode/qrcode.mjs';
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
-import { setShellContext } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
+import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { boxQrText, expandRanges, sheetLayout, paginate, qrPath } from './lib/box-qr.js?v=b6f91b6e9e93-9b7fb1d9';
 import { escapeHtml as esc } from './utils.js?v=65bb3512764f-e315797c';

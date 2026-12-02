@@ -11,7 +11,7 @@ import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/fire
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { sidebarLinkTarget } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
+import { sidebarLinkTarget } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';
 import { mdw } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';
 import { reorderAlerts, alertDayLabel, alertSummaryText, pickForecast } from './lib/supplies-reorder-alert.js?v=331955f1d3db-685ff571';
 

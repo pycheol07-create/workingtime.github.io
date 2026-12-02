@@ -40,7 +40,7 @@ const TEMPLATE = `
 
 let mounted = null;
 
-/** 표 창을 붙인다(한 탭에 한 번). → { open(), close(), isOpen(), render(), el }
+/** 표 창을 붙인다(한 탭에 한 번). → { open(), close(), isOpen(), render(), onClose(fn), el }
  *  db: 선택 — 있으면 처음 열 때 공급처상품명을 읽는다(없으면 그 칸은 빈칸) */
 export function mountRefillTable({ store, db }) {
     if (mounted) return mounted;
@@ -108,7 +108,14 @@ export function mountRefillTable({ store, db }) {
         modal.style.display = 'flex'; render();
         if (db && !supP) supP = loadSupNames(db).then((m) => { if (!m || !m.size) supP = null; else render(); });
     }
-    function close() { modal.style.display = 'none'; }
+    const closeFns = new Set();
+    function close() {
+        const was = isOpen();
+        modal.style.display = 'none';
+        if (was) closeFns.forEach(fn => { try { fn(); } catch (e) { console.warn('[refill]', e); } });
+    }
+    /** 창이 닫힐 때 부를 함수(대시보드 밖 화면: 구독 끄기 — js/refill-dash.js). 돌려준 함수로 해제 */
+    function onClose(fn) { closeFns.add(fn); return () => closeFns.delete(fn); }
 
     mTabs.addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-refill-tab]');
@@ -135,6 +142,6 @@ export function mountRefillTable({ store, db }) {
     }, true);
 
     store.on(render);
-    mounted = { open, close, isOpen, render, el: modal };
+    mounted = { open, close, isOpen, render, onClose, el: modal };
     return mounted;
 }

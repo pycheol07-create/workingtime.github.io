@@ -16,12 +16,12 @@ import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { S, loadAll, countRead, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';
-import { renderList, exportCatalog } from './products-list.js?v=306296ad3641-ae157e02';
-import { renderDetail, renderCatalogLog } from './products-detail.js?v=306296ad3641-a8e8fef3';
-import { loadCosts, renderSuppliers, renderCostLog } from './products-cost.js?v=306296ad3641-4abda8f9';
-import { openUpload } from './products-excel.js?v=306296ad3641-f51959ed';
-import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
-import { memberNameFor } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
+import { renderList, exportCatalog } from './products-list.js?v=332b578f65ce-ae157e02';
+import { renderDetail, renderCatalogLog } from './products-detail.js?v=332b578f65ce-a8e8fef3';
+import { loadCosts, renderSuppliers, renderCostLog } from './products-cost.js?v=332b578f65ce-4abda8f9';
+import { openUpload } from './products-excel.js?v=332b578f65ce-f51959ed';
+import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { memberNameFor } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';
 import { resolve as resolvePerm, can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 
 const $ = (id) => document.getElementById(id);

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <!-- 창 안 화면(2026-12-02) — 대시보드 밖 화면이 '내 연차·근태관리'를 이동 없이 띄울 때 iframe 으로 연다(js/popup-host.js → js/popup-page.js).
+         하위 폴더에 둔다 — 배포.py write_pages_json 은 최상위 html 만 메뉴 '연결할 곳'에 올린다.
+         ⚠️ app.js·app-shell.js·page-gate.js 를 싣지 않는다(업무판·셸·구독이 두 벌 돌지 않게). -->
+    <script src="../js/theme-boot.js?v=cc87c43d70fe-c7b53f24"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>내 연차·근태관리</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { darkMode: 'class' }</script>
+    <link rel="stylesheet" href="../css/suit.css?v=46e3de7a3d1d-51b336f8">
+    <link rel="stylesheet" href="../css/style.css?v=f40b368af7cc-35ff4575">
+    <link rel="stylesheet" href="../css/form-d.css?v=518b14ef02d3-a3ea6587">
+    <style>
+        /* 부모 화면 위에 겹쳐 보이게 바탕은 비운다(연차 창 자신의 어두운 바탕만 보인다) */
+        html, body { background: transparent !important; margin: 0; }
+        body { font-family: 'SUIT', 'Noto Sans KR', 'Malgun Gothic', sans-serif; }
+        #toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; }
+    </style>
+</head>
+<body data-popup="leave">
+    <div id="toast-container" class="space-y-2 w-full max-w-xs"></div>
+    <div id="modals-container-form-attendance"></div>
+    <script src="../js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
+    <script type="module" src="../js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
+    <script type="module" src="../js/popup-page.js?v=c4fdd8f63516-a80a75c8"></script>
+</body>
+</html>

@@ -20,8 +20,8 @@ import { isMibal2Live } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
 import { createFixBar, afterClick } from './inbound-fix-bar.js?v=baa4e9239f99-1009fac6';
 import { friendlyFirebaseError } from './utils.js?v=65bb3512764f-e315797c';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
-import { setShellContext } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
-import { memberNameFor } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
+import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { memberNameFor } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';
 import { createUploadStatus } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 
 const { db, auth } = initializeFirebase();

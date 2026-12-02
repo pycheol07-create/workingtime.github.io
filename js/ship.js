@@ -37,8 +37,8 @@ import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.
 import { getStorage, ref as sRef, uploadBytes, getBlob, getMetadata } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
-import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
-import { memberNameFor } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
+import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { memberNameFor } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';
 import { friendlyFirebaseError, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { resolve, can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { readBook, headerColumns } from './lib/ship-read.js?v=04fbd537e5b5-8c5bf86d';

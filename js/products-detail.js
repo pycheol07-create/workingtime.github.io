@@ -7,15 +7,15 @@
 // 기본정보 편집: 관리자만(D5). 같은 트랜잭션 헬퍼(버킷 + META rev + 이력, ver 비교).
 import { doc, getDoc, getDocs, collection, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { S, countRead, locOf, fmtDateTime, tsMs, applyLocalProduct, putLocalNote, noteHistory, supNameOfProduct } from './products-store.js?v=242b0d96a46a-cc078cfc';
-import { esc, toast, setHead, isLocOld } from './products.js?v=306296ad3641-3fbb3f7d';
-import { statusPill } from './products-list.js?v=306296ad3641-ae157e02';
-import { renderCostCard, renderCostHistory } from './products-cost.js?v=306296ad3641-4abda8f9';
+import { esc, toast, setHead, isLocOld } from './products.js?v=332b578f65ce-3fbb3f7d';
+import { statusPill } from './products-list.js?v=332b578f65ce-ae157e02';
+import { renderCostCard, renderCostHistory } from './products-cost.js?v=332b578f65ce-4abda8f9';
 import { writeBucket, saveNote, NoteConflict } from './products-write.js?v=c12131c8d88b-699dc490';
 import { catalogBucketId, CATALOG_BUCKETS } from './lib/product-bucket.js?v=842897a6efab-a72f5a26';
 import { diffProduct, FIELD_LABEL, NAME_MAX, TEXT_MAX } from './lib/product-excel-rows.js?v=acc096d72726-b7ba4cab';
 import { parseNum } from './lib/product-price.js?v=960affe3b8e6-35ad98ac';
 import { friendlyFirebaseError, showConfirm } from './utils.js?v=65bb3512764f-e315797c';   // 원시 오류 코드 대신 할 일 한 줄
-import { sidebarLinkTarget } from './app-shell-data.js?v=7f63d097ee6c-4907768e';   // 열기 방식(같은 탭/이름 붙은 창)은 한 곳에서
+import { sidebarLinkTarget } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';   // 열기 방식(같은 탭/이름 붙은 창)은 한 곳에서
 
 const LOCATION_URL = 'location.html';
 

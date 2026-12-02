@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=6228f25273b9-4cfd68fd"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=15f2ec1ad80a-e36ce7bc"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -22,10 +22,13 @@
 // 2026-12-01: 퀵메뉴 — 대시보드(js/quick-menu.js)에만 있던 오른쪽 아래 둥근 단추를 다른 화면에도(app-shell-quick, 섀도 DOM).
 //   항목·아이콘은 app-shell-data.js SHELL_QUICK_ITEMS. 페이지 이동은 이동 전 저장 훅(interceptLink), 대시보드 창은 index.html#open=…(js/app.js handleOpenHash).
 //   붙이는 조건: 대시보드·입고 스캐너·박스 QR 아님 · 봇 아님 · 창 안(iframe) 아님 · 권한 판정(page-gate window.__perm) 뒤 · 로그아웃이면 뗀다.
+// 2026-12-02: 바로 열기 — 메뉴·빠른 이동·퀵메뉴가 index.html#open=… 으로 갈 때 먼저 app-shell-data.js localOpenPlan 으로 본다.
+//   'page' = 그 화면이 연다(registerLocalOpen — 데이터 관리) · 'host' = js/popup-host.js(채우기표·변경추천표·내 연차) · 그 밖 = 지금처럼 이동.
+//   봇·창 안·계산기는 늘 이동. 연 함수가 false 를 주거나 실패하면 이동한다.
 
 import { visibleMenuFor } from './menu-catalog.js?v=3eab020152a4-bda14b1d';
 import { PAGE_DEFAULTS, HOME_FILE, resolveMenuGroups, absUrl, pageFileOf, currentTitle, shellLinkTarget, buildDestinations, menuLabel,
-         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref } from './app-shell-data.js?v=7f63d097ee6c-4907768e';
+         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref, localOpenPlan, parseOpenHash } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';
 import { rank } from './hangul-search.js?v=081b2de73c15-baed8498';
 import { currentPerm, onPerm } from './feature-gate.js?v=f932134c9ee4-cda21766';
 import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
@@ -1042,8 +1045,15 @@ function start() {
 
     let leaving = false;
     // reloadSameHash: 알림 이동(popGo)만 — 같은 화면의 다른 해시면 다시 연다(다른 이동은 예전처럼 해시만 바뀐다)
-    async function navigate(url, { reloadSameHash = false } = {}) {
+    // noLocal: 바로 열기를 이미 해 봤다(퀵메뉴) — 다시 시도하지 않고 이동한다
+    async function navigate(url, { reloadSameHash = false, noLocal = false } = {}) {
         if (leaving) return;
+        // 대시보드 창(#open=)을 이 화면에서 바로 열 수 있으면 이동하지 않는다(2026-12-02) — 이동 전 확인·저장 훅도 돌리지 않는다
+        if (!noLocal) {
+            const plan = localPlan(url);
+            if (plan !== 'navigate' && await openLocal(plan, url)) return;
+            if (leaving) return;
+        }
         leaving = true;
         try {
             if (!(await runLeaveHooks())) return;   // 취소
@@ -1063,6 +1073,43 @@ function start() {
             location.assign(url);
         } finally {
             leaving = false;
+        }
+    }
+
+    // ── 바로 열기(2026-12-02) ── index.html#open=… 을 대시보드로 가지 않고 이 화면에서 연다(app-shell-data.js localOpenPlan).
+    //   봇(업무마감봇·업무예상알림)·창 안(iframe)·계산기(로그인 확인 없는 화면)·로그아웃이면 지금처럼 이동한다.
+    const hostOk = () => !inFrame && !isAutomation() && !noCtxPage && pageId !== 'calculator' && signedIn !== false;
+    function localPlan(url) {
+        const reg = window.__appShellLocalOpen;
+        return localOpenPlan({ url, pageFile, pageTargets: (reg && Array.isArray(reg.targets)) ? reg.targets : [], hostOk: hostOk(), base: BASE });
+    }
+    let localBusy = false;
+    /** 바로 열어 봤으면(열었거나 안내했으면) true, 이동해야 하면 false. 셸 서랍·팔레트·알림·퀵메뉴는 먼저 닫는다 */
+    async function openLocal(plan, url) {
+        if (plan === 'navigate') return false;
+        if (localBusy) return true;   // 여는 중에 또 누름 — 한 번만
+        let what = null;
+        try { what = parseOpenHash(new URL(url, location.href).hash); } catch (e) { return false; }
+        if (!what) return false;
+        closeMenu();
+        closePalette(false);
+        closePop(false);
+        closePanel(false);
+        closeQuick(false);
+        localBusy = true;
+        try {
+            if (plan === 'page') {
+                const reg = window.__appShellLocalOpen;
+                if (!reg || typeof reg.fn !== 'function') return false;
+                return (await reg.fn(what)) !== false;
+            }
+            const m = await import('./popup-host.js?v=817d55d48bfb-352e4c35');
+            return (await m.openHosted(what)) !== false;
+        } catch (e) {
+            console.warn('[app-shell] 바로 열지 못해 대시보드로 이동합니다:', what, e && e.message);
+            return false;
+        } finally {
+            localBusy = false;
         }
     }
 
@@ -1337,11 +1384,15 @@ function start() {
         const a = e.target.closest && e.target.closest('a.item');
         if (!a) return;
         if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // 새 탭 열기는 브라우저 기본
-        // 로케이션관리에 있으면 변경추천표는 그 화면의 창(js/locrec-card.js window.openLocRecTable — 권한이 있어 카드가 시작됐을 때만 있다)
-        if (a.dataset.qm === 'locrec' && pageFile === 'location.html' && typeof window.openLocRecTable === 'function') {
+        // 대시보드 창(#open=)을 이 화면에서 바로 열 수 있으면(localOpenPlan — 데이터 관리는 6개, 다른 화면은 채우기표·변경추천표·내 연차)
+        //   이동하지 않는다. 로케이션관리의 채우기표·변경추천표는 그 화면 카드의 창(js/popup-host.js 가 window.openRefillTable·openLocRecTable 로).
+        //   열지 못하면(false·실패) 지금처럼 대시보드로 이동한다.
+        const plan = localPlan(a.href);
+        if (plan !== 'navigate') {
             e.preventDefault();
             closeQuick(false);
-            try { window.openLocRecTable(); } catch (err) { console.warn('[퀵메뉴] 변경 추천을 열지 못했습니다', err); }
+            const href = a.href;
+            openLocal(plan, href).then(done => { if (!done) navigate(href, { noLocal: true }); });
             return;
         }
         // 나머지는 링크 그대로 — 바깥 interceptLink 가 이동 전 저장 훅을 거쳐 간다. 시트만 닫는다(이동이 취소돼도 닫힌 채)

@@ -69,6 +69,31 @@ export const shellQuickItemsFor = ({ canFn, pc, pageFile } = {}) => SHELL_QUICK_
 /** 퀵메뉴 항목 → 갈 곳(앱 기준 상대경로) */
 export const shellQuickHref = (it) => (it.href ? it.href : 'index.html#open=' + it.open);
 
+// ── 대시보드로 가지 않고 지금 화면에서 바로 여는 창(2026-12-02 사용자 결정) ──
+// 셸(js/app-shell.js)이 index.html#open=… 으로 가기 전에 localOpenPlan 으로 정한다.
+//   'page'     : 그 화면이 직접 연다(js/app-shell-bridge.js registerLocalOpen — 데이터 관리는 처리량·연차·채우기·변경추천·검수 2개)
+//   'host'     : 셸이 띄운다(js/popup-host.js) — 아래 목록만. 채우기표·변경추천표는 그 화면 Firebase 로, 내 연차는 창 안 화면(popup/leave.html)으로
+//   'navigate' : 지금처럼 대시보드로 이동(쪽지 보내기 noti 포함)
+// 봇(navigator.webdriver)·창 안(iframe)·계산기는 hostOk=false 로 넘겨 언제나 이동한다.
+export const LOCAL_HOST_TARGETS = Object.freeze(['refill', 'locrec', 'leave']);
+
+/** 이 주소를 어떻게 열까 — url: 갈 주소(절대 또는 base 기준 상대), pageFile: 지금 화면(pageFileOf),
+ *  pageTargets: 그 화면이 직접 여는 #open 값, hostOk: 이 화면에서 바로 열어도 되는가, base: 앱 폴더 주소 */
+export const localOpenPlan = ({ url, pageFile, pageTargets = [], hostOk = false, base = CHECK_BASE } = {}) => {
+    if (!hostOk) return 'navigate';
+    if (pageFile === HOME_FILE) return 'navigate';   // 대시보드는 해시를 스스로 읽는다(js/app.js handleOpenHash)
+    let u;
+    try { u = new URL(String(url || ''), base); } catch (e) { return 'navigate'; }
+    let file;
+    try { file = pageFileOf(u.href, base); } catch (e) { return 'navigate'; }
+    if (file !== HOME_FILE) return 'navigate';
+    const what = parseOpenHash(u.hash);
+    if (!what) return 'navigate';
+    if (Array.isArray(pageTargets) && pageTargets.includes(what)) return 'page';
+    if (LOCAL_HOST_TARGETS.includes(what)) return 'host';
+    return 'navigate';
+};
+
 // ── 메뉴를 어떻게 여는가 — 한 곳에서 정한다 ──
 // 'named-window' : 대시보드 사이드바와 같다(1a, 열기 방식은 그대로). 페이지마다 이름 붙은 창/새 탭.
 // 'same-tab'     : 같은 탭에서 이동한다(1b, 2026-10-16~). 셸 메뉴·대시보드 사이드바 모두.

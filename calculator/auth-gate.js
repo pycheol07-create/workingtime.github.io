@@ -37,7 +37,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, signOut,
 import { doc, getDoc, terminate, clearIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { calcAccess, calcPermDecision } from '../js/lib/calc-member.js?v=616249c9afc4-003b8768';
 import { clearLocalCaches, FIRESTORE_CLEAR_FAILED_MSG } from '../js/lib/local-caches.js?v=2392e97b29e2-2b8f0af8';
-import { clearShellMenuCache } from '../js/app-shell-bridge.js?v=b9a7199f3e1d-c80c27e9';
+import { clearShellMenuCache } from '../js/app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
 
 const CONFIG_PATH = 'artifacts/team-work-logger-v2/config/mainConfig';
 const PUBLIC_PATH = 'artifacts/team-work-logger-v2/calcPublic/settings';   // 공개 사본 — 명단 밖이면 이걸로 '퇴사자 아님' 을 확인
