@@ -3,7 +3,7 @@ import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { dayInspItems, resumePlan, removeMoved } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { clearLocalCache } from './history-data-manager.js?v=f80ef5f5201d-05c81804';
+import { clearLocalCache } from './history-data-manager.js?v=9a37e714d342-05c81804';
 import { hasBrushed } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 
@@ -11,10 +11,10 @@ import {
     renderInspectionHistoryTable, 
     renderInspectionLayout,
     renderInspectionListMode
-} from './ui-history.js?v=f80ef5f5201d-b575143a'; 
-import { clearInspResultCache, seedInspResultCache, fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=e033324acf9d-12a05dd1';   // 정상여부 캐시 · 전량 기록
-import { mergeIntoProductHistory, nameKey, totalHistoryLogsOf, bulkSummary, bulkMessage } from './lib/total-insp.js?v=36d57d93c684-6247596e';
-import { editTotalLog, deleteTotalLog, listDayLogs, listProductLogs, deleteTotalDay, deleteTotalProduct, askTotalLogEdit, fetchAccDocs, removeOrRevertOne, setAccStatus, deleteAccDocIfEmpty } from './total-insp-edit.js?v=9382c4a79d4d-892af557';
+} from './ui-history.js?v=9a37e714d342-b575143a'; 
+import { clearInspResultCache, seedInspResultCache, fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=4893c1c2cc18-12a05dd1';   // 정상여부 캐시 · 전량 기록
+import { mergeIntoProductHistory, nameKey, totalHistoryLogsOf, bulkSummary, bulkMessage } from './lib/total-insp.js?v=43aae8977d51-a4419459';
+import { editTotalLog, deleteTotalLog, listDayLogs, listProductLogs, deleteTotalDay, deleteTotalProduct, askTotalLogEdit, fetchAccDocs, removeOrRevertOne, setAccStatus, deleteAccDocIfEmpty } from './total-insp-edit.js?v=0aab432ca6b6-892af557';
 import { historyRangeStart } from './lib/history-window.js?v=2641998b437e-d3102a84';
 import { histCan, histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 
@@ -38,7 +38,7 @@ import {
     renderQCStatsMode, 
     currentInspTypeFilter, 
     setInspTypeFilter 
-} from './ui-history-inspection.js?v=e033324acf9d-12a05dd1';
+} from './ui-history-inspection.js?v=4893c1c2cc18-12a05dd1';
 
 import {
     loadInspectionLogs,
@@ -50,7 +50,7 @@ import {
     savePreInspectionNote,
     handleManualImageSelect, 
     clearManualImageState    
-} from './inspection-logic.js?v=97139f6c96e4-0ea7b5e1';
+} from './inspection-logic.js?v=c512e86bb5e5-0ea7b5e1';
 
 import { collection, getDocs, doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 

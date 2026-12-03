@@ -19,17 +19,17 @@ import {
     doc, getDoc, collection, query, where, limit as fsLimit, onSnapshot, runTransaction, serverTimestamp, increment, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { openManualAdd } from './inspection-manual.js?v=97139f6c96e4-6555fd07';
+import { openManualAdd } from './inspection-manual.js?v=c512e86bb5e5-6555fd07';
 import { S as PS, loadLoc, locOf, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';   // [재고 연동] — 위치·재고 요약(ProductLoc, IndexedDB 캐시 같이 씀)
-import { getCurrentInspItem } from './inspection-logic.js?v=97139f6c96e4-0ea7b5e1';
-import { resizeToJpegBlob, uploadInspectionPhoto } from './inspection-media.js?v=97139f6c96e4-5217c78e';   // 사진(2026-12-03) — 샘플검수와 같은 크기·같은 Storage 경로
-import { listKeyLogs, removeOrRevertOne } from './total-insp-edit.js?v=9382c4a79d4d-892af557';   // 잘못 연 회차 되돌리기(직전 회차 기록 합산)
+import { getCurrentInspItem } from './inspection-logic.js?v=c512e86bb5e5-0ea7b5e1';
+import { resizeToJpegBlob, uploadInspectionPhoto } from './inspection-media.js?v=c512e86bb5e5-5217c78e';   // 사진(2026-12-03) — 샘플검수와 같은 크기·같은 Storage 경로
+import { listKeyLogs, removeOrRevertOne } from './total-insp-edit.js?v=0aab432ca6b6-892af557';   // 잘못 연 회차 되돌리기(직전 회차 기록 합산)
 import { loadFor as loadSupNames, supNameOf, supNamesMeta } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 목록 줄·고른 줄. 못 읽으면 빈칸
 import {
     ON, DONE, canRevertRound, reopenConfirmText, isDoneToday, totalKey, startOrReopen, applySave, applyInfoSave, isInfoOnly, periodLabel, ymd, markDone, markReopen, progressOf, todayQtyOf,
     sortList, nextOnKey, filterRows, exactRow, logOf, fromSampleItem, stockFromLoc, infoChangedLabels, stockBasisText, removePlan, removeCounts, removeMessage,
-    photoUrls, PHOTO_MAX, reasonChangeAsk, splitRound
-} from './lib/total-insp.js?v=36d57d93c684-6247596e';
+    photoUrls, PHOTO_MAX, reasonChangeAsk, splitRound, photoTargetLog, addPhotosPatch
+} from './lib/total-insp.js?v=43aae8977d51-a4419459';
 
 const APP = ['artifacts', 'team-work-logger-v2'];
 const COL = 'total_inspections_accumulated';
@@ -130,7 +130,7 @@ export const removeTotalPhoto = (i) => {
 export function setTotalPhotoFile(fileOrList) {
     if (!fileOrList || saving) return;
     const r = rowById(selectedId);
-    if (!r || r.status === DONE) return;
+    if (!r) return;   // 완료된 줄도 사진은 고른다(저장하면 마지막 검수 기록에 붙음)
     const files = (typeof fileOrList.length === 'number' ? Array.from(fileOrList) : [fileOrList]).filter(Boolean);
     ['total-insp-image-upload', 'total-insp-image-upload-gallery'].forEach(id => { const el = photoEl(id); if (el) el.value = ''; });
     const room = PHOTO_MAX - photos.length - photoBusyN;
@@ -424,11 +424,11 @@ function renderSelected(fill) {
         DOM.totalInspTodayNormal, DOM.totalInspTodayDefective].forEach(el => { if (el) el.disabled = done; });
     if (DOM.totalInspDoneNote) DOM.totalInspDoneNote.classList.toggle('hidden', !done);
     if (DOM.totalInspSaveBtn) {
-        DOM.totalInspSaveBtn.disabled = saving || done || stockBusy || photoBusyNow();   // [재고 연동]·사진 준비 중엔 저장 막음
+        // 완료된 줄은 사진만 저장할 수 있다(2026-12-03 사용자 요청 — 마지막 검수 기록에 붙임). 사진이 없으면 막음
+        DOM.totalInspSaveBtn.disabled = saving || stockBusy || photoBusyNow() || (done && !photos.length);   // [재고 연동]·사진 준비 중엔 저장 막음
     }
-    // 사진 칸 — 완료된 줄·저장 중엔 고를 수 없다. 완료된 줄에 고른 사진이 남았으면 버린다([다시 진행] 뒤 새 회차에 붙지 않게, 리뷰 12/03)
-    if (done && (photos.length || photoBusyNow())) clearTotalPhoto();
-    const photoOff = done || saving;
+    // 사진 칸 — 저장 중엔 고를 수 없다. 완료된 줄도 고를 수 있다(마지막 기록에 붙임). [다시 진행]·다른 줄 고르기 때는 비운다(selectRow·reopenTotal)
+    const photoOff = saving;
     document.querySelectorAll('#total-insp-photo-area .total-insp-photo-pick').forEach(l => { l.classList.toggle('opacity-50', photoOff); l.classList.toggle('pointer-events-none', photoOff); });
     ['total-insp-image-upload', 'total-insp-image-upload-gallery', 'total-insp-remove-image-btn'].forEach(id => { const el = photoEl(id); if (el) el.disabled = photoOff; });
     updateSaveLabel();
@@ -684,8 +684,22 @@ export async function saveTotalInspection() {
         startDate: DOM.totalInspStartDate ? DOM.totalInspStartDate.value : '',
     };
     if (photoBusyNow()) { showToast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
-    if (isInfoOnly(input.normal, input.defective) && photos.length) {
-        showToast('사진은 정상·불량 수량과 함께 저장됩니다. 수량을 넣거나 [사진 모두 지우기] 뒤 저장해 주세요.', true);
+    // 오늘 수량 없이 사진만 — 이 줄의 마지막 검수 기록에 붙인다(2026-12-03 사용자 요청: 이미 검수가 끝나 넣을 수량이 없을 때)
+    if (row.status === DONE || (isInfoOnly(input.normal, input.defective) && photos.length)) {
+        if (row.status !== DONE) {
+            // 진행 중 줄 — 검수수량·사유 등을 같이 바꿨으면 사진만 붙고 그 칸은 말없이 버려진다(리뷰 12/03). 먼저 정보를 저장하게 한다
+            const changed = infoChangedLabels(row, {
+                totalStock: input.totalStock == null ? null : input.totalStock,
+                reason: String(input.reason || '').trim() || null,
+                location: String(input.location || '').trim(),
+                startDate: input.startDate && ymd(row.startDate) ? input.startDate : null,
+            });
+            if (changed.length) {
+                showToast(`${changed.join('·')}이(가) 바뀌었습니다. 사진을 잠시 [사진 모두 지우기]로 빼고 먼저 [저장]한 뒤, 사진을 다시 골라 저장해 주세요(오늘 검수 수량이 있으면 수량과 함께 저장하면 됩니다).`, true);
+                return;
+            }
+        }
+        await saveTotalPhotosOnly(row);
         return;
     }
     // 진행 중인 줄에서 사유를 바꿨다 — 다른 검수가 한 누적에 섞이지 않게 먼저 묻는다(2026-12-03 사용자 결정)
@@ -778,6 +792,89 @@ export async function saveTotalInspection() {
     }
 }
 
+/** 사진만 저장 — 지금 회차의 마지막 검수 기록(total_inspection_logs)에 사진 주소를 더한다. 수량·누적·처리량은 그대로.
+ *  기록이 없으면(아직 수량 저장 전) 수량과 함께 저장하라고 안내. 사진 말고 다른 칸을 바꿨으면 다음 [저장]에서 저장된다. */
+async function saveTotalPhotosOnly(row) {
+    if (!photos.length) { showToast('붙일 사진이 없습니다.', true); return; }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        showToast('인터넷 연결이 끊겨 저장하지 못했습니다(사진은 남아 있습니다).', true);
+        return;
+    }
+    const id = row.id;
+    saving = true;
+    renderSelected(false);
+    try {
+        let target = null;
+        try {
+            target = photoTargetLog(await listKeyLogs(id), row.round);
+        } catch (e) {
+            console.error('[전량검수] 기록 찾기 실패:', e && e.code ? e.code : e);
+            showToast(failMsg(e, '검수 기록을 읽지 못했습니다. 다시 눌러 주세요.'), true);
+            return;
+        }
+        if (!target) {
+            showToast(row.status === DONE
+                ? '이 회차에 사진을 붙일 검수 기록이 없습니다. [다시 진행] 후 정상·불량 수량과 함께 저장해 주세요.'
+                : '이 상품은 아직 저장된 검수 기록이 없습니다. 사진은 정상·불량 수량과 함께 저장해 주세요.', true);
+            return;
+        }
+        const when = `${target.date || ''} ${target.time || ''}`.trim();
+        const have = photoUrls(target).length;
+        if (have + photos.length > PHOTO_MAX) {
+            showToast(have >= PHOTO_MAX
+                ? `마지막 검수 기록(${when})에 사진이 이미 ${PHOTO_MAX}장 있습니다.`
+                : `마지막 검수 기록(${when})에 사진이 ${have}장 있어 ${PHOTO_MAX - have}장까지만 더 붙일 수 있습니다. 사진을 줄여 주세요.`, true);
+            return;
+        }
+        // 진행 중 줄에서 오늘 기록이 아니면 — 수량을 깜빡한 것일 수 있다(리뷰 12/03). 어느 기록에 붙는지 묻는다
+        if (row.status !== DONE && String(target.date || '') !== getTodayDateString()) {
+            saving = false;
+            renderSelected(false);
+            const ok = await showConfirm(`정상·불량 수량이 비어 있어 사진만 저장합니다.
+사진은 마지막 검수 기록(${when})에 붙습니다 — 오늘 기록이 아닙니다.
+
+오늘 검수한 수량이 있으면 [취소]를 누르고 수량과 함께 저장해 주세요.`,
+                { title: '사진만 저장', okText: '사진만 붙이기', cancelText: '취소' });
+            if (!ok) return;
+            if (selectedId !== id || !photos.length) return;   // 묻는 사이 줄을 바꿨거나 사진을 뺐다
+            saving = true;
+            renderSelected(false);
+        }
+        let images = [];
+        try {
+            images = await resolveTotalPhotos();
+        } catch (e) {
+            console.error('[전량검수] 사진 올리기 실패:', e && e.code ? e.code : e);
+            showToast('사진을 올리지 못해 저장하지 않았습니다. 다시 눌러 주세요(사진을 빼려면 [사진 모두 지우기]).', true);
+            return;
+        }
+        const out = await runTransaction(State.db, async (tx) => {
+            const lref = logRef(target.id);
+            const snap = await tx.get(lref);
+            if (!snap.exists()) return { err: { message: '검수 기록이 지워졌습니다. 창을 새로 열어 주세요.' } };
+            const r = addPhotosPatch(snap.data(), images);
+            if (!r.ok) return { err: r };
+            tx.update(lref, { ...r.patch, ...(r.dropImages ? { images: deleteField() } : {}) });
+            return { r };
+        });
+        if (out.err && out.err.error === 'none' && images.length) {   // 앞서 누른 저장이 이미 들어갔다(응답만 못 받음) — 같은 주소라 다시 붙이지 않는다
+            clearTotalPhoto();
+            showToast('사진이 이미 그 검수 기록에 붙어 있습니다.');
+            return;
+        }
+        if (out.err) { showToast(out.err.message, true); return; }
+        clearTotalPhoto();
+        showToast(`사진 ${out.r.added}장을 마지막 검수 기록(${target.date || ''} ${target.time || ''})에 붙였습니다 · 이 기록 사진 ${out.r.total}장`);
+    } catch (e) {
+        console.error('[전량검수] 사진 저장 실패:', e && e.code ? e.code : e);
+        showToast(failMsg(e, '사진을 저장하지 못했습니다. 다시 눌러 주세요.'), true);
+    } finally {
+        saving = false;
+        afterRowsChanged();
+        renderSelected(false);
+    }
+}
+
 // ── 완료 처리 · 다시 진행 · 빼기 ──────────────────────────────────────
 async function act(id, fn, okMsg) {
     if (acting || saving) return;
@@ -846,6 +943,7 @@ export async function reopenTotal() {
     const r = rowById(selectedId);
     if (!r) return;
     const id = r.id;
+    clearTotalPhoto();   // 완료 줄에 골라 둔 사진이 새 회차 기록에 붙지 않게
     await act(id, (tx, ref, cur) => {
         const m = markReopen(cur);
         if (m.ok) tx.update(ref, { ...m.patch, lastUpdated: serverTimestamp() });

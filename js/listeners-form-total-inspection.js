@@ -20,7 +20,7 @@ import {
     syncTotalStock,
     setTotalPhotoFile,
     removeTotalPhoto
-} from './total-inspection-logic.js?v=d5863448d6ba-005a5699';
+} from './total-inspection-logic.js?v=4def2ee188a8-83da7ab4';
 
 export function setupTotalInspectionListeners() {
 
@@ -52,7 +52,7 @@ export function setupTotalInspectionListeners() {
         excelBtn.addEventListener('click', () => { excelFile.value = ''; excelFile.click(); });
         excelFile.addEventListener('change', () => {
             const f = excelFile.files && excelFile.files[0];
-            if (f) import('./total-insp-excel-ui.js?v=5ed9994da339-c16ad83e').then(m => m.uploadTotalExcel(f));
+            if (f) import('./total-insp-excel-ui.js?v=c44993b90e8c-c16ad83e').then(m => m.uploadTotalExcel(f));
         });
     }
 

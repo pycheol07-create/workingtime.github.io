@@ -449,6 +449,29 @@ export function photoUrls(l) {
     return out;
 }
 
+/** 사진만 붙일 기록 고르기(2026-12-03 사용자 요청 — 오늘 수량 없이 사진만 저장).
+ *  logs = 그 줄(key)의 기록들. 지금 회차(round) 기록 중 가장 늦은 것(날짜·시각·저장시각 순), 없으면 null. */
+export function photoTargetLog(logs, round) {
+    const rd = Math.max(1, int(round) || 1);
+    const list = (Array.isArray(logs) ? logs : []).filter(l => l && Math.max(1, int(l.round) || 1) === rd);
+    if (!list.length) return null;
+    const k = (l) => `${str(l.date)} ${str(l.time)} ${str(l.at)}`;
+    return list.slice().sort((a, b) => k(a).localeCompare(k(b))).pop();
+}
+
+/** 기록에 사진을 더한 칸 — 앞 사진 뒤에 새 사진(겹침 빼고). 최대 PHOTO_MAX 장을 넘으면 { ok:false }.
+ *  반환 patch = { image, images? } — 1장이면 images 칸을 지우라고 dropImages: true. */
+export function addPhotosPatch(log, urls) {
+    const before = photoUrls(log);
+    const add = (Array.isArray(urls) ? urls : []).map(photoUrl).filter(u => u && !before.includes(u));
+    if (!add.length) return { ok: false, error: 'none', message: '새로 붙일 사진이 없습니다(이미 붙은 사진입니다).' };
+    const all = before.concat(add.filter((u, i) => add.indexOf(u) === i));
+    if (all.length > PHOTO_MAX) {
+        return { ok: false, error: 'max', message: `이 검수 기록에 사진이 이미 ${before.length}장 있습니다. 한 기록에 최대 ${PHOTO_MAX}장이라 ${PHOTO_MAX - before.length}장까지만 더 붙일 수 있습니다.` };
+    }
+    return { ok: true, added: all.length - before.length, total: all.length, patch: { image: all[0], ...(all.length > 1 ? { images: all } : {}) }, dropImages: all.length === 1 };
+}
+
 export function photoUrl(v) {
     const t = str(v).trim();
     return /^https:\/\//i.test(t) ? t : '';

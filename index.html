@@ -567,7 +567,7 @@
             ]);
 
             try {
-                await import('./js/app.js?v=8b0c92041bc5-5d927fb2');
+                await import('./js/app.js?v=0d58d026bbfc-5d927fb2');
             } catch (e) {
                 console.error("메인 앱 스크립트 로딩 실패:", e);
             }
@@ -655,10 +655,10 @@
     <script type="module">
         import { appState } from './js/state.js?v=c7f5fc984ef9-a2ce38c0';
         import { addNotice, toggleNotice, deleteNotice, editNotice, noticeMemberNames } from './js/notice-logic.js?v=03acfdc2a95a-c08a5845';
-        import { renderNoticeWidget } from './js/ui-main.js?v=f80ef5f5201d-d7b62405';
+        import { renderNoticeWidget } from './js/ui-main.js?v=9a37e714d342-d7b62405';
         import { initIncomingScheduleWidget } from './js/widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
-        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=05904bf977f3-e2bff3e0';
-        import { initDashInsights } from './js/dash-insights.js?v=cbfce070e87a-8750fc39';
+        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=f7fd5d335ef5-e2bff3e0';
+        import { initDashInsights } from './js/dash-insights.js?v=dd3aa553188c-8750fc39';
         initDashInsights();   // 하단 세 카드 — 오늘 진행 띠가 자료를 다 실은 뒤 그린다('dash-forecast-ready')
 
         // 🚚 입고 예정 위젯 — 캐시부터 그림. 데이터 구독은 로그인 후 app.js 가 시작
@@ -885,6 +885,6 @@
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <!-- 공통 상단바(대시보드는 바 없이 메뉴 캐시만 채운다 — data-shell-bar="off") -->
     <script type="module" src="js/app-shell.js?v=15f2ec1ad80a-e36ce7bc"></script>
-    <script src="js/app-version.js?v=81ecd3c7b866-1f102c48"></script>
+    <script src="js/app-version.js?v=dbc6b3fa2498-6e94f975"></script>
 </body>
 </html>

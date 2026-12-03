@@ -5,9 +5,9 @@ import { fitToColumn } from './history-excel-utils.js?v=5f2bbfe332af-e14ce92c';
 import { dayInspItems } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
 import { csvSafeSheet, csvSafeBook } from './lib/csv-safe.js?v=52895af199a4-46ded86e';
 import { inspTypeLabel } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';   // '유형' 열 — 전량 / 샘플 / 샘플(개별) / 요청확인(화면과 같은 이름)
-import { EXCEL_HEADERS, excelRow } from './lib/total-insp.js?v=36d57d93c684-6247596e';
+import { EXCEL_HEADERS, excelRow } from './lib/total-insp.js?v=43aae8977d51-a4419459';
 import { historyRangeStart } from './lib/history-window.js?v=2641998b437e-d3102a84';
-import { fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=e033324acf9d-12a05dd1';
+import { fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=4893c1c2cc18-12a05dd1';
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { loadAll as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';
 
