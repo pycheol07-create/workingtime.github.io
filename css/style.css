@@ -902,3 +902,6 @@ html.dark .depth-panel {
 /* 검수 창이 열려 있으면 전역 오프라인 배너(js/connection-banner.js)는 숨긴다 — 창 안의 #insp-conn-band 가 대신 알리고,
    배너가 아래 바(저장 버튼)를 가리지 않게 */
 body:has(#inspection-manager-modal:not(.hidden)) #global-offline-banner { display: none !important; }
+
+/* 검수이력 상품별 상세 — 큰 창(2026-12-03)에서는 안쪽 표 높이 제한을 풀고 창 전체가 스크롤된다(js/ui-history-inspection.js renderExpandedInspectionLog) */
+.insp-detail-big .max-h-\[400px\], .insp-detail-big .max-h-\[320px\] { max-height: none; }

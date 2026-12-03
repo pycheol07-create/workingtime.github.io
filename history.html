@@ -26,7 +26,7 @@
     <!-- 팀 결산 보고 'PDF 저장' 라이브러리는 누를 때 받는다(js/lib/lazy-html2pdf.js) -->
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
-    <link rel="stylesheet" href="css/style.css?v=f40b368af7cc-35ff4575">
+    <link rel="stylesheet" href="css/style.css?v=ebd1f8e98d38-25762615">
     <link rel="stylesheet" href="css/history-d.css?v=ee03f67aa212-ffe59b06">
     <link rel="stylesheet" href="css/page-nav.css?v=9fb487065e3b-f0507369">
     <link rel="stylesheet" href="css/form-d.css?v=518b14ef02d3-a3ea6587">
@@ -217,11 +217,11 @@
 
             try {
                 const State = await import('./js/state.js?v=c7f5fc984ef9-a2ce38c0');
-                try { await import('./js/app.js?v=fe23a4e1609b-5d927fb2'); } catch(e) {} 
+                try { await import('./js/app.js?v=8b0c92041bc5-5d927fb2'); } catch(e) {} 
                 
-                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=32467da905ec-ef63fd43');
+                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=624e8656ff09-ef63fd43');
                 const { restoreHistoryView } = await import('./js/view-state.js?v=416254b8bc57-0da8b754');
-                const { showSection, markFirstScreenDone } = await import('./js/listeners-history-tabs.js?v=32467da905ec-0260bb9d');
+                const { showSection, markFirstScreenDone } = await import('./js/listeners-history-tabs.js?v=624e8656ff09-0260bb9d');
 
                 const revealModal = () => {
                     const modal = document.getElementById('history-modal');

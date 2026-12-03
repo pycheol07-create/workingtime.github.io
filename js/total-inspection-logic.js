@@ -19,17 +19,17 @@ import {
     doc, getDoc, collection, query, where, limit as fsLimit, onSnapshot, runTransaction, serverTimestamp, increment, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { openManualAdd } from './inspection-manual.js?v=bc2d8beef5c9-6555fd07';
+import { openManualAdd } from './inspection-manual.js?v=97139f6c96e4-6555fd07';
 import { S as PS, loadLoc, locOf, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';   // [재고 연동] — 위치·재고 요약(ProductLoc, IndexedDB 캐시 같이 씀)
-import { getCurrentInspItem } from './inspection-logic.js?v=bc2d8beef5c9-0ea7b5e1';
-import { resizeToJpegBlob, uploadInspectionPhoto } from './inspection-media.js?v=bc2d8beef5c9-5217c78e';   // 사진(2026-12-03) — 샘플검수와 같은 크기·같은 Storage 경로
-import { listKeyLogs, removeOrRevertOne } from './total-insp-edit.js?v=2bcb0490eda4-892af557';   // 잘못 연 회차 되돌리기(직전 회차 기록 합산)
+import { getCurrentInspItem } from './inspection-logic.js?v=97139f6c96e4-0ea7b5e1';
+import { resizeToJpegBlob, uploadInspectionPhoto } from './inspection-media.js?v=97139f6c96e4-5217c78e';   // 사진(2026-12-03) — 샘플검수와 같은 크기·같은 Storage 경로
+import { listKeyLogs, removeOrRevertOne } from './total-insp-edit.js?v=9382c4a79d4d-892af557';   // 잘못 연 회차 되돌리기(직전 회차 기록 합산)
 import { loadFor as loadSupNames, supNameOf, supNamesMeta } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 목록 줄·고른 줄. 못 읽으면 빈칸
 import {
     ON, DONE, canRevertRound, reopenConfirmText, isDoneToday, totalKey, startOrReopen, applySave, applyInfoSave, isInfoOnly, periodLabel, ymd, markDone, markReopen, progressOf, todayQtyOf,
     sortList, nextOnKey, filterRows, exactRow, logOf, fromSampleItem, stockFromLoc, infoChangedLabels, stockBasisText, removePlan, removeCounts, removeMessage,
-    photoUrls, PHOTO_MAX
-} from './lib/total-insp.js?v=a03bf55f7f39-effe01e8';
+    photoUrls, PHOTO_MAX, reasonChangeAsk, splitRound
+} from './lib/total-insp.js?v=36d57d93c684-6247596e';
 
 const APP = ['artifacts', 'team-work-logger-v2'];
 const COL = 'total_inspections_accumulated';
@@ -688,6 +688,22 @@ export async function saveTotalInspection() {
         showToast('사진은 정상·불량 수량과 함께 저장됩니다. 수량을 넣거나 [사진 모두 지우기] 뒤 저장해 주세요.', true);
         return;
     }
+    // 진행 중인 줄에서 사유를 바꿨다 — 다른 검수가 한 누적에 섞이지 않게 먼저 묻는다(2026-12-03 사용자 결정)
+    if (reasonChangeAsk(row, input.reason)) {
+        const p = progressOf(row);
+        const head = `사유가 바뀌었습니다: '${String(row.reason || '').trim()}' → '${String(input.reason).trim()}'
+지금 ${Math.max(1, Number(row.round) || 1)}회차 누적 ${p.acc}${p.total > 0 ? ` / 검수수량 ${p.total}` : ''}개`;
+        const split = await showConfirm(`${head}
+
+다른 검수라면 지금 회차를 완료로 닫고 새 회차로 시작합니다(누적 0, 검수수량은 다시 입력).`,
+            { title: '새 회차로 시작할까요?', okText: '새 회차로 시작', cancelText: '아니요' });
+        if (split) { await splitTotalRound(row, input.reason); return; }
+        const cont = await showConfirm(`${head}
+
+이번 회차에 이어서 저장할까요? 이 줄의 사유도 새 사유로 바뀝니다.`,
+            { title: '이번 회차에 이어서', okText: '이어서 저장', cancelText: '저장 안 함' });
+        if (!cont) return;
+    }
     if (isInfoOnly(input.normal, input.defective)) { await saveTotalInfo(row, input); return; }   // 오늘 수량이 없으면 총 재고·정보만
     const pre = applySave(row, { ...input, date: getTodayDateString() });   // 화면 값으로 먼저 — 서버에서 한 번 더 본다
     if (!pre.ok) { showToast(pre.message, true); return; }
@@ -782,6 +798,28 @@ async function act(id, fn, okMsg) {
         acting = false;
         afterRowsChanged();
     }
+}
+
+/** 사유가 바뀐 줄을 새 회차로 나눈다 — 오늘 수량은 저장하지 않고 입력칸에 그대로 둔다(새 검수수량을 넣고 다시 [저장]). */
+async function splitTotalRound(row, reason) {
+    const id = row.id;
+    await act(id, (tx, ref, cur) => {
+        const r = splitRound(cur, String(reason).trim(), { by: me(), now: nowIso(), today: getTodayDateString(), expectRound: row.round || 1 });
+        if (r.ok) tx.set(ref, { ...r.doc, lastUpdated: serverTimestamp() });
+        return r;
+    }, '새 회차로 열었습니다. 검수수량을 넣고 다시 [저장]을 눌러 주세요.');
+    // 나눠졌으면(서버 값 회차가 올라감 — act 가 실패면 그대로) 앞 회차 값이 남은 칸을 비운다. 오늘 정상·불량·사진은 그대로 둔다
+    if (selectedId !== id) return;   // 그사이 다른 줄을 골랐다 — 그 줄 칸은 건드리지 않는다
+    try {
+        const snap = await getDoc(docRef(id));
+        const cur = snap.exists() ? snap.data() : null;
+        if (selectedId === id && cur && Number(cur.round || 1) > Number(row.round || 1)) {
+            pendingSave = null;
+            if (DOM.totalInspTotalStock) DOM.totalInspTotalStock.value = '';
+            if (DOM.totalInspStartDate) DOM.totalInspStartDate.value = '';
+            updateTotalInspRemaining();
+        }
+    } catch (e) { /* 칸 비우기는 덤 — 못 읽어도 저장은 서버에서 다시 본다 */ }
 }
 
 export async function markTotalDone() {

@@ -25,7 +25,7 @@
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
-    <link rel="stylesheet" href="css/style.css?v=f40b368af7cc-35ff4575">
+    <link rel="stylesheet" href="css/style.css?v=ebd1f8e98d38-25762615">
     <link rel="stylesheet" href="css/dash-d.css?v=1678e605e85a-96b8bb61">
     <link rel="stylesheet" href="css/form-d.css?v=518b14ef02d3-a3ea6587">
     <link rel="stylesheet" href="css/refill-modal.css?v=31a039b85c99-84b6c019">
@@ -567,7 +567,7 @@
             ]);
 
             try {
-                await import('./js/app.js?v=fe23a4e1609b-5d927fb2');
+                await import('./js/app.js?v=8b0c92041bc5-5d927fb2');
             } catch (e) {
                 console.error("메인 앱 스크립트 로딩 실패:", e);
             }
@@ -655,10 +655,10 @@
     <script type="module">
         import { appState } from './js/state.js?v=c7f5fc984ef9-a2ce38c0';
         import { addNotice, toggleNotice, deleteNotice, editNotice, noticeMemberNames } from './js/notice-logic.js?v=03acfdc2a95a-c08a5845';
-        import { renderNoticeWidget } from './js/ui-main.js?v=0fa3b817db2d-d7b62405';
+        import { renderNoticeWidget } from './js/ui-main.js?v=f80ef5f5201d-d7b62405';
         import { initIncomingScheduleWidget } from './js/widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
-        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=02b12f2a3c55-e2bff3e0';
-        import { initDashInsights } from './js/dash-insights.js?v=fe77b0e48e20-8750fc39';
+        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=05904bf977f3-e2bff3e0';
+        import { initDashInsights } from './js/dash-insights.js?v=cbfce070e87a-8750fc39';
         initDashInsights();   // 하단 세 카드 — 오늘 진행 띠가 자료를 다 실은 뒤 그린다('dash-forecast-ready')
 
         // 🚚 입고 예정 위젯 — 캐시부터 그림. 데이터 구독은 로그인 후 app.js 가 시작
@@ -885,6 +885,6 @@
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <!-- 공통 상단바(대시보드는 바 없이 메뉴 캐시만 채운다 — data-shell-bar="off") -->
     <script type="module" src="js/app-shell.js?v=15f2ec1ad80a-e36ce7bc"></script>
-    <script src="js/app-version.js?v=b461e5b9a4cd-52454204"></script>
+    <script src="js/app-version.js?v=81ecd3c7b866-1f102c48"></script>
 </body>
 </html>

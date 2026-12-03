@@ -6,8 +6,8 @@ import { dayInspItems, packDatesLabel, packDateGroups } from './lib/insp-day.js?
 import { inspTypeLabel } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { doc, getDoc, runTransaction, collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { itemKey, patchItemsByKey } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
-import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE, photoUrls } from './lib/total-insp.js?v=a03bf55f7f39-effe01e8';
-import { logDefect } from './lib/ops-insp.js?v=e64ad96750e5-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
+import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE, photoUrls } from './lib/total-insp.js?v=36d57d93c684-6247596e';
+import { logDefect } from './lib/ops-insp.js?v=4b1849148349-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
 import { histCan } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 import { loadFor as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 표의 '공급처상품명' 열. 못 읽으면 빈칸
 
@@ -218,16 +218,51 @@ function logDefects(log) {
     return { bad, defects: out };
 }
 
+/** 목록 썸네일(2026-12-03 사용자 요청) — https Storage 주소나 옛 Base64(data:image)만. 아니면 ''. */
+function thumbSrc(v) {
+    const t = v == null ? '' : String(v).trim();
+    return /^https:\/\//i.test(t) || /^data:image\//i.test(t) ? t : '';
+}
+// 목록에는 https 주소만 그림으로 — 옛 Base64(장당 수십~수백 KB)를 목록 전체에 넣으면 검색 한 글자마다 무거워진다(리뷰 12/03). 그건 '사진' 글자로
+function thumbHtml(src, n = 1, cls = 'h-10 w-10') {
+    const u = thumbSrc(src);
+    if (!u) return '';
+    if (!/^https:\/\//i.test(u)) return `<span class="inline-flex items-center px-1.5 py-0.5 rounded border border-gray-300 bg-gray-50 text-[11px] font-bold text-gray-600 shrink-0" title="사진 있음(상세에서 보기)">사진${n > 1 ? ` ${escapeHtml(n)}` : ''}</span>`;
+    const more = n > 1 ? `<span class="absolute -bottom-1 -right-1 bg-gray-800 text-white text-[10px] font-bold rounded-full px-1 leading-4" title="사진 ${n}장">${escapeHtml(n)}</span>` : '';
+    return `<span class="relative inline-block align-middle shrink-0" title="사진 있음"><img src="${escapeHtml(u)}" alt="검수 사진" loading="lazy" class="${cls} object-cover rounded border border-gray-300 bg-white">${more}</span>`;
+}
+/** 한 기록의 사진들 — 전량(images·image) · 샘플(image) */
+function logPhotos(l) {
+    if (!l) return [];
+    const list = Array.isArray(l.images) && l.images.length ? l.images : [l.image];
+    return list.map(thumbSrc).filter(Boolean);
+}
+/** 상품 줄 썸네일 — 가장 최근 사진 있는 기록의 첫 장 + 사진 있는 기록 전체 장 수 */
+function productThumb(item) {
+    const logs = (item && item.logs) || [];
+    let latest = null, n = 0;
+    logs.forEach(l => {
+        const ps = logPhotos(l);
+        if (!ps.length) return;
+        n += ps.length;
+        const k = `${l.date || ''} ${l.time || ''}`;
+        if (!latest || k >= latest.k) latest = { k, src: ps[0] };
+    });
+    return latest ? thumbHtml(latest.src, n) : '';
+}
+
 function resultBadge(item, isCompleted, date) {
     if (!isCompleted) return '<span class="text-gray-300 text-xs">-</span>';
     const log = dayLogOf(item, date);
     if (log === undefined) return '<span class="text-gray-300 text-xs" title="불러오지 못함">?</span>';
     if (log === null) return '<span class="text-gray-400 text-[11px]" title="이 날짜의 검수 기록을 찾지 못함">기록 없음</span>';
     const { bad, defects } = logDefects(log);
-    if (!bad) return '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-green-100 text-green-800">정상</span>';
+    const ps = logPhotos(log);
+    const pic = ps.length ? `<div class="mt-1">${thumbHtml(ps[0], ps.length, 'h-9 w-9')}</div>` : '';   // 사진 있는 검수건(12/03)
+    if (!bad) return '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-green-100 text-green-800">정상</span>' + pic;
     const txt = defects.join(', ') || (log.note ? String(log.note) : '');
     return `<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-red-100 text-red-700" title="${escapeHtml(txt || '불량')}">불량</span>`
-        + (txt ? `<div class="text-[11px] text-red-600 mt-0.5 truncate max-w-[140px] mx-auto" title="${escapeHtml(txt)}">${escapeHtml(txt)}</div>` : '');
+        + (txt ? `<div class="text-[11px] text-red-600 mt-0.5 truncate max-w-[140px] mx-auto" title="${escapeHtml(txt)}">${escapeHtml(txt)}</div>` : '') + pic;
 }
 
 // 제작/사입 구분 — 리스트 항목의 source(패킹에서 만든 리스트). 없고 packNo 만 있는 예전 항목은 패킹 목록(integrations/inspPacks)의 src 로(1번 읽고 기억)
@@ -287,6 +322,7 @@ const formatDefectSummary = (defectSummary) => {
 
 export const renderInspectionLayout = (container) => {
     if (!container) return;
+    document.querySelectorAll('#insp-detail-modal').forEach(m => m.remove());   // 화면을 다시 그리면 상세 큰 창도 닫는다(예전 펼친 줄처럼)
     const activeTab = State.context.inspectionViewMode || 'product';
 
     container.innerHTML = `
@@ -815,8 +851,8 @@ export const renderInspectionHistoryTable = (historyData) => {
             }
 
             html += `
-                <tr class="hover:bg-blue-50 transition group cursor-pointer btn-view-detail" data-product-name="${escapeHtml(item.id)}" title="클릭하여 상세 이력 펼치기">
-                    <td class="px-6 py-4 font-medium text-gray-900">${escapeHtml(item.id)}${accSummaryHtml(item)}</td>
+                <tr class="hover:bg-blue-50 transition group cursor-pointer btn-view-detail" data-product-name="${escapeHtml(item.id)}" title="클릭하여 상세 이력 크게 보기">
+                    <td class="px-6 py-4 font-medium text-gray-900"><div class="flex items-start gap-2">${productThumb(item)}<div class="min-w-0">${escapeHtml(item.id)}${accSummaryHtml(item)}</div></div></td>
                     <td class="px-6 py-4 text-xs text-gray-500 truncate max-w-[150px]" title="${escapeHtml(supplierName)}">
                         ${escapeHtml(supplierName)}
                     </td>
@@ -835,7 +871,7 @@ export const renderInspectionHistoryTable = (historyData) => {
                     </td>
                     <td class="px-6 py-4 text-right space-x-1">
                         <button class="text-indigo-600 hover:text-indigo-900 font-semibold text-xs border border-indigo-200 rounded px-3 py-1.5 hover:bg-indigo-50 transition pointer-events-none shadow-sm">
-                            상세보기 ▾
+                            상세보기
                         </button>
                         ${(item.logs || []).some(l => l && l.fromTotalLog) || (item.totalDocs || []).length ? `<button type="button" data-tl-prod-del="${escapeHtml(item.id)}" class="text-purple-700 hover:text-red-700 font-semibold text-xs border border-purple-200 rounded px-3 py-1.5 hover:bg-red-50 transition shadow-sm" title="이 상품의 전량검수 기록 전부와 누적(진행 목록)을 지웁니다">전량검수 기록 삭제</button>` : ''}
                         ${item.totalOnly ? '' : `<button class="text-red-500 hover:text-red-700 font-semibold text-xs border border-red-200 rounded px-3 py-1.5 hover:bg-red-50 transition btn-delete-product opacity-0 group-hover:opacity-100 m-touch-show shadow-sm"
@@ -895,6 +931,8 @@ export const renderExpandedInspectionLog = (targetTr, logsIn, productName, total
     if (table) {
         table.querySelectorAll('.expanded-detail-row').forEach(row => row.remove());
     }
+    document.querySelectorAll('#insp-detail-modal').forEach(m => m.remove());
+    const asModal = State.context.inspectionViewMode === 'product' && targetTr.dataset.isQcReport !== 'true';
 
     const colspan = targetTr.children.length; 
     const isQcReport = targetTr.dataset.isQcReport === 'true';
@@ -1105,6 +1143,29 @@ export const renderExpandedInspectionLog = (targetTr, logsIn, productName, total
         `;
     }
 
+    // 상품별 보기는 큰 창으로(2026-12-03 사용자 요청) — 창은 body 에 붙인다(데이터 관리 화면의 흐림 배경이 안쪽 fixed 창을 가둔다).
+    //   [수정]·[삭제] 등 버튼은 'insp-detail:open' 을 받은 listeners-history-inspection.js 가 같은 처리기·읽기 전용 숨김(.insp-ro)을 건다.
+    //   화면을 다시 그리면(새로고침·저장 뒤 — renderInspectionLayout) 창도 닫힌다 — 예전 펼친 줄과 같다. 닫기는 .btn-close-expanded·바깥·Esc.
+    if (asModal) {
+        if (!targetTr.isConnected) return;   // 불러오는 사이 화면이 바뀌었다(탭·새로고침) — 뜨지 않는다(리뷰 12/03)
+        const host = document.body;
+        const wrap = document.createElement('div');
+        wrap.id = 'insp-detail-modal';
+        wrap.className = 'expanded-detail-row fixed inset-0 z-[75] bg-gray-900/60 flex items-center justify-center p-0 sm:p-4';
+        wrap.setAttribute('aria-label', String(productName || '') + ' 상세 검수 이력');   // 속성 — 글자로만 들어간다
+        wrap.innerHTML = `
+            <div class="insp-detail-big bg-white dark:bg-gray-900 w-full h-full sm:h-auto sm:max-h-[92vh] max-w-[1500px] sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+                <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-indigo-200 bg-indigo-50 shrink-0">
+                    <h3 class="font-bold text-indigo-900 text-base truncate">${escapeHtml(productName)} <span class="text-xs font-normal text-indigo-600">상세 검수 이력</span></h3>
+                    <button type="button" data-esc-close class="btn-close-expanded text-gray-500 hover:text-gray-800 min-h-[44px] min-w-[44px] flex items-center justify-center text-xl font-bold" title="닫기" aria-label="닫기">✕</button>
+                </div>
+                <div class="flex-1 overflow-y-auto custom-scrollbar">${logsHtml}</div>
+            </div>`;
+        wrap.addEventListener('click', (e) => { if (e.target === wrap) wrap.remove(); });   // Esc 는 js/modal-esc.js 가 맨 위 창의 [data-esc-close] 를 누른다
+        host.appendChild(wrap);
+        document.dispatchEvent(new CustomEvent('insp-detail:open', { detail: wrap }));
+        return;
+    }
     tr.innerHTML = `<td colspan="${escapeHtml(colspan)}" class="p-0 border-0 cursor-default">${logsHtml}</td>`;
     targetTr.after(tr); 
 };

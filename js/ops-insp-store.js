@@ -7,7 +7,7 @@
 // ⚠️ 기록에는 검수자(inspector)가 있다 — 넘기기만 하고 콘솔·로그에 내용을 찍지 않는다(오류는 code 만).
 
 import { getDocs, collection, query, where, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { INSP_LOG_MAX } from './lib/ops-insp.js?v=e64ad96750e5-f4bf8003';
+import { INSP_LOG_MAX } from './lib/ops-insp.js?v=4b1849148349-f4bf8003';
 
 const BASE = ['artifacts', 'team-work-logger-v2'];
 const TTL = 10 * 60 * 1000;

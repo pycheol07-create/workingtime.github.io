@@ -109,6 +109,29 @@ export function newTotalDoc(item, { reason = '', by = '', now = '', today = '' }
     };
 }
 
+/** 진행 중인 줄에서 사유를 바꿔 저장하려 한다 — 새 회차로 나눌지 물어야 하나(2026-12-03 사용자 결정).
+ *  진행중 · 이번 회차 누적 > 0 · 저장된 사유가 있고 · 입력 사유가 비지 않았고 다르면 true. */
+export function reasonChangeAsk(cur, inputReason) {
+    if (!cur || cur.status !== ON) return false;
+    if (int(cur.accumulatedTotal) <= 0) return false;
+    const before = str(cur.reason).trim(), next = str(inputReason).trim();
+    return !!before && !!next && before !== next;
+}
+
+/** 새 회차로 나누기 — 지금 회차를 완료(오늘 종료)로 닫고 같은 문서를 회차 +1 · 누적 0 · 새 사유로 연다. 검수수량은 다시 입력(0).
+ *  @returns {{ ok: true, doc, round } | { ok: false, message }} */
+export function splitRound(cur, reason, { by = '', now = '', today = '', expectRound = 0 } = {}) {
+    if (!cur || cur.status !== ON) return { ok: false, message: '진행 중인 상품이 아닙니다. 목록을 새로 열어 주세요.' };
+    // 서버 값으로 다시 판정 — 다른 기기가 먼저 나눴거나(회차가 다름) 사유가 이미 같으면 나누지 않는다(리뷰 12/03)
+    if ((expectRound && Math.max(1, int(cur.round) || 1) !== Math.max(1, int(expectRound) || 1)) || !reasonChangeAsk(cur, reason)) {
+        return { ok: false, message: '다른 기기에서 이 줄이 바뀌었습니다. 목록을 확인한 뒤 다시 저장해 주세요.' };
+    }
+    const m = markDone(cur, { by, now, date: today });
+    if (!m.ok) return m;
+    const d = reopenRound({ ...cur, ...m.patch }, { name: cur.name, option: cur.option }, { reason, by, now, today });
+    return { ok: true, doc: d, round: d.round };
+}
+
 /** 완료 문서를 다시 넣었다 → 회차 +1, 누적 0, 진행중. 총 재고는 다시 입력(0). 사유가 비면 앞 회차 사유를 그대로 둔다. */
 export function reopenRound(cur, item, { reason = '', by = '', now = '', today = '' } = {}) {
     const c = cur || {};
