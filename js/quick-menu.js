@@ -42,10 +42,10 @@ const ITEMS = [
     { key: 'locrec', label: '변경추천표', ok: () => locRecAllowed(), run: () => openLocRecFromDash({ quick: true }),
       icon: svg('<path d="M7 7h11l-3-3M17 17H6l3 3"/>') },
     { key: 'insp', label: '샘플검수 매니저', ok: () => true,
-      run: () => import('./inspection-logic.js?v=6beed20df925-0ea7b5e1').then(m => m.openInspectionManager()),
+      run: () => import('./inspection-logic.js?v=055eeeca915f-0ea7b5e1').then(m => m.openInspectionManager()),
       icon: svg('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>') },
     { key: 'total-insp', label: '전량검수 매니저', ok: () => true,
-      run: () => import('./total-inspection-logic.js?v=e9d8afc1d67a-765ea722').then(m => m.openTotalInspection()),
+      run: () => import('./total-inspection-logic.js?v=21a1d82ba397-765ea722').then(m => m.openTotalInspection()),
       icon: svg('<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>') }
 ];
 

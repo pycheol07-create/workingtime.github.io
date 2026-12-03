@@ -217,11 +217,11 @@
 
             try {
                 const State = await import('./js/state.js?v=c7f5fc984ef9-a2ce38c0');
-                try { await import('./js/app.js?v=0d798f2d1fa9-5d927fb2'); } catch(e) {} 
+                try { await import('./js/app.js?v=10885e5cab35-5d927fb2'); } catch(e) {} 
                 
-                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=bf84eddad93e-ef63fd43');
+                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=b7fdc6cf8dc4-ef63fd43');
                 const { restoreHistoryView } = await import('./js/view-state.js?v=416254b8bc57-0da8b754');
-                const { showSection, markFirstScreenDone } = await import('./js/listeners-history-tabs.js?v=bf84eddad93e-0260bb9d');
+                const { showSection, markFirstScreenDone } = await import('./js/listeners-history-tabs.js?v=b7fdc6cf8dc4-0260bb9d');
 
                 const revealModal = () => {
                     const modal = document.getElementById('history-modal');

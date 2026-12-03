@@ -6,7 +6,7 @@ import { dayInspItems, packDatesLabel, packDateGroups } from './lib/insp-day.js?
 import { inspTypeLabel } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { doc, getDoc, runTransaction, collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { itemKey, patchItemsByKey } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
-import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE } from './lib/total-insp.js?v=44f1f9e515c6-dbe582cf';
+import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE, photoUrl } from './lib/total-insp.js?v=44f1f9e515c6-dbe582cf';
 import { logDefect } from './lib/ops-insp.js?v=24f2c0348e21-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
 import { histCan } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 import { loadFor as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 표의 '공급처상품명' 열. 못 읽으면 빈칸
@@ -89,6 +89,13 @@ function totalLogBtns(saveId) {
         + ` <button type="button" data-tl-del="${id}" class="text-red-600 hover:text-red-700 text-[11px] font-bold px-2 py-1 rounded border border-red-200 hover:bg-red-50">삭제</button>`;
 }
 
+/** 전량검수 기록 사진 칸(2026-12-03) — https 주소만 작은 그림 + 새 탭 링크, 없으면 '-'. */
+function totalPhotoCell(l) {
+    const u = photoUrl(l && l.image);
+    if (!u) return '<span class="text-gray-300 text-xs">-</span>';
+    return `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" title="사진 크게 보기" class="inline-block"><img src="${escapeHtml(u)}" alt="검수 사진" loading="lazy" class="h-8 w-8 object-cover rounded border border-gray-300 bg-white"></a>`;
+}
+
 /** 일자별 보기 — 그날 전량검수 기록 표(상품명·옵션·코드·사유·검수일자(시작~종료)·정상·불량·누적/검수수량·회차·작업자). 없으면 ''. */
 function totalLogsTableHtml(rows, { dayDel = true, title = '' } = {}) {
     if (!rows || !rows.length) return '';
@@ -108,6 +115,7 @@ function totalLogsTableHtml(rows, { dayDel = true, title = '' } = {}) {
             <td class="px-3 py-2 text-center text-xs text-gray-700 whitespace-nowrap">${escapeHtml(n(l.accumAfter))} / ${escapeHtml(n(l.totalStock))}</td>
             <td class="px-3 py-2 text-center text-xs text-gray-600">${escapeHtml(Math.max(1, Number(l.round) || 1))}</td>
             <td class="px-3 py-2 text-xs text-gray-700">${escapeHtml(inspectorLabel(l.inspector, emails))}</td>
+            <td class="px-3 py-2 text-center">${totalPhotoCell(l)}</td>
             <td class="px-3 py-2 text-right whitespace-nowrap">${totalLogBtns(l.id || l.saveId)}</td>
         </tr>`).join('');
     return `
@@ -131,6 +139,7 @@ function totalLogsTableHtml(rows, { dayDel = true, title = '' } = {}) {
                         <th class="px-3 py-2 font-bold bg-gray-50 text-center">누적/검수수량</th>
                         <th class="px-3 py-2 font-bold bg-gray-50 text-center">회차</th>
                         <th class="px-3 py-2 font-bold bg-gray-50">작업자</th>
+                        <th class="px-3 py-2 font-bold bg-gray-50 text-center">사진</th>
                         <th class="px-3 py-2 font-bold bg-gray-50 text-right">관리</th>
                     </tr>
                 </thead>

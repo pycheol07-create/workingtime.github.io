@@ -3,7 +3,7 @@
 // 여러 모듈로 쪼개진 엑셀/PDF 내보내기 기능들을 
 // 기존 다른 파일에서 그대로 import 할 수 있도록 모아서 다시 export 합니다 (Facade Pattern).
 
-export * from './history-excel-inspection.js?v=4bd15c998f7d-ce806980';
+export * from './history-excel-inspection.js?v=980f24e75ca0-ce806980';
 export * from './history-excel-work.js?v=bee7622ba7b7-1f3f2cff';
 export * from './history-excel-attendance.js?v=8d182bb75354-be539cf0';
 export * from './history-excel-reports.js?v=0f24d30309b4-5b4263f1';
