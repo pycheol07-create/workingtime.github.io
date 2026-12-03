@@ -10,9 +10,9 @@
 // ⚠️ 시트에 .fixed.inset-0 + justify-center 모양을 쓰지 않는다 — js/modal-esc.js 가 모달로 보고 ESC 로 닫으려 든다. ESC 는 여기서 처리한다.
 // 색·모양은 css/dash-d.css(#quick-menu-*) — 토큰을 쓰므로 다크 모드는 html.dark 토큰을 따른다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
-import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=a603f6f13a21-5325a933';
-import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=892a1ed61337-d5cf8dd8';
+import { can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';
+import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=f13dcf2de0ad-5325a933';
+import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=248a6e12c363-d5cf8dd8';
 
 const BTN_ID = 'quick-menu-btn';
 const SHEET_ID = 'quick-menu-sheet';
@@ -42,11 +42,15 @@ const ITEMS = [
     { key: 'locrec', label: '변경추천표', ok: () => locRecAllowed(), run: () => openLocRecFromDash({ quick: true }),
       icon: svg('<path d="M7 7h11l-3-3M17 17H6l3 3"/>') },
     { key: 'insp', label: '샘플검수 매니저', ok: () => true,
-      run: () => import('./inspection-logic.js?v=c512e86bb5e5-0ea7b5e1').then(m => m.openInspectionManager()),
+      run: () => import('./inspection-logic.js?v=b16f41affe16-0ea7b5e1').then(m => m.openInspectionManager()),
       icon: svg('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>') },
     { key: 'total-insp', label: '전량검수 매니저', ok: () => true,
-      run: () => import('./total-inspection-logic.js?v=4def2ee188a8-83da7ab4').then(m => m.openTotalInspection()),
-      icon: svg('<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>') }
+      run: () => import('./total-inspection-logic.js?v=09c36b6d04bc-83da7ab4').then(m => m.openTotalInspection()),
+      icon: svg('<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>') },
+    // 상품재작업 매니저(2026-12-03) — 기능 dash.rework 가 있을 때만(역할 직원은 관리자가 역할에 넣어야 보인다)
+    { key: 'rework', label: '상품재작업 매니저', ok: () => has('dash.rework'),
+      run: () => import('./rework-dash.js?v=b16f41affe16-19b79ad6').then(m => m.openReworkFromDash()),
+      icon: svg('<path d="M4 4v5h5"/><path d="M20 20v-5h-5"/><path d="M5.5 15A7 7 0 0 0 18 17.5M18.5 9A7 7 0 0 0 6 6.5"/>') }
 ];
 
 const signedIn = () => !!(State.auth && State.auth.currentUser);

@@ -55,6 +55,10 @@ export const FEATURES = [
     F('dash.quantity', '오늘 처리량 입력',    'dash', 'action', 'index.html', { menu: '오늘 처리량 입력', danger: 1 }),
     F('dash.leave',    '내 연차·근태관리',    'dash', 'action', 'index.html', { menu: '내 연차관리' }),   // 보이는 이름 2026-11-04 — menu(저장 이름)는 그대로
     F('dash.endShift', '업무 마감',           'dash', 'action', 'index.html', { menu: '업무 마감', danger: 2, legacyAdminOnly: true }),
+    // 상품재작업 매니저(2026-12-03) — 대시보드·데이터 관리에서 여는 창. 보기(목록·이력)와 편집(등록·수정·상태)을 나눈다. 삭제·목록 설정은 관리자만(기능 id 없음)
+    //   새 기능이라 옛 권한에서 끌어올 때 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
+    F('dash.rework',     '상품재작업 매니저(보기)',              'dash', 'func', 'index.html', { legacyAdminOnly: true }),
+    F('dash.reworkEdit', '상품재작업 편집(등록·수정·진행·완료)', 'dash', 'func', 'index.html', { editOf: 'dash.rework', rule: 'yes', legacyAdminOnly: true }),
 
     // 데이터 관리(history.html) — 옛 권한에서는 관리자 전용이었다(app.js 가 버튼을 숨겼다)
     F('data.view',     '데이터 관리 입장',    'data', 'page', 'history.html', { menu: '데이터 관리', legacyAdminOnly: true }),

@@ -25,9 +25,9 @@
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
-    <link rel="stylesheet" href="css/style.css?v=ebd1f8e98d38-25762615">
+    <link rel="stylesheet" href="css/style.css?v=577f311cf91e-71d2b089">
     <link rel="stylesheet" href="css/dash-d.css?v=1678e605e85a-96b8bb61">
-    <link rel="stylesheet" href="css/form-d.css?v=518b14ef02d3-a3ea6587">
+    <link rel="stylesheet" href="css/form-d.css?v=8c64e0d6908c-582aa67a">
     <link rel="stylesheet" href="css/refill-modal.css?v=31a039b85c99-84b6c019">
     <link rel="stylesheet" href="css/locrec-modal.css?v=34f84b88df70-bd7a4708">
 </head>
@@ -424,6 +424,7 @@
     <div id="modals-container-form-team"></div>
     <div id="modals-container-form-inspection"></div>
     <div id="modals-container-form-total-inspection"></div>
+    <div id="modals-container-form-rework"></div>
 
     <div id="overtime-prompt-modal" class="hidden fixed inset-0 bg-gray-900/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4 transition-opacity">
         <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center border border-gray-100 dark:border-gray-700">
@@ -563,11 +564,12 @@
                 loadComponent('components/modals-form-quantity.html', 'modals-container-form-quantity'),
                 loadComponent('components/modals-form-team.html', 'modals-container-form-team'),
                 loadComponent('components/modals-form-inspection.html', 'modals-container-form-inspection'),
-                loadComponent('components/modals-form-total-inspection.html', 'modals-container-form-total-inspection')
+                loadComponent('components/modals-form-total-inspection.html', 'modals-container-form-total-inspection'),
+                loadComponent('components/modals-form-rework.html', 'modals-container-form-rework')   // 상품재작업 매니저(2026-12-03)
             ]);
 
             try {
-                await import('./js/app.js?v=0d58d026bbfc-5d927fb2');
+                await import('./js/app.js?v=a45e4cace8d5-5e4b478c');
             } catch (e) {
                 console.error("메인 앱 스크립트 로딩 실패:", e);
             }
@@ -654,11 +656,11 @@
 
     <script type="module">
         import { appState } from './js/state.js?v=c7f5fc984ef9-a2ce38c0';
-        import { addNotice, toggleNotice, deleteNotice, editNotice, noticeMemberNames } from './js/notice-logic.js?v=03acfdc2a95a-c08a5845';
-        import { renderNoticeWidget } from './js/ui-main.js?v=9a37e714d342-d7b62405';
+        import { addNotice, toggleNotice, deleteNotice, editNotice, noticeMemberNames } from './js/notice-logic.js?v=133b991a7063-c08a5845';
+        import { renderNoticeWidget } from './js/ui-main.js?v=12489eb81d93-d7b62405';
         import { initIncomingScheduleWidget } from './js/widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
-        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=f7fd5d335ef5-e2bff3e0';
-        import { initDashInsights } from './js/dash-insights.js?v=dd3aa553188c-8750fc39';
+        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=c164db4a03a6-e2bff3e0';
+        import { initDashInsights } from './js/dash-insights.js?v=2c2a5974adba-8750fc39';
         initDashInsights();   // 하단 세 카드 — 오늘 진행 띠가 자료를 다 실은 뒤 그린다('dash-forecast-ready')
 
         // 🚚 입고 예정 위젯 — 캐시부터 그림. 데이터 구독은 로그인 후 app.js 가 시작
@@ -884,7 +886,7 @@
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <!-- 공통 상단바(대시보드는 바 없이 메뉴 캐시만 채운다 — data-shell-bar="off") -->
-    <script type="module" src="js/app-shell.js?v=15f2ec1ad80a-e36ce7bc"></script>
-    <script src="js/app-version.js?v=dbc6b3fa2498-6e94f975"></script>
+    <script type="module" src="js/app-shell.js?v=261b086b561c-e36ce7bc"></script>
+    <script src="js/app-version.js?v=7cc08355de34-acbc69a7"></script>
 </body>
 </html>

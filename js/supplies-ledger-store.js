@@ -4,7 +4,7 @@
 // 같은 묶음(batchId)을 두 번 보내면 — 기록 id 가 같아 이미 있으면 그 묶음은 '이미 저장됨' 으로 끝낸다(중복 저장 없음).
 import { doc, getDoc, getDocFromServer, collection, getDocs, query, where, orderBy, limit, startAfter, runTransaction, serverTimestamp, Timestamp, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { planBatch, planCount, planRevert, splitLines } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
-import { canFeature } from './feature-gate.js?v=f932134c9ee4-cda21766';
+import { canFeature } from './feature-gate.js?v=d9bfa6fef4f4-cda21766';
 
 // 편집 권한(supplies.edit, 권한 개편 2 — 2026-11-30) — 원장·누적 칸 쓰기 전에 본다(판정 전·없으면 거부).
 //   서버 규칙(R2)이 거부할 때와 같은 모양(permission-denied)으로 던져 부르는 쪽의 기존 오류 처리를 탄다.

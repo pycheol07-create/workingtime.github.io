@@ -5,7 +5,7 @@ import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, formatDuration, calcTotalPauseMinutes, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { deductedPauseMinutes } from './lib/pause-edit.js?v=92411e3106e1-3c05ca8b';
-import { histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+import { histEditOk } from './history-perm.js?v=a679518a352c-de6b3da0';
 
 /**
  * 기록 관리 모달을 엽니다.

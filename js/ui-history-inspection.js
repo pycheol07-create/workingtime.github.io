@@ -8,7 +8,8 @@ import { doc, getDoc, runTransaction, collection, getDocs, query, where, orderBy
 import { itemKey, patchItemsByKey } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
 import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE, photoUrls } from './lib/total-insp.js?v=43aae8977d51-a4419459';
 import { logDefect } from './lib/ops-insp.js?v=e41756fd8dda-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
-import { histCan } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+import { histCan } from './history-perm.js?v=a679518a352c-de6b3da0';
+import { reworkTabOk } from './ui-history-rework.js?v=b16f41affe16-09416547';   // '재작업 분석' 탭(2026-12-03) — dash.rework 권한이 있을 때만
 import { loadFor as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 표의 '공급처상품명' 열. 못 읽으면 빈칸
 
 /** 공급처상품명 칸 — 코드(S…)로 찾고 없으면 빈칸. data-sup-code 는 상품별 보기가 늦게 받은 값을 채우는 자리 */
@@ -323,7 +324,10 @@ const formatDefectSummary = (defectSummary) => {
 export const renderInspectionLayout = (container) => {
     if (!container) return;
     document.querySelectorAll('#insp-detail-modal').forEach(m => m.remove());   // 화면을 다시 그리면 상세 큰 창도 닫는다(예전 펼친 줄처럼)
-    const activeTab = State.context.inspectionViewMode || 'product';
+    let activeTab = State.context.inspectionViewMode || 'product';
+    const reworkOk = reworkTabOk();
+    if (activeTab === 'rework' && !reworkOk) { activeTab = 'product'; State.context.inspectionViewMode = 'product'; }
+    const isRework = activeTab === 'rework';
 
     container.innerHTML = `
         <div class="flex flex-col h-full relative">
@@ -341,8 +345,12 @@ export const renderInspectionLayout = (container) => {
                             data-insp-tab="qc">
                         QC 통계 리포트
                     </button>
+                    ${reworkOk ? `<button class="px-4 py-2 text-sm font-medium transition-colors border-b-2 ${isRework ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}"
+                            data-insp-tab="rework">
+                        재작업 분석
+                    </button>` : ''}
                 </div>
-                <div class="pb-1 pr-1 flex gap-2 items-center">
+                <div class="pb-1 pr-1 flex gap-2 items-center ${isRework ? 'hidden' : ''}">
                     <select id="insp-type-filter" class="text-xs border border-gray-300 rounded p-1.5 focus:ring-indigo-500 bg-white font-bold text-gray-700 outline-none cursor-pointer shadow-sm">
                         <option value="all" ${currentInspTypeFilter === 'all' ? 'selected' : ''}>전체 (샘플+전량)</option>
                         <option value="sample" ${currentInspTypeFilter === 'sample' ? 'selected' : ''}>샘플 검수만</option>

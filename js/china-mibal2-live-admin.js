@@ -11,7 +11,7 @@
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { zoneKey, capacityFor, emptyFillOf } from './lib/mibal2-calc.js?v=2d0e36a43bd4-e8c582c0';
 import { showConfirm, showAlert, showPrompt } from './utils.js?v=65bb3512764f-e315797c';
-import { editOk } from './feature-gate.js?v=f932134c9ee4-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
+import { editOk } from './feature-gate.js?v=d9bfa6fef4f4-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const CHINA = 'ChinaStockGoods';
 const ADMIN_ONLY = '관리자만 바꿀 수 있습니다';

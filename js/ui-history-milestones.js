@@ -6,7 +6,7 @@ import { showToast, getTodayDateString, escapeHtml, friendlyFirebaseError, showC
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { milestoneTaskFilter, milestoneTaskMatch, milestoneView } from './lib/milestone-tasks.js?v=f6cd161422ca-434e8f58';
-import { histCan, histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+import { histCan, histEditOk } from './history-perm.js?v=a679518a352c-de6b3da0';
 
 // 🔒 마일스톤 추가·수정·삭제 = 보고서(data.reports) + 이력 기록 수정(data.editRecords) 둘 다(사용자 결정 D4, 2026-12-01)
 const canEditMs = () => histCan('data.reports') && histCan('data.editRecords');

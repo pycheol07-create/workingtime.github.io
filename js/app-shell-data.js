@@ -25,7 +25,8 @@ export const ACTION_LINKS = {
 
 // 대시보드가 주소 뒤에서 읽는 #open= 값 → 여는 창. 이 목록에 없는 값은 무시한다.
 //   refill·locrec·insp·totalinsp 는 다른 화면의 퀵메뉴(SHELL_QUICK_ITEMS, 2026-12-01)가 쓴다. 값에 하이픈 금지(parseOpenHash 가 [a-z]+ 만 읽는다)
-export const OPEN_TARGETS = ['quantity', 'leave', 'noti', 'refill', 'locrec', 'insp', 'totalinsp'];
+//   rework = 상품재작업 매니저(2026-12-03)
+export const OPEN_TARGETS = ['quantity', 'leave', 'noti', 'refill', 'locrec', 'insp', 'totalinsp', 'rework'];
 /** '#open=quantity' → 'quantity'. 형식이 다르거나 목록에 없으면 null. */
 export const parseOpenHash = (hash) => {
     const m = /^#open=([a-z]+)$/.exec(String(hash || ''));
@@ -52,7 +53,9 @@ export const SHELL_QUICK_ITEMS = Object.freeze([
     { key: 'insp', label: '샘플검수 매니저', open: 'insp',
       icon: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>' },
     { key: 'totalinsp', label: '전량검수 매니저', open: 'totalinsp',
-      icon: '<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>' }
+      icon: '<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>' },
+    { key: 'rework', label: '상품재작업 매니저', perm: 'dash.rework', open: 'rework',
+      icon: '<path d="M4 4v5h5"/><path d="M20 20v-5h-5"/><path d="M5.5 15A7 7 0 0 0 18 17.5M18.5 9A7 7 0 0 0 6 6.5"/>' }
 ].map(it => Object.freeze(it)));
 
 // 퀵메뉴를 붙이지 않는 화면 — 대시보드(자기 퀵메뉴)·입고 스캐너·박스 QR(스캔 화면, 아래쪽을 가린다)

@@ -30,7 +30,7 @@ import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup,
 import { getStorage, ref as sRef, uploadBytes, getBlob, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=ee7a2dd3fef7-41e8b1fc';
+import { memberNameFor } from './app-shell-data.js?v=9943ada65801-52e5147b';
 import { showConfirm } from './utils.js?v=65bb3512764f-e315797c';   // utils.js 는 import 가 없어 앱 전체를 끌어오지 않는다
 import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, COMMENT_MAX, mergeForms, normalizeForm, validateForm,
     validateValues, cleanValues, actionsFor, buildCreate, buildSave, buildSubmit, buildWithdraw, buildDecision,
@@ -42,7 +42,7 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     inTodoList, waitingForMe, buildEditSubmit, stampsToClear, lastActIsEdit, decideGuard, DECIDE_GUARD_TEXT, seenAtFor,
     autoLine, isDefaultShape, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, matchesSearch } from './lib/approval-logic.js?v=db43a82d0396-d6ff9177';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
-import { resolve as resolvePerm, can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
+import { resolve as resolvePerm, can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
 
 const $ = (id) => document.getElementById(id);
 const APP_BASE = 'artifacts/team-work-logger-v2';

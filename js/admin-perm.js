@@ -4,17 +4,17 @@
 // admin-logic.collectConfigFromDOM 이 getPermModel() 로 권한 칸을 만든다(DOM 을 긁지 않는다).
 // ※ 봇이 읽는 div[role=dialog]·data-act 는 쓰지 않는다(관리자 페이지라 봇이 열지는 않지만 같은 규칙을 지킨다).
 
-import { FEATURES as ALL_FEATURES, FEATURE_GROUPS, FEATURE_BY_ID, RETIRED_FEATURE_IDS } from './lib/feature-catalog.js?v=d867173fc4e3-66196886';
+import { FEATURES as ALL_FEATURES, FEATURE_GROUPS, FEATURE_BY_ID, RETIRED_FEATURE_IDS } from './lib/feature-catalog.js?v=f263dad34240-f7bc18da';
 // 권한 화면에는 없앤 기능(RETIRED_FEATURE_IDS — 기존 부족수량관리 등)을 안 보인다. 저장된 권한은 그대로 둔다(모델이 지우지 않음)
 const FEATURES = ALL_FEATURES.filter(f => !RETIRED_FEATURE_IDS.includes(f.id));
-import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
+import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';
 import {
     createPermModel, autoAssignedCount, effectiveSet, resolvedOf, setAdmin, setRole, setFeature, resetToRole,
     usersOfRole, holdersOf, adminCount, addRole, renameRole, deleteRole, setRoleFeature, setDefaultRole, setEnforce,
     canRestrictAdmin, adminHoldersOf
-} from './lib/perm-model.js?v=79ddaa9a19b9-7dd4eab7';
-import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=3eab020152a4-bda14b1d';
-import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, isMoneyAdminOnly, MONEY_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=b6b2398c4fd1-ceacc2ca';
+} from './lib/perm-model.js?v=f2907fc00223-7dd4eab7';
+import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=7f88fc9f0594-bda14b1d';
+import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, isMoneyAdminOnly, MONEY_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=f8404d4e542b-ceacc2ca';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 
 let model = null;
@@ -153,7 +153,7 @@ function draw() {
 // 아직 효과 없는 기능(권한 개편 2 — 관리자 제한·일반 직원 모두 — 화면·규칙이 편집 id 를 보기 전). 화면 단계가 끝나면 목록에서 뺀다
 // 화면 작업이 끝난 편집 기능(보기 전용 처리 완료) — 여기 넣으면 '(준비 중)' 이 빠진다. 서버 규칙(R2) 전까지 서버는 입장 권한으로 본다
 const EDIT_SCREENS_DONE = ['calculator.edit', 'manual.edit', 'worktime.edit', 'products.edit', 'supplies.edit', 'ship.edit',
-    'scan.edit', 'china.edit', 'approval.edit', 'data.planEdit'];   // 2026-11-30 전부 끝남
+    'scan.edit', 'china.edit', 'approval.edit', 'data.planEdit', 'dash.reworkEdit'];   // 2026-11-30 전부 끝남 · 상품재작업 편집 2026-12-03
 const ADMIN_PENDING_IDS = new Set(ALL_FEATURES.filter(f => (f.editOf || f.id === 'data.planEdit') && !EDIT_SCREENS_DONE.includes(f.id)).map(f => f.id));
 const ADMIN_PENDING_TAG = (id) => (ADMIN_PENDING_IDS.has(id)
     ? '<span class="ml-1 text-[10px] text-gray-400" title="화면별 작업이 끝나면 적용됩니다">(준비 중)</span>' : '');

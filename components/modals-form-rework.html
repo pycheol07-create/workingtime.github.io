@@ -1,0 +1,263 @@
+<!-- 상품재작업 매니저(1단계, 2026-12-03 사용자 결정) — 전량검수 창(components/modals-form-total-inspection.html)과 같은 틀: 왼쪽 세로 칸(aside) = 목록, 오른쪽 = 고른 건(또는 새 등록) 입력. 동작은 js/rework-logic.js.
+     PC(lg)는 2열, 휴대폰(≤768px)은 위아래로 쌓고 목록을 접는다(#rework-toggle → .rework-collapsed, css/style.css).
+     ⚠️ index.html·history.html 에 붙는다 — 업무마감봇 선택자와 겹치지 않게 role="dialog"·data-act·end-shift-* 를 쓰지 않는다. id 는 모두 rework-*.
+     ⚠️ 원가·공급처 이름 칸을 두지 않는다(공급처는 코드만, CLAUDE.md 3절). 고객 이름·연락처·주문번호를 적을 칸을 만들지 않는다. 공급처상품명은 찾기에만 쓰고 저장·표시하지 않는다. -->
+<div id="rework-manager-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center hidden z-[65] p-0 sm:p-4">
+    <div id="rework-modal-content" class="bg-white shadow-2xl w-full h-full sm:h-auto sm:max-h-[95vh] sm:max-w-6xl sm:rounded-2xl relative flex flex-col">
+        <div class="p-4 border-b border-gray-200 bg-white flex justify-between items-center flex-shrink-0 sm:rounded-t-2xl">
+            <div class="min-w-0">
+                <h2 class="text-lg font-bold text-gray-900">상품 재작업</h2>
+                <p class="rework-desc text-xs text-gray-500 mt-0.5">문제 상품을 등록하고 작업 결과(정상화·폐기·업체 반송)까지 남깁니다. 한 건 = 상품 옵션 하나 × 사유 하나.</p>
+            </div>
+            <div class="flex items-center gap-1 flex-shrink-0">
+            <button id="rework-fullscreen-btn" type="button" class="text-gray-400 hover:text-gray-700 transition p-1 min-h-[44px] min-w-[44px] flex items-center justify-center" title="전체화면" aria-label="전체화면" aria-pressed="false">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                </svg>
+            </button>
+            <!-- static: 공통 .modal-close-btn 의 구석 띄우기를 쓰지 않는다(전체화면 단추를 덮지 않게 — 전량검수 12/03 과 같음) -->
+            <button id="rework-close-btn" type="button" class="modal-close-btn static text-gray-400 hover:text-gray-700 p-1 min-h-[44px] min-w-[44px] flex items-center justify-center" title="닫기" aria-label="닫기">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+            </div>
+        </div>
+
+        <div id="rework-body" class="p-4 overflow-y-auto flex-grow grid grid-cols-1 lg:grid-cols-[340px,1fr] gap-4">
+
+            <!-- 왼쪽: 목록 (휴대폰: #rework-toggle 로 접기 — .rework-collapsed) -->
+            <aside id="rework-panel" class="flex flex-col min-h-0 lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(95vh-160px)]">
+                <div class="flex flex-col gap-2 bg-gray-50 p-3 rounded-t-lg border border-gray-200 border-b-0">
+                    <div class="flex justify-between items-center gap-2">
+                        <span class="text-sm font-bold text-gray-700">재작업 목록 <span id="rework-list-count" class="text-purple-700">0</span>건</span>
+                        <button id="rework-toggle" type="button" class="hidden bg-white border border-gray-300 text-gray-700 text-xs font-bold px-3 rounded shadow-sm min-h-[44px] items-center gap-1" aria-expanded="true">접기 ▴</button>
+                    </div>
+                    <div class="rework-tools flex flex-col gap-2">
+                        <div class="flex gap-1.5">
+                            <button id="rework-new-btn" type="button" class="flex-grow bg-purple-600 hover:bg-purple-700 text-white text-sm font-bold rounded-lg min-h-[44px] px-3">+ 새로 등록</button>
+                            <button id="rework-settings-btn" type="button" class="hidden bg-white border border-purple-300 hover:bg-purple-50 text-purple-800 text-xs font-bold rounded-lg min-h-[44px] px-3 whitespace-nowrap" title="사유·원인 목록과 연결 업무(관리자)">목록 설정</button>
+                        </div>
+                        <label for="rework-filter" class="sr-only">목록에서 찾기</label>
+                        <input type="text" id="rework-filter" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-sm font-medium min-h-[44px]"
+                               placeholder="목록에서 찾기 — 상품명·코드·패킹No" autocomplete="off" enterkeyhint="search">
+                        <!-- 보기: 진행 중(등록·진행) / 오늘 발견 / 완료(최근 30일) -->
+                        <div id="rework-view-tabs" class="grid grid-cols-3 gap-1">
+                            <button type="button" data-rework-view="on" aria-pressed="true" class="text-xs font-bold rounded-lg min-h-[44px] px-2 border border-purple-500 bg-purple-50 text-purple-800">진행 중</button>
+                            <button type="button" data-rework-view="today" aria-pressed="false" class="text-xs font-bold rounded-lg min-h-[44px] px-2 border border-gray-300 bg-white text-gray-700">오늘 발견</button>
+                            <button type="button" data-rework-view="done" aria-pressed="false" class="text-xs font-bold rounded-lg min-h-[44px] px-2 border border-gray-300 bg-white text-gray-700">완료(30일)</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="rework-list-area" class="flex-grow min-h-0">
+                    <div class="min-h-[160px] max-h-[48vh] overflow-y-auto border border-gray-200 rounded-b-lg bg-white p-2 lg:h-full lg:min-h-[400px] lg:max-h-[calc(95vh-300px)]">
+                        <div id="rework-list-status" class="text-xs text-gray-500 mb-1" aria-live="polite"></div>
+                        <div id="rework-list" class="space-y-2"></div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- 오른쪽: 고른 건 / 새 등록 -->
+            <section id="rework-right" class="min-w-0">
+                <div id="rework-empty-right" class="border border-dashed border-gray-300 rounded-lg p-6 text-center text-sm text-gray-400 lg:min-h-[400px] flex items-center justify-center">
+                    목록에서 건을 고르거나 [+ 새로 등록]을 누르세요.
+                </div>
+
+                <div id="rework-content-area" class="hidden space-y-4">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div id="rework-sel-title" class="text-base font-bold text-gray-900 break-words">새로 등록</div>
+                            <div id="rework-sel-meta" class="text-xs text-gray-500 mt-0.5"></div>
+                        </div>
+                        <span id="rework-sel-status" class="flex-shrink-0 text-[11px] font-bold rounded px-2 py-1 bg-gray-100 text-gray-700">새 건</span>
+                    </div>
+                    <div id="rework-readonly-note" class="hidden text-sm font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">보기만 할 수 있습니다 — 등록·수정은 「상품재작업 편집」 권한이 필요합니다(관리자에게 요청).</div>
+                    <div id="rework-changed-note" class="hidden text-sm font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">다른 곳에서 이 건이 바뀌었습니다. 저장하려면 [다시 불러오기]로 새 내용을 먼저 보세요. <button id="rework-reload-btn" type="button" class="ml-1 underline min-h-[44px]">다시 불러오기</button></div>
+
+                    <!-- 상품 -->
+                    <div class="bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-2">
+                        <div class="flex justify-between items-center gap-2">
+                            <span class="text-xs font-bold text-gray-600">상품 <span class="text-red-600">(필수)</span></span>
+                            <span id="rework-prod-picked" class="text-xs text-gray-500"></span>
+                        </div>
+                        <div class="rework-2col grid grid-cols-2 gap-3">
+                            <div>
+                                <div class="block text-[11px] text-gray-500 font-bold">상품명 · 옵션</div>
+                                <div id="rework-prod-name" class="text-sm font-bold text-gray-900 bg-white p-1.5 rounded border border-gray-200 min-h-[30px] break-words">-</div>
+                            </div>
+                            <div>
+                                <div class="block text-[11px] text-gray-500 font-bold">상품코드</div>
+                                <div id="rework-prod-code" class="text-sm font-bold text-gray-900 bg-white p-1.5 rounded border border-gray-200 min-h-[30px] break-all">-</div>
+                            </div>
+                        </div>
+                        <div id="rework-find-box" class="space-y-2">
+                            <div class="flex gap-1.5">
+                                <label for="rework-find" class="sr-only">상품 찾기</label>
+                                <input type="text" id="rework-find" class="flex-grow min-w-0 p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-sm min-h-[44px]"
+                                       placeholder="상품명·상품코드·바코드·공급처상품명" autocomplete="off" enterkeyhint="search">
+                                <button id="rework-find-btn" type="button" class="flex-shrink-0 bg-white border border-purple-300 hover:bg-purple-50 text-purple-800 text-xs font-bold rounded-lg min-h-[44px] px-3">찾기</button>
+                                <button id="rework-scan-btn" type="button" class="flex-shrink-0 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-bold rounded-lg min-h-[44px] px-3" title="카메라로 바코드 읽기">스캔</button>
+                            </div>
+                            <div id="rework-scan-box" class="hidden">
+                                <div id="rework-reader" class="w-full max-w-sm mx-auto"></div>
+                                <button id="rework-scan-stop-btn" type="button" class="mt-1 text-xs font-bold text-gray-600 bg-white border border-gray-300 rounded-lg min-h-[44px] px-3">스캔 끄기</button>
+                            </div>
+                            <div id="rework-find-status" class="text-xs text-gray-500" aria-live="polite"></div>
+                            <div id="rework-find-results" class="max-h-60 overflow-y-auto space-y-1"></div>
+                        </div>
+                    </div>
+
+                    <!-- 발견·공급처 -->
+                    <div class="bg-gray-50 p-3 rounded-lg border border-gray-200">
+                        <div class="rework-2col grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="rework-date" class="block text-[11px] text-gray-500 font-bold">발견일</label>
+                                <input type="date" id="rework-date" class="w-full p-1.5 border border-gray-300 rounded text-sm bg-white font-medium text-gray-900 min-h-[44px]">
+                            </div>
+                            <div>
+                                <label for="rework-found" class="block text-[11px] text-gray-500 font-bold">발견 단계</label>
+                                <select id="rework-found" class="w-full p-1.5 border border-gray-300 rounded text-sm bg-white font-medium text-gray-900 min-h-[44px]"></select>
+                            </div>
+                            <div>
+                                <label for="rework-packno" class="block text-[11px] text-gray-500 font-bold">패킹No <span class="font-normal">(있으면)</span></label>
+                                <input type="text" id="rework-packno" maxlength="40" class="w-full p-1.5 border border-gray-300 rounded text-sm bg-white font-medium text-gray-900 min-h-[44px]" placeholder="예: 20261201-1" autocomplete="off">
+                            </div>
+                            <div>
+                                <label for="rework-supcode" class="block text-[11px] text-gray-500 font-bold">공급처 코드 <span class="font-normal">(패킹No 로 자동 · 없으면 직접)</span></label>
+                                <input type="text" id="rework-supcode" maxlength="6" class="w-full p-1.5 border border-gray-300 rounded text-sm bg-white font-medium text-gray-900 min-h-[44px] uppercase" placeholder="예: AB1234" autocomplete="off">
+                            </div>
+                        </div>
+                        <p id="rework-sup-note" class="hidden text-[11px] text-gray-600 mt-1" aria-live="polite"></p>
+                    </div>
+
+                    <!-- 사유·원인·책임 -->
+                    <div class="bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-3">
+                        <p class="text-[11px] text-gray-500">사유 = 무엇이 잘못됐나 / 원인 = 어디서 생겼나</p>
+                        <div class="rework-2col grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="rework-reason" class="block text-xs font-bold text-gray-600 mb-1">사유 <span class="text-red-600">(필수)</span></label>
+                                <select id="rework-reason" class="w-full p-2 border border-gray-300 rounded text-sm bg-white min-h-[44px]"></select>
+                            </div>
+                            <div>
+                                <label for="rework-qty" class="block text-xs font-bold text-gray-600 mb-1">수량 <span class="text-red-600">(필수)</span></label>
+                                <input type="number" id="rework-qty" min="1" inputmode="numeric" class="w-full p-2 border border-gray-300 rounded text-sm bg-white font-bold text-blue-600 min-h-[44px]" placeholder="재작업할 수량">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="rework-memo" class="block text-xs font-bold text-gray-600 mb-1">메모 <span class="font-normal">(선택)</span></label>
+                            <input type="text" id="rework-memo" maxlength="200" class="w-full p-2 border border-gray-300 rounded text-sm bg-white min-h-[44px]" placeholder="예: 앞판 얼룩 2곳" autocomplete="off">
+                            <p class="text-[11px] text-red-700 mt-1">고객 이름·연락처·주문번호는 적지 마세요.</p>
+                        </div>
+                        <div class="rework-2col grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="rework-cause" class="block text-xs font-bold text-gray-600 mb-1">문제 원인 <span class="text-red-600">(필수 · 모르면 불명)</span></label>
+                                <select id="rework-cause" class="w-full p-2 border border-gray-300 rounded text-sm bg-white min-h-[44px]"></select>
+                            </div>
+                            <div>
+                                <label for="rework-resp" class="block text-xs font-bold text-gray-600 mb-1">책임 <span id="rework-resp-tag" class="font-normal text-gray-500"></span></label>
+                                <select id="rework-resp" class="w-full p-2 border border-gray-300 rounded text-sm bg-white min-h-[44px]"></select>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="block text-xs font-bold text-gray-600 mb-1">작업 내용 <span class="font-normal">(여러 개 고를 수 있음)</span></div>
+                            <div id="rework-works" class="flex flex-wrap gap-2"></div>
+                        </div>
+                    </div>
+
+                    <!-- 사진 — [저장]할 때 Storage(inspection/images/)에 올리고 주소만 남긴다. 각 장 ✕ = 그 장만 빼기 -->
+                    <div class="bg-gray-50 p-3 rounded-lg border border-gray-200 space-y-3">
+                        <div id="rework-photo-before-area" data-rework-photo="before">
+                            <div class="block text-xs font-bold text-gray-600 mb-1">작업 전 사진 <span class="text-red-600">(필수 1장 이상)</span> · <span id="rework-photo-before-count">최대 5장</span></div>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <label for="rework-before-camera" class="rework-photo-pick cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">사진 찍기</label>
+                                <input type="file" id="rework-before-camera" accept="image/*" capture="environment" class="hidden">
+                                <label for="rework-before-gallery" class="rework-photo-pick cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">앨범에서</label>
+                                <input type="file" id="rework-before-gallery" accept="image/*" multiple class="hidden">
+                            </div>
+                            <div id="rework-before-preview" class="hidden mt-2 flex flex-wrap items-center gap-3 bg-gray-100 p-2 rounded border border-gray-200"></div>
+                        </div>
+                        <div id="rework-photo-after-area" data-rework-photo="after">
+                            <div class="block text-xs font-bold text-gray-600 mb-1">작업 후 사진 <span class="font-normal">(선택)</span> · <span id="rework-photo-after-count">최대 5장</span></div>
+                            <div class="flex flex-wrap items-center gap-3">
+                                <label for="rework-after-camera" class="rework-photo-pick cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">사진 찍기</label>
+                                <input type="file" id="rework-after-camera" accept="image/*" capture="environment" class="hidden">
+                                <label for="rework-after-gallery" class="rework-photo-pick cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">앨범에서</label>
+                                <input type="file" id="rework-after-gallery" accept="image/*" multiple class="hidden">
+                            </div>
+                            <div id="rework-after-preview" class="hidden mt-2 flex flex-wrap items-center gap-3 bg-gray-100 p-2 rounded border border-gray-200"></div>
+                        </div>
+                        <span id="rework-photo-busy" class="hidden text-xs text-gray-500">사진 준비 중…</span>
+                        <p class="text-[11px] text-gray-500">사진은 칸마다 최대 5장, [저장]할 때 올라갑니다(앨범에서는 여러 장을 한 번에 고를 수 있습니다). 고객 정보·얼굴이 찍히지 않게 해 주세요.</p>
+                    </div>
+
+                    <!-- 결과 — 완료할 때 정상화 + 폐기 + 업체 반송 = 수량 -->
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-800 border-b pb-2 mb-3">작업 결과 <span class="text-xs font-normal text-gray-500">(완료할 때 — 합계가 수량과 같아야 합니다)</span></h4>
+                        <div class="rework-4col grid grid-cols-4 gap-3">
+                            <div>
+                                <label for="rework-res-ok" class="block text-xs font-bold text-green-600 mb-1">정상화</label>
+                                <input type="number" id="rework-res-ok" min="0" inputmode="numeric" class="w-full p-3 border border-green-300 rounded-lg text-lg text-center font-bold" placeholder="0">
+                            </div>
+                            <div>
+                                <label for="rework-res-scrap" class="block text-xs font-bold text-red-600 mb-1">폐기</label>
+                                <input type="number" id="rework-res-scrap" min="0" inputmode="numeric" class="w-full p-3 border border-red-300 rounded-lg text-lg text-center font-bold" placeholder="0">
+                            </div>
+                            <div>
+                                <label for="rework-res-back" class="block text-xs font-bold text-amber-700 mb-1">업체 반송</label>
+                                <input type="number" id="rework-res-back" min="0" inputmode="numeric" class="w-full p-3 border border-amber-300 rounded-lg text-lg text-center font-bold" placeholder="0">
+                            </div>
+                            <div class="bg-blue-50 p-2 rounded-lg border border-blue-200 text-center flex flex-col justify-center">
+                                <span class="text-xs font-bold text-blue-700 mb-1">합계 / 수량</span>
+                                <span id="rework-res-sum" class="text-xl font-black text-blue-700">0 / -</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="rework-errors" class="hidden text-sm font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2" aria-live="polite"></div>
+
+                    <button id="rework-save-btn" type="button" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl transition text-lg disabled:opacity-50 disabled:cursor-not-allowed">등록</button>
+
+                    <div class="flex flex-wrap gap-2">
+                        <button id="rework-start-btn" type="button" class="hidden text-sm bg-white border border-purple-300 hover:bg-purple-50 text-purple-800 font-bold px-4 rounded-lg min-h-[44px] disabled:opacity-50">진행 시작</button>
+                        <button id="rework-done-btn" type="button" class="hidden text-sm bg-white border border-sky-300 hover:bg-sky-50 text-sky-800 font-bold px-4 rounded-lg min-h-[44px] disabled:opacity-50">완료 처리</button>
+                        <button id="rework-reopen-btn" type="button" class="hidden text-sm bg-white border border-purple-300 hover:bg-purple-50 text-purple-800 font-bold px-4 rounded-lg min-h-[44px] disabled:opacity-50">다시 진행</button>
+                        <button id="rework-log-btn" type="button" class="hidden text-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-4 rounded-lg min-h-[44px]">이력 보기</button>
+                        <button id="rework-delete-btn" type="button" class="hidden ml-auto text-sm bg-white border border-red-300 hover:bg-red-50 text-red-600 font-bold px-4 rounded-lg min-h-[44px] disabled:opacity-50" title="관리자만 — 지우지 않고 '삭제' 표시(흔적이 남습니다)">삭제</button>
+                    </div>
+                    <div id="rework-log-box" class="hidden border border-gray-200 rounded-lg bg-white p-3 text-xs text-gray-700 space-y-2"></div>
+                </div>
+            </section>
+        </div>
+
+        <div class="p-3 bg-gray-50 border-t border-gray-200 flex justify-end sm:rounded-b-2xl gap-3 flex-shrink-0">
+            <span class="mr-auto text-[11px] text-gray-500 self-center">분석은 데이터 관리 › 검수 이력 › '재작업' 탭</span>
+        </div>
+    </div>
+</div>
+
+<!-- 목록 설정(관리자) — 사유·원인 탭, 원인마다 기본 책임, 연결 업무. 저장은 ReworkSettings/main(규칙: 관리자만). 항목은 끄기만(지우지 않음 — 옛 건의 이름이 남게) -->
+<div id="rework-settings-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center hidden z-[70] p-0 sm:p-4">
+    <div class="bg-white shadow-2xl w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl flex flex-col">
+        <div class="p-4 border-b border-gray-200 flex justify-between items-center flex-shrink-0">
+            <h3 class="text-lg font-bold text-gray-900">재작업 목록 설정</h3>
+            <button id="rework-settings-close-btn" type="button" class="modal-close-btn static text-gray-400 hover:text-gray-700 p-1 min-h-[44px] min-w-[44px] flex items-center justify-center" title="닫기" aria-label="닫기">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+        </div>
+        <div class="p-4 overflow-y-auto flex-grow space-y-3">
+            <div>
+                <label for="rework-settings-task" class="block text-xs font-bold text-gray-600 mb-1">연결 업무 <span class="font-normal">(대시보드 그 업무 카드에 [재작업 창] 단추·분석 탭 업무 시간)</span></label>
+                <select id="rework-settings-task" class="w-full p-2 border border-gray-300 rounded text-sm bg-white min-h-[44px]"></select>
+            </div>
+            <div id="rework-settings-tabs" class="grid grid-cols-2 gap-1">
+                <button type="button" data-rework-stab="reasons" class="text-sm font-bold rounded-lg min-h-[44px] border border-purple-500 bg-purple-50 text-purple-800">사유</button>
+                <button type="button" data-rework-stab="causes" class="text-sm font-bold rounded-lg min-h-[44px] border border-gray-300 bg-white text-gray-700">원인</button>
+            </div>
+            <p class="text-[11px] text-gray-500">사유 = 무엇이 잘못됐나 / 원인 = 어디서 생겼나. 쓰지 않는 항목은 '사용'을 끄세요(지우지 않습니다 — 지난 기록의 이름이 남게).</p>
+            <div id="rework-settings-list" class="space-y-2"></div>
+            <button id="rework-settings-add-btn" type="button" class="text-sm bg-white border border-purple-300 hover:bg-purple-50 text-purple-800 font-bold px-4 rounded-lg min-h-[44px]">+ 항목 추가</button>
+        </div>
+        <div class="p-3 bg-gray-50 border-t border-gray-200 flex justify-end gap-2 flex-shrink-0 sm:rounded-b-2xl">
+            <button id="rework-settings-cancel-btn" type="button" class="bg-white border border-gray-300 text-gray-800 font-bold px-4 rounded-lg min-h-[44px]">취소</button>
+            <button id="rework-settings-save-btn" type="button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 rounded-lg min-h-[44px] disabled:opacity-50">저장</button>
+        </div>
+    </div>
+</div>

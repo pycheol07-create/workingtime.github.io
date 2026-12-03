@@ -4,9 +4,9 @@
 // 3,768행을 한 번에 그리지 않는다(50행씩). 추가 읽기 없음 — 전부 products-store.js 가 받아 둔 메모리에서.
 // 관리자 열(공급처·기본 단가)은 관리자일 때만 **만든다**(숨김 아님). 원가 값은 products-cost.js 메모리에만 있다.
 import { S, locSummary, supNameOfProduct } from './products-store.js?v=242b0d96a46a-cc078cfc';
-import { C, costOf } from './products-cost.js?v=332b578f65ce-4abda8f9';
-import { esc, toast } from './products.js?v=332b578f65ce-3fbb3f7d';
-import { loadXLSX } from './products-excel.js?v=332b578f65ce-f51959ed';
+import { C, costOf } from './products-cost.js?v=14731f7e9820-4abda8f9';
+import { esc, toast } from './products.js?v=14731f7e9820-3fbb3f7d';
+import { loadXLSX } from './products-excel.js?v=14731f7e9820-f51959ed';
 import { catalogExportAoa } from './lib/product-excel-rows.js?v=acc096d72726-b7ba4cab';
 import { fmt2, hasOptionPrices } from './lib/product-price.js?v=960affe3b8e6-35ad98ac';
 

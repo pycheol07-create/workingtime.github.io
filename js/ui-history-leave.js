@@ -4,10 +4,10 @@ import { showToast, isMemberActiveOn, friendlyFirebaseError, escapeHtml, showCon
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ✅ 엑셀 변환 함수 불러오기
-import { downloadLeaveLedgerExcel } from './history-excel.js?v=99a18458de66-084171ab';
+import { downloadLeaveLedgerExcel } from './history-excel.js?v=a9d9d72c939b-084171ab';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
-import { histCan, histEditOk, histIsAdmin, histAdminOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
+import { histCan, histEditOk, histIsAdmin, histAdminOk } from './history-perm.js?v=a679518a352c-de6b3da0';
 import { leaveSummary, leaveEntitlement, setManualPeriod, cleanPeriods, manualRangeFor, legacyOptsFor, BASIS_LABEL } from './lib/leave-entitle.js?v=6c068e565bbc-e8da5e9a';
 
 const SOURCE_LABEL = { auto: '자동', manual: '직접', legacy: '예전' };

@@ -6,7 +6,7 @@
 import { doc, collection, getDocs, query, where, runTransaction, serverTimestamp, deleteDoc }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
+import { can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';
 // 운영 계획 편집 권한(data.planEdit, 권한 개편 2 — 2026-11-30). 관리자도 관리자 제한으로 끌 수 있다. 없으면 저장하지 않는다(서버 규칙과 같은 모양으로 던짐)
 const planEditOk = () => can(State.appState && State.appState.perm, 'data.planEdit');
 const needPlanEdit = () => { if (!planEditOk()) throw Object.assign(new Error('운영 계획 편집 권한이 없습니다(보기만 할 수 있습니다)'), { code: 'permission-denied' }); };

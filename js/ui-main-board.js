@@ -7,10 +7,11 @@ import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-
 import { getLeaveDisplayLabel } from './ui-main-utils.js?v=190e19d69e76-e67d1f87';
 import { myWorkState, recentTasksFor } from './lib/my-work.js?v=470ecb003aaf-1a1aebb7';
 import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=a603f6f13a21-5325a933';
-import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=892a1ed61337-d5cf8dd8';
+import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=f13dcf2de0ad-5325a933';
+import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=248a6e12c363-d5cf8dd8';
+import { isReworkTask, reworkAllowed } from './rework-dash.js?v=b16f41affe16-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { setupQuickMenu } from './quick-menu.js?v=c6d1bd7ff8f5-4ede1f3f';
+import { setupQuickMenu } from './quick-menu.js?v=f30b1ca3c709-36a6b935';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====
@@ -438,6 +439,15 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
                         </button>
                     </div>
                 `;
+            } else if (reworkAllowed() && isReworkTask(task)) {   // 권한 먼저 — 권한 없는 직원은 설정을 읽지 않는다
+                specialButtonHtml = `
+                    <div class="px-3 pt-3 pb-3 shrink-0 border-b d-line">
+                        <button type="button" data-action="open-rework" class="w-full d-btn d-btn-accent flex justify-center items-center gap-1" title="상품재작업 매니저 열기">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                            재작업 창 열기
+                        </button>
+                    </div>
+                `;
             }
 
             card.innerHTML = `
@@ -475,6 +485,9 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
                     : ''}
                 ${isT(task, TASK.full)
                     ? `<button type="button" data-action="open-total-inspection" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 전량검수 창을 엽니다">전량검수 창</button>`
+                    : ''}
+                ${reworkAllowed() && isReworkTask(task)
+                    ? `<button type="button" data-action="open-rework" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 재작업 창을 엽니다">재작업 창</button>`
                     : ''}
             `;
         }

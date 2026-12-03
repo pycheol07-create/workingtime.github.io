@@ -6,9 +6,9 @@ import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import { getTodayDateString, getCurrentTime, showToast } from './utils.js?v=65bb3512764f-e315797c';
 // ✨ limit가 추가되었습니다.
 import { doc, onSnapshot, collection, query, where, limit, writeBatch, getDocs, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { renderDashboardLayout, renderTaskSelectionModal } from './ui.js?v=9a37e714d342-a84d3554';
-import { renderTodoList } from './inspection-logic.js?v=c512e86bb5e5-0ea7b5e1';
-import { renderNotificationList } from './app-notifications.js?v=90bb170f34fb-af702167';
+import { renderDashboardLayout, renderTaskSelectionModal } from './ui.js?v=12489eb81d93-a84d3554';
+import { renderTodoList } from './inspection-logic.js?v=b16f41affe16-0ea7b5e1';
+import { renderNotificationList } from './app-notifications.js?v=0c0a152b350d-af702167';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { PRIVATE_CONFIG_KEYS } from './config.js?v=f37aaf429f84-7da08469';
 import { isAutomation, loadDismissed, pickPopup, findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
