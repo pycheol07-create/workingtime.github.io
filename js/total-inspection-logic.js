@@ -19,16 +19,17 @@ import {
     doc, getDoc, collection, query, where, limit as fsLimit, onSnapshot, runTransaction, serverTimestamp, increment, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { openManualAdd } from './inspection-manual.js?v=a71c121e1b08-6555fd07';
+import { openManualAdd } from './inspection-manual.js?v=bc2d8beef5c9-6555fd07';
 import { S as PS, loadLoc, locOf, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';   // [재고 연동] — 위치·재고 요약(ProductLoc, IndexedDB 캐시 같이 씀)
-import { getCurrentInspItem } from './inspection-logic.js?v=a71c121e1b08-0ea7b5e1';
-import { resizeToJpegBlob, uploadInspectionPhoto } from './inspection-media.js?v=a71c121e1b08-5217c78e';   // 사진(2026-12-03) — 샘플검수와 같은 크기·같은 Storage 경로
-import { listKeyLogs, removeOrRevertOne } from './total-insp-edit.js?v=dcd05462c550-892af557';   // 잘못 연 회차 되돌리기(직전 회차 기록 합산)
+import { getCurrentInspItem } from './inspection-logic.js?v=bc2d8beef5c9-0ea7b5e1';
+import { resizeToJpegBlob, uploadInspectionPhoto } from './inspection-media.js?v=bc2d8beef5c9-5217c78e';   // 사진(2026-12-03) — 샘플검수와 같은 크기·같은 Storage 경로
+import { listKeyLogs, removeOrRevertOne } from './total-insp-edit.js?v=2bcb0490eda4-892af557';   // 잘못 연 회차 되돌리기(직전 회차 기록 합산)
 import { loadFor as loadSupNames, supNameOf, supNamesMeta } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 목록 줄·고른 줄. 못 읽으면 빈칸
 import {
     ON, DONE, canRevertRound, reopenConfirmText, isDoneToday, totalKey, startOrReopen, applySave, applyInfoSave, isInfoOnly, periodLabel, ymd, markDone, markReopen, progressOf, todayQtyOf,
-    sortList, nextOnKey, filterRows, exactRow, logOf, fromSampleItem, stockFromLoc, infoChangedLabels, stockBasisText, removePlan, removeCounts, removeMessage
-} from './lib/total-insp.js?v=44f1f9e515c6-dbe582cf';
+    sortList, nextOnKey, filterRows, exactRow, logOf, fromSampleItem, stockFromLoc, infoChangedLabels, stockBasisText, removePlan, removeCounts, removeMessage,
+    photoUrls, PHOTO_MAX
+} from './lib/total-insp.js?v=a03bf55f7f39-effe01e8';
 
 const APP = ['artifacts', 'team-work-logger-v2'];
 const COL = 'total_inspections_accumulated';
@@ -82,73 +83,100 @@ const allRows = () => sortList(mergeRows(rowsOn, todayDone(), showDone ? rowsDon
 const rowById = (id) => (id ? (rowsOn.find(r => r.id === id) || rowsToday.find(r => r.id === id) || rowsDone.find(r => r.id === id) || null) : null);
 const isModalOpen = () => !!(DOM.totalInspModal && !DOM.totalInspModal.classList.contains('hidden'));
 
-// ── 사진(2026-12-03 사용자 요청) ─────────────────────────────────────────
-// 고른 줄 하나에 사진 한 장. 오늘 수량과 함께 [저장]할 때 Storage 에 올리고(한 번만 — 다시 눌러도 같은 주소) 기록에 주소만 남긴다.
+// ── 사진(2026-12-03 사용자 요청 · 같은 날 최대 5장으로) ───────────────────
+// 고른 줄 하나에 사진 최대 PHOTO_MAX 장. 오늘 수량과 함께 [저장]할 때 Storage 에 올리고(장마다 한 번만 — 다시 눌러도 같은 주소) 기록에 주소만 남긴다.
 // 줄을 바꾸거나·저장에 성공하거나·창을 닫으면 버린다. 읽고 줄이는 동안은 저장 버튼을 막는다.
-let photoBlob = null;        // 줄인 JPEG
-let photoUrl = null;         // 올린 뒤 받은 주소(재시도 때 다시 올리지 않게)
-let photoUpload = null;      // 올리는 중 Promise
-let photoPreview = null;     // 미리보기 object URL
-let photoBusy = false;       // 읽고 줄이는 중
+// photos = [{ blob, preview(object URL), url(올린 뒤), upload(올리는 중 Promise) }]
+let photos = [];
+let photoChain = Promise.resolve();   // 줄이기 차례(두 번 나눠 골라도 한 장씩)
+let photoBusyN = 0;          // 읽고 줄이는 중인 장 수
 let photoEpoch = 0;          // 바뀌면 읽는 중이던 사진은 끝나도 버린다
+const photoBusyNow = () => photoBusyN > 0;
 const PHOTO_UPLOAD_LIMIT_MS = 60000;
 const photoEl = (id) => document.getElementById(id);
 function renderPhoto() {
     const box = photoEl('total-insp-image-preview-box');
-    const img = photoEl('total-insp-image-preview-img');
-    if (box) box.classList.toggle('hidden', !photoPreview);
-    if (img) img.src = photoPreview || '';
+    if (box) {
+        box.classList.toggle('hidden', !photos.length);
+        box.innerHTML = photos.map((p, i) => `
+            <div class="relative">
+                <img src="${p.preview}" alt="첨부한 사진 ${i + 1}" class="h-20 w-20 object-cover rounded border border-gray-300 bg-white">
+                <button type="button" data-total-photo-rm="${i}" class="absolute -top-2 -right-2 bg-white border border-gray-300 hover:text-red-500 text-gray-600 rounded-full text-xs font-bold w-7 h-7 shadow" title="이 사진 빼기" aria-label="사진 ${i + 1} 빼기">✕</button>
+            </div>`).join('');
+    }
+    const cnt = photoEl('total-insp-photo-count');
+    if (cnt) cnt.textContent = photos.length ? `${photos.length} / ${PHOTO_MAX}장` : `최대 ${PHOTO_MAX}장`;
     const busy = photoEl('total-insp-photo-busy');
-    if (busy) busy.classList.toggle('hidden', !photoBusy);
+    if (busy) busy.classList.toggle('hidden', !photoBusyNow());
 }
 function clearTotalPhoto() {
     photoEpoch++;
-    photoBlob = null; photoUrl = null; photoUpload = null; photoBusy = false;
-    if (photoPreview) { try { URL.revokeObjectURL(photoPreview); } catch (e) { /* 무시 */ } photoPreview = null; }
+    photos.forEach(p => { try { URL.revokeObjectURL(p.preview); } catch (e) { /* 무시 */ } });
+    photos = []; photoBusyN = 0;
     ['total-insp-image-upload', 'total-insp-image-upload-gallery'].forEach(id => { const el = photoEl(id); if (el) el.value = ''; });
     renderPhoto();
 }
-export const removeTotalPhoto = () => { if (saving) return; clearTotalPhoto(); renderSelected(false); };
-/** 사진 고름(찍기·앨범) — 줄여서 미리보기. 저장 중이거나 줄이 없으면 받지 않는다. */
-export function setTotalPhotoFile(file) {
-    if (!file || saving) return;
+/** 사진 빼기 — i 가 없으면 전부 */
+export const removeTotalPhoto = (i) => {
+    if (saving) return;
+    if (Number.isInteger(i) && i >= 0 && i < photos.length) {
+        const [p] = photos.splice(i, 1);
+        try { URL.revokeObjectURL(p.preview); } catch (e) { /* 무시 */ }
+        renderPhoto();
+    } else clearTotalPhoto();
+    renderSelected(false);
+};
+/** 사진 고름(찍기·앨범, 여러 장) — 줄여서 미리보기에 더한다. 저장 중이거나 줄이 없으면 받지 않는다. 최대 PHOTO_MAX 장. */
+export function setTotalPhotoFile(fileOrList) {
+    if (!fileOrList || saving) return;
     const r = rowById(selectedId);
     if (!r || r.status === DONE) return;
-    clearTotalPhoto();
+    const files = (typeof fileOrList.length === 'number' ? Array.from(fileOrList) : [fileOrList]).filter(Boolean);
+    ['total-insp-image-upload', 'total-insp-image-upload-gallery'].forEach(id => { const el = photoEl(id); if (el) el.value = ''; });
+    const room = PHOTO_MAX - photos.length - photoBusyN;
+    if (room <= 0) { showToast(`사진은 최대 ${PHOTO_MAX}장까지 붙일 수 있습니다.`, true); return; }
+    if (files.length > room) showToast(`사진은 최대 ${PHOTO_MAX}장 — 앞의 ${room}장만 붙였습니다.`, true);
     const epoch = photoEpoch;
-    photoBusy = true;
+    // 한 장씩 차례로 줄인다(리뷰 12/03 — 저사양 폰에서 큰 사진 5장을 한꺼번에 풀면 탭이 죽을 수 있다). 고른 순서도 지킨다
+    files.slice(0, room).forEach(file => {
+        photoBusyN++;
+        photoChain = photoChain.then(() => (epoch !== photoEpoch ? null : resizeToJpegBlob(file))).then(blob => {
+            if (!blob) return;
+            if (epoch !== photoEpoch) return;   // 그새 줄을 바꿨거나 사진을 모두 뺐다
+            if (photos.length >= PHOTO_MAX) return;
+            photos.push({ blob, preview: URL.createObjectURL(blob), url: null, upload: null });
+        }).catch(e => {
+            if (epoch !== photoEpoch) return;
+            console.error('[전량검수] 사진 처리 실패:', e && e.message);
+            showToast('사진을 읽지 못했습니다. 다시 골라 주세요.', true);
+        }).finally(() => {
+            if (epoch !== photoEpoch) return;
+            photoBusyN = Math.max(0, photoBusyN - 1);
+            renderPhoto();
+            renderSelected(false);
+        });
+    });
     renderPhoto();
     renderSelected(false);
-    resizeToJpegBlob(file).then(blob => {
-        if (epoch !== photoEpoch) return;   // 그새 줄을 바꿨거나 다른 사진을 골랐다
-        photoBlob = blob;
-        photoPreview = URL.createObjectURL(blob);
-    }).catch(e => {
-        if (epoch !== photoEpoch) return;
-        console.error('[전량검수] 사진 처리 실패:', e && e.message);
-        showToast('사진을 읽지 못했습니다. 다시 골라 주세요.', true);
-    }).finally(() => {
-        if (epoch !== photoEpoch) return;
-        photoBusy = false;
-        renderPhoto();
-        renderSelected(false);
-    });
 }
-/** 저장 직전 — 사진 없으면 null, 있으면 올린 주소(한 번만 올림, 실패하면 던진다 — 다음 저장 때 다시 올린다). */
-async function resolveTotalPhoto() {
-    if (!photoBlob) return null;
-    if (photoUrl) return photoUrl;
-    const blob = photoBlob;
-    if (!photoUpload) {
-        const p = uploadInspectionPhoto(blob);
-        photoUpload = p;
-        p.then(url => { if (photoBlob === blob) photoUrl = url; })
-         .catch(() => { if (photoUpload === p) photoUpload = null; });
+/** 한 장 올리기 — 한 번만(재시도 땐 같은 주소). 실패하면 다음 저장 때 다시 올린다. */
+function uploadOne(p) {
+    if (p.url) return Promise.resolve(p.url);
+    if (!p.upload) {
+        const u = uploadInspectionPhoto(p.blob);
+        p.upload = u;
+        u.then(url => { p.url = url; }).catch(() => { if (p.upload === u) p.upload = null; });
     }
+    return p.upload;
+}
+/** 저장 직전 — 사진 없으면 [], 있으면 올린 주소들(고른 순서). 하나라도 실패하면 던진다. */
+async function resolveTotalPhotos() {
+    if (!photos.length) return [];
+    const all = Promise.all(photos.map(uploadOne));
     // 약한 와이파이에서 끝없이 '저장 중…'에 머물지 않게 60초 제한(리뷰 12/03) — 넘으면 실패 안내. 올리던 것은 그대로 두어 다음 [저장]이 이어서 기다린다
     let timer = null;
     const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('사진 올리기 시간 초과'), { code: 'insp/photo-timeout' })), PHOTO_UPLOAD_LIMIT_MS); });
-    try { return await Promise.race([photoUpload, limit]); }
+    try { return await Promise.race([all, limit]); }
     finally { clearTimeout(timer); }
 }
 
@@ -396,10 +424,10 @@ function renderSelected(fill) {
         DOM.totalInspTodayNormal, DOM.totalInspTodayDefective].forEach(el => { if (el) el.disabled = done; });
     if (DOM.totalInspDoneNote) DOM.totalInspDoneNote.classList.toggle('hidden', !done);
     if (DOM.totalInspSaveBtn) {
-        DOM.totalInspSaveBtn.disabled = saving || done || stockBusy || photoBusy;   // [재고 연동]·사진 준비 중엔 저장 막음
+        DOM.totalInspSaveBtn.disabled = saving || done || stockBusy || photoBusyNow();   // [재고 연동]·사진 준비 중엔 저장 막음
     }
     // 사진 칸 — 완료된 줄·저장 중엔 고를 수 없다. 완료된 줄에 고른 사진이 남았으면 버린다([다시 진행] 뒤 새 회차에 붙지 않게, 리뷰 12/03)
-    if (done && (photoBlob || photoBusy)) clearTotalPhoto();
+    if (done && (photos.length || photoBusyNow())) clearTotalPhoto();
     const photoOff = done || saving;
     document.querySelectorAll('#total-insp-photo-area .total-insp-photo-pick').forEach(l => { l.classList.toggle('opacity-50', photoOff); l.classList.toggle('pointer-events-none', photoOff); });
     ['total-insp-image-upload', 'total-insp-image-upload-gallery', 'total-insp-remove-image-btn'].forEach(id => { const el = photoEl(id); if (el) el.disabled = photoOff; });
@@ -655,9 +683,9 @@ export async function saveTotalInspection() {
         location: DOM.totalInspLocation ? DOM.totalInspLocation.value : '',
         startDate: DOM.totalInspStartDate ? DOM.totalInspStartDate.value : '',
     };
-    if (photoBusy) { showToast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
-    if (isInfoOnly(input.normal, input.defective) && photoBlob) {
-        showToast('사진은 정상·불량 수량과 함께 저장됩니다. 수량을 넣거나 [사진 지우기] 뒤 저장해 주세요.', true);
+    if (photoBusyNow()) { showToast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
+    if (isInfoOnly(input.normal, input.defective) && photos.length) {
+        showToast('사진은 정상·불량 수량과 함께 저장됩니다. 수량을 넣거나 [사진 모두 지우기] 뒤 저장해 주세요.', true);
         return;
     }
     if (isInfoOnly(input.normal, input.defective)) { await saveTotalInfo(row, input); return; }   // 오늘 수량이 없으면 총 재고·정보만
@@ -676,12 +704,12 @@ export async function saveTotalInspection() {
     saving = true;
     renderSelected(false);
     try {
-        let image = null;
+        let images = [];
         try {
-            image = await resolveTotalPhoto();   // 트랜잭션 밖에서 한 번만 올린다(재시도 땐 같은 주소)
+            images = await resolveTotalPhotos();   // 트랜잭션 밖에서 장마다 한 번만 올린다(재시도 땐 같은 주소)
         } catch (e) {
             console.error('[전량검수] 사진 올리기 실패:', e && e.code ? e.code : e);
-            showToast('사진을 올리지 못해 저장하지 않았습니다. 다시 눌러 주세요(사진을 빼려면 [사진 지우기]).', true);
+            showToast('사진을 올리지 못해 저장하지 않았습니다. 다시 눌러 주세요(사진을 빼려면 [사진 모두 지우기]).', true);
             return;
         }
         const out = await runTransaction(State.db, async (tx) => {
@@ -689,13 +717,13 @@ export async function saveTotalInspection() {
             const lref = logRef(ps.saveId);
             const dref = doc(State.db, ...APP, 'daily_data', ps.date);
             const [snap, logSnap] = await Promise.all([tx.get(ref), tx.get(lref)]);   // daily_data 는 읽지 않는다(자동저장과 다툼 줄이기)
-            if (logSnap.exists()) return { dup: true, dupImage: String((logSnap.data() || {}).image || '') };   // 앞서 누른 저장이 이미 들어갔다
+            if (logSnap.exists()) return { dup: true, dupImages: photoUrls(logSnap.data()).join('|') };   // 앞서 누른 저장이 이미 들어갔다
             const cur = snap.exists() ? snap.data() : null;
             const now = nowIso();
             const r = applySave(cur, { ...input, date: ps.date, by, now });
             if (!r.ok) return { err: r };
             tx.update(ref, { ...r.patch, lastUpdated: serverTimestamp() });
-            tx.set(lref, logOf({ saveId: ps.saveId, date: ps.date, time: ps.time, key: ps.id, cur, res: r, inspector: by, at: now, image }));
+            tx.set(lref, logOf({ saveId: ps.saveId, date: ps.date, time: ps.time, key: ps.id, cur, res: r, inspector: by, at: now, images }));
             // 처리량 — set+merge 의 중첩 맵 키는 경로로 해석되지 않아 업무 이름의 점('상.하차' 같은)이 쪼개지지 않는다
             //   (update 의 '점 경로 문자열'과 다르다 — tests/task-qty-fieldpath.test.js). 문서가 없어도 된다.
             tx.set(dref, { taskQuantities: { [fullTask]: increment(r.qty) } }, { merge: true });
@@ -708,7 +736,7 @@ export async function saveTotalInspection() {
         pendingSave = null;
         if (out.dup) {
             // 사진을 바꿔 다시 눌렀다면 — 기록에는 앞선 사진이 남는다(리뷰 12/03)
-            const photoNote = (image || '') !== out.dupImage ? ' 사진은 앞선 기록 그대로입니다.' : '';
+            const photoNote = photoUrls({ images }).join('|') !== out.dupImages ? ' 사진은 앞선 기록 그대로입니다.' : '';
             showToast(`이미 저장된 기록입니다(두 번 더하지 않았습니다).${photoNote}`);
         } else {
             const { r } = out;

@@ -5,8 +5,8 @@
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { formatHM } from './utils.js?v=65bb3512764f-e315797c';
-import { getTodayProgressSummary, ensureTodayForecastSnapshot, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=f0bda71a3fc6-27199be5';
-import { fetchDashboardHistoryData, fetchPlannedData } from './history-data-manager.js?v=f0bda71a3fc6-05c81804';
+import { getTodayProgressSummary, ensureTodayForecastSnapshot, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=0fa3b817db2d-27199be5';
+import { fetchDashboardHistoryData, fetchPlannedData } from './history-data-manager.js?v=0fa3b817db2d-05c81804';
 import { goTo } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
 
 const EL = 'today-progress-strip';

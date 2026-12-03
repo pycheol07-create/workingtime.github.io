@@ -6,8 +6,8 @@ import { dayInspItems, packDatesLabel, packDateGroups } from './lib/insp-day.js?
 import { inspTypeLabel } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { doc, getDoc, runTransaction, collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { itemKey, patchItemsByKey } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
-import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE, photoUrl } from './lib/total-insp.js?v=44f1f9e515c6-dbe582cf';
-import { logDefect } from './lib/ops-insp.js?v=24f2c0348e21-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
+import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE, photoUrls } from './lib/total-insp.js?v=a03bf55f7f39-effe01e8';
+import { logDefect } from './lib/ops-insp.js?v=e64ad96750e5-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
 import { histCan } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 import { loadFor as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 표의 '공급처상품명' 열. 못 읽으면 빈칸
 
@@ -91,9 +91,9 @@ function totalLogBtns(saveId) {
 
 /** 전량검수 기록 사진 칸(2026-12-03) — https 주소만 작은 그림 + 새 탭 링크, 없으면 '-'. */
 function totalPhotoCell(l) {
-    const u = photoUrl(l && l.image);
-    if (!u) return '<span class="text-gray-300 text-xs">-</span>';
-    return `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" title="사진 크게 보기" class="inline-block"><img src="${escapeHtml(u)}" alt="검수 사진" loading="lazy" class="h-8 w-8 object-cover rounded border border-gray-300 bg-white"></a>`;
+    const us = photoUrls(l);   // 여러 장(최대 5장, 2026-12-03) — 옛 1장 기록은 image 한 칸
+    if (!us.length) return '<span class="text-gray-300 text-xs">-</span>';
+    return `<div class="inline-flex flex-wrap gap-1 justify-center max-w-[180px]">${us.map((u, i) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" title="사진 ${i + 1} 크게 보기" class="inline-block"><img src="${escapeHtml(u)}" alt="검수 사진 ${i + 1}" loading="lazy" class="h-8 w-8 object-cover rounded border border-gray-300 bg-white"></a>`).join('')}</div>`;
 }
 
 /** 일자별 보기 — 그날 전량검수 기록 표(상품명·옵션·코드·사유·검수일자(시작~종료)·정상·불량·누적/검수수량·회차·작업자). 없으면 ''. */
@@ -1040,7 +1040,7 @@ export const renderExpandedInspectionLog = (targetTr, logsIn, productName, total
                         <div class="relative group cursor-pointer inline-block">
                             <img src="${escapeHtml(item.image)}" class="h-8 w-8 object-cover rounded border border-gray-300 hover:scale-150 transition-transform z-0 hover:z-10 bg-white" 
                                  onclick="const s=this.src; if(/^data:image[/]/i.test(s)){const w=window.open('','_blank'); if(w){const i=w.document.createElement('img'); i.src=s; i.style.width='100%'; w.document.body.appendChild(i);}} else if(/^https?:/i.test(s)){window.open(s,'_blank','noopener');}">
-                        </div>`;
+                        </div>${Array.isArray(item.images) && item.images.length > 1 ? `<span class="ml-1 text-[11px] font-bold text-gray-500" title="전량검수 사진 ${item.images.length}장 — 위 전량검수 기록 표에서 모두 보입니다">+${item.images.length - 1}</span>` : ''}`;
                 }
 
                 const inboundQtyDisplay = item.inboundQty ? item.inboundQty.toLocaleString() + '개' : '-';

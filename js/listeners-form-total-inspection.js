@@ -20,7 +20,7 @@ import {
     syncTotalStock,
     setTotalPhotoFile,
     removeTotalPhoto
-} from './total-inspection-logic.js?v=bc6259639298-765ea722';
+} from './total-inspection-logic.js?v=3936956efcae-a3eb332e';
 
 export function setupTotalInspectionListeners() {
 
@@ -52,7 +52,7 @@ export function setupTotalInspectionListeners() {
         excelBtn.addEventListener('click', () => { excelFile.value = ''; excelFile.click(); });
         excelFile.addEventListener('change', () => {
             const f = excelFile.files && excelFile.files[0];
-            if (f) import('./total-insp-excel-ui.js?v=1bf8e21e464a-c16ad83e').then(m => m.uploadTotalExcel(f));
+            if (f) import('./total-insp-excel-ui.js?v=6d562bf16a84-c16ad83e').then(m => m.uploadTotalExcel(f));
         });
     }
 
@@ -79,10 +79,15 @@ export function setupTotalInspectionListeners() {
     // 사진(2026-12-03) — 찍기·앨범에서·지우기
     ['total-insp-image-upload', 'total-insp-image-upload-gallery'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.addEventListener('change', (e) => setTotalPhotoFile(e.target.files && e.target.files[0]));
+        if (el) el.addEventListener('change', (e) => setTotalPhotoFile(e.target.files));   // 여러 장(최대 5장)
     });
     const rmPhoto = document.getElementById('total-insp-remove-image-btn');
-    if (rmPhoto) rmPhoto.addEventListener('click', removeTotalPhoto);
+    if (rmPhoto) rmPhoto.addEventListener('click', () => removeTotalPhoto());   // 모두 빼기
+    const pvBox = document.getElementById('total-insp-image-preview-box');
+    if (pvBox) pvBox.addEventListener('click', (e) => {   // 한 장 빼기(✕)
+        const b = e.target.closest('[data-total-photo-rm]');
+        if (b) removeTotalPhoto(Number(b.dataset.totalPhotoRm));
+    });
 }
 
 /** [목록 관리 ▾] 펼침 메뉴(2026-11-20) — 개별 추가·엑셀 업로드·목록 비우기. 항목을 누르면(각자 리스너가 동작) 닫고, 밖을 누르거나 ESC 면 닫는다. */

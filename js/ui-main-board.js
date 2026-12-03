@@ -10,7 +10,7 @@ import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494
 import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=a603f6f13a21-5325a933';
 import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=892a1ed61337-d5cf8dd8';
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { setupQuickMenu } from './quick-menu.js?v=181ea9ca493d-4ede1f3f';
+import { setupQuickMenu } from './quick-menu.js?v=af6a6bd23237-4ede1f3f';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====

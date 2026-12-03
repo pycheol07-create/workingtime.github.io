@@ -8,7 +8,7 @@
 //   읽기·캐시는 js/ops-insp-store.js, 그리기는 js/ui-ops-stats.js(장·카드)·js/ui-history-settlement.js(결산). 시험 tests/ops-insp.test.js
 // ⚠️ 보안(업무자동화 CLAUDE.md 3절): 결과에는 상품명·상품코드·숫자·불량 사유만 — 검수자(inspector)·메모(note)·저장 시각은 넣지 않는다.
 
-import { mergeIntoProductHistory, logDefectQty } from './total-insp.js?v=44f1f9e515c6-dbe582cf';
+import { mergeIntoProductHistory, logDefectQty } from './total-insp.js?v=a03bf55f7f39-effe01e8';
 
 export const INSP_FEATURE = 'data.analysis';   // 데이터 관리 안 장 = 데이터 관리 권한(11/27 사용자 결정)
 export const INSP_LOG_MAX = 3000;              // 전량검수 기록 한 번에 읽는 상한(검수 이력 TOTAL_LOG_LIMIT 와 같음) — 넘으면 '일부만'

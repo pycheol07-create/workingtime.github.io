@@ -387,7 +387,8 @@ export function exactRow(rows, term) {
 }
 
 /** 저장 기록 한 줄(total_inspection_logs/{saveId}). */
-export function logOf({ saveId, date, time, key, cur, res, inspector, at, image }) {
+export function logOf({ saveId, date, time, key, cur, res, inspector, at, image, images }) {
+    const pics = photoUrls({ image, images });
     const c = cur || {};
     const r = res || {};
     return {
@@ -409,11 +410,22 @@ export function logOf({ saveId, date, time, key, cur, res, inspector, at, image 
         endDate: ymd(r.patch ? r.patch.endDate : ''),
         inspector: str(inspector),
         at: str(at),
-        ...(photoUrl(image) ? { image: photoUrl(image) } : {}),   // 사진(2026-12-03) — Storage 주소만, 없으면 칸을 두지 않는다
+        ...(pics.length ? { image: pics[0] } : {}),               // 사진(2026-12-03) — Storage 주소만, 없으면 칸을 두지 않는다. image = 첫 장(옛 화면·샘플과 같은 칸)
+        ...(pics.length > 1 ? { images: pics } : {}),             // 여러 장(2026-12-03 최대 5장) — 2장 이상일 때만(1장 기록은 예전 모양 그대로)
     };
 }
 
 /** 사진 주소 — https 주소만 받는다(Base64·다른 글자는 버림). */
+/** 한 기록의 사진 주소들 — images(여러 장) 우선, 없으면 image 한 장. https 만, 겹침 빼고 최대 PHOTO_MAX 장. */
+export const PHOTO_MAX = 5;
+export function photoUrls(l) {
+    const o = l || {};
+    const list = Array.isArray(o.images) && o.images.length ? o.images : [o.image];
+    const out = [];
+    list.forEach(v => { const u = photoUrl(v); if (u && !out.includes(u) && out.length < PHOTO_MAX) out.push(u); });
+    return out;
+}
+
 export function photoUrl(v) {
     const t = str(v).trim();
     return /^https:\/\//i.test(t) ? t : '';
@@ -443,7 +455,8 @@ export function logToHistoryLog(log) {
         fromTotalLog: true,
         saveId: str(l.id || l.saveId),   // 데이터관리 [수정]·[삭제] 가 이 기록을 찾는다(total_inspection_logs/{saveId})
         key: str(l.key || l.docId),      // 진행 문서 줄의 기록 수(accDocRow)
-        ...(photoUrl(l.image) ? { image: photoUrl(l.image) } : {}),   // 검수이력 사진 열(샘플검수와 같은 칸)
+        ...(photoUrls(l).length ? { image: photoUrls(l)[0] } : {}),   // 검수이력 사진 열(샘플검수와 같은 칸) — 첫 장
+        ...(photoUrls(l).length > 1 ? { images: photoUrls(l) } : {}),
     };
 }
 
