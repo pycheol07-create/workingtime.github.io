@@ -12,7 +12,7 @@ export {
     switchHistoryView,
     updateGranularityButtons,
     openHistoryQuantityModal
-} from './history-list-controller.js?v=270f1fad0e8f-81f0a26c';
+} from './history-list-controller.js?v=48017fd65509-81f0a26c';
 
 // 3. 일별 상세 렌더링 (Daily Renderer)
 export { renderHistoryDetail } from './history-daily-renderer.js?v=a114ca660eed-b296e2f8';

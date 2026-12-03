@@ -18,7 +18,7 @@ import {
     toggleTotalListCollapsed,
     toggleTotalFullscreen,
     syncTotalStock
-} from './total-inspection-logic.js?v=7a27f055c917-9fc94c2e';
+} from './total-inspection-logic.js?v=2e83fb918e21-9fc94c2e';
 
 export function setupTotalInspectionListeners() {
 
@@ -50,7 +50,7 @@ export function setupTotalInspectionListeners() {
         excelBtn.addEventListener('click', () => { excelFile.value = ''; excelFile.click(); });
         excelFile.addEventListener('change', () => {
             const f = excelFile.files && excelFile.files[0];
-            if (f) import('./total-insp-excel-ui.js?v=6c2b81b01e49-c16ad83e').then(m => m.uploadTotalExcel(f));
+            if (f) import('./total-insp-excel-ui.js?v=6f3b9c2f8e66-c16ad83e').then(m => m.uploadTotalExcel(f));
         });
     }
 

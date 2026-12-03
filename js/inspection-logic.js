@@ -6,10 +6,10 @@ import { showToast, getCurrentTime, getTodayDateString, escapeHtml, showConfirm 
 import { doc, getDoc, setDoc, updateDoc, arrayUnion, serverTimestamp, increment, runTransaction, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // 분리된 모듈 가져오기
-import { clearImageState, setExistingPhoto, resolvePhotoForSave, isPhotoBusy, bumpPhotoEpoch } from './inspection-media.js?v=2edd81923271-cad5241c';
+import { clearImageState, setExistingPhoto, resolvePhotoForSave, isPhotoBusy, bumpPhotoEpoch } from './inspection-media.js?v=9d294f35002f-cad5241c';
 import { syncInspSegments, syncBrushedField } from './inspection-segments.js?v=95f7641dc727-fc1be8ff';
 import { moveDoneItems } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { openManualAdd } from './inspection-manual.js?v=2edd81923271-6555fd07';   // [조회]에서 리스트에 없는 상품 → 개별 추가 창(2026-11-17)
+import { openManualAdd } from './inspection-manual.js?v=9d294f35002f-6555fd07';   // [조회]에서 리스트에 없는 상품 → 개별 추가 창(2026-11-17)
 import { historyId } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { loadFor as loadSupNames, supNameOf, supNamesMeta } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 대기 새창·상세 칩. 못 읽으면 빈칸
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
@@ -572,6 +572,12 @@ async function loadPackSources() {
     if (packSrc || packSrcLoading || !currentList().some(it => it && !it.source && it.packNo)) return;
     packSrcLoading = true;
     renderListWindow();
+    await fetchPackSources();
+    packSrcLoading = false;
+    renderListWindow();
+}
+/** integrations/inspPacks 에서 패킹번호 → 제작|사입|혼합 표를 읽어 packSrc 에 둔다(실패하면 null — 다음에 다시) */
+async function fetchPackSources() {
     try {
         const snap = await getDoc(doc(State.db, 'artifacts', 'team-work-logger-v2', 'integrations', 'inspPacks'));
         const obj = JSON.parse((snap.exists() && snap.data().packsJson) || '{}');
@@ -582,8 +588,51 @@ async function loadPackSources() {
         packSrc = null;        // 다음에 창을 열 때 다시 시도
         console.warn('[샘플검수] 패킹 구분 읽기 실패 — 구분 표시 없이 보입니다');
     }
-    packSrcLoading = false;
-    renderListWindow();
+}
+
+/** 제작 상품인가 — 리스트 줄의 구분(source), 없으면 패킹 목록의 패킹 단위 구분. '혼합' 패킹은 상품별로 알 수 없어 제외 */
+async function isMadeItem(item) {
+    if (!item) return false;
+    if (item.source) return item.source === '제작';
+    if (!item.packNo) return false;
+    if (!packSrc) await fetchPackSources();
+    return !!(packSrc && packSrc[item.packNo] === '제작');
+}
+
+/** 제작 상품 첫 입고 — '샘플 1개 챙겨주세요' 큰 안내(2026-12-03 사용자 요청). [확인]·Enter·Esc 로 닫힌다.
+ *  이미 떠 있으면(연달아 저장) 지우지 않고 상품 이름을 한 줄 덧붙인다 — 앞 상품 샘플을 놓치지 않게(리뷰 12/03) */
+function showKeepSampleNotice(productName) {
+    const name = String(productName || '').trim();
+    const open = document.getElementById('insp-keep-sample-notice');
+    if (open) {
+        const names = open.querySelector('.insp-keep-name');
+        if (names && name) { const line = document.createElement('div'); line.textContent = name; names.appendChild(line); }
+        return;
+    }
+    const prevFocus = document.activeElement;
+    const box = document.createElement('div');
+    box.id = 'insp-keep-sample-notice';
+    box.className = 'fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/60';
+    box.innerHTML = `<div class="w-full max-w-md rounded-2xl bg-white dark:bg-gray-800 border-4 border-red-500 shadow-2xl p-6 text-center">
+        <div class="text-5xl mb-2" aria-hidden="true">📦</div>
+        <div class="text-sm font-bold text-red-600 dark:text-red-400 mb-1">제작 상품 · 첫 입고</div>
+        <div class="insp-keep-name text-base font-bold text-gray-800 dark:text-gray-100 break-words mb-3"></div>
+        <div class="text-2xl md:text-3xl font-extrabold text-red-600 dark:text-red-400 leading-snug mb-5">상품 1개 샘플로<br>챙겨주세요</div>
+        <button type="button" class="insp-keep-ok w-full min-h-[52px] rounded-xl bg-red-600 hover:bg-red-700 text-white text-lg font-bold">확인</button>
+    </div>`;
+    if (name) { const line = document.createElement('div'); line.textContent = name; box.querySelector('.insp-keep-name').appendChild(line); }
+    const close = () => {
+        box.remove();
+        document.removeEventListener('keydown', onKey, true);
+        // 닫은 뒤 입력하던 칸으로 커서를 돌려준다(그 칸이 아직 화면에 있을 때만)
+        try { if (prevFocus && prevFocus !== document.body && prevFocus.isConnected && typeof prevFocus.focus === 'function') prevFocus.focus({ preventScroll: true }); } catch (e) { /* 무시 */ }
+    };
+    const onKey = (e) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); close(); } };
+    box.querySelector('.insp-keep-ok').addEventListener('click', close);
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(box);
+    if (typeof navigator !== 'undefined') navigator.vibrate?.([80, 60, 80]);
+    box.querySelector('.insp-keep-ok').focus({ preventScroll: true });
 }
 const withSource = (list) => list.map(it => (it && !it.source && it.packNo && packSrc && packSrc[it.packNo]) ? { ...it, source: packSrc[it.packNo] } : it);
 
@@ -1261,11 +1310,18 @@ export const saveInspectionAndNext = async () => {
             if (done.changed) dailyUpdates.inspectionList = done.list;
             if (Object.keys(dailyUpdates).length > 0) tx.set(dailyRef, dailyUpdates, { merge: true });
 
-            outcome = { qtyDelta: r.qtyDelta, done };
+            // 이 상품(이력 문서) 첫 검수 기록인가 — 새 검수만(수정 저장 제외)
+            outcome = { qtyDelta: r.qtyDelta, done, firstEver: !wasEditing && logs.every(l => l && l.saveId === inspectionRecord.saveId) };   // 응답 못 받고 다시 저장(같은 saveId)해도 첫 입고로 본다(리뷰 12/03)
         });
 
         // ── 여기부터는 저장이 끝난 뒤에만 ──
         pendingSave = null;
+        // 제작 상품의 첫 입고면 샘플 1개를 챙기라고 크게 알린다(기다리지 않음 — 구분을 못 읽으면 조용히 넘어감)
+        if (outcome.firstEver) {
+            const itemForNotice = currentItem;
+            isMadeItem(itemForNotice).then(made => { if (made) showKeepSampleNotice(itemForNotice ? itemForNotice.name : rawName); })
+                .catch(() => { /* 안내만 — 저장에는 영향 없음 */ });
+        }
         // 샘플검수 [패킹에서 만들기]의 '검수함' 표시가 5분 캐시 때문에 늦게 붙지 않게(js/inspection-packs.js 가 듣는다)
         document.dispatchEvent(new CustomEvent('product-history-changed'));
         hideSaveError();
@@ -1416,5 +1472,5 @@ export const clearTodayList = async () => {
     renderTodayInspectionList();
 };
 
-export { toggleScanner, handleImageSelect, clearImageState, handleManualImageSelect, clearManualImageState } from './inspection-media.js?v=2edd81923271-cad5241c';
-export { loadAllInspectionHistory, loadInspectionLogs, prepareEditInspectionLog, updateInspectionLog, deleteInspectionLog, deleteProductHistory, savePreInspectionNote } from './inspection-editor.js?v=2edd81923271-a6083ed1';
+export { toggleScanner, handleImageSelect, clearImageState, handleManualImageSelect, clearManualImageState } from './inspection-media.js?v=9d294f35002f-cad5241c';
+export { loadAllInspectionHistory, loadInspectionLogs, prepareEditInspectionLog, updateInspectionLog, deleteInspectionLog, deleteProductHistory, savePreInspectionNote } from './inspection-editor.js?v=9d294f35002f-a6083ed1';
