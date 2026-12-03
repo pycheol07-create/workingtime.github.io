@@ -37,7 +37,7 @@ import {
 import { laterMs } from './lib/rebuild-view.js?v=c6f3c13017e8-4d8ef11f';
 import { docIdsForRow, docIdsForApplied, planApply, planUndo, planClearMoves, applyFailText, undoFailText, bulkSummaryText, markOnlyOk, reasonText,
          dstBlocked, altOk, altRow, blockOf, altConfirmText, bulkAltText, EZ_REMIND_TEXT, BLOCKED_STATE,
-         recentAppliedMoves } from './lib/locrec-apply.js?v=efd83832e415-5def8df3';
+         recentAppliedMoves } from './lib/locrec-apply.js?v=9a4a76cd8618-7d023de8';
 import { pickAltTarget, prioritiesOf } from './lib/loc-recommend.js?v=90dce1deb59d-df186d4d';
 import { uploadView, uploadBlockText } from './lib/busy-view.js?v=659be9925d1c-88862baa';
 

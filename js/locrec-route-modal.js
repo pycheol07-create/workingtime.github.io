@@ -8,7 +8,7 @@
 import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { routeDetailHead, routeHeatDetail, HEAT_HELP, routeCardHelp, frontHelp, frontAreaText, PREV_MODE_DIFF_HELP } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
 import { trendSeries, trendPoints, trendSvg, trendRows } from './lib/locrec-trend.js?v=cc8001ccf07a-a6e6ea0d';
-import { todayKey } from './locrec-store.js?v=b205453be4ac-bd971fd0';
+import { todayKey } from './locrec-store.js?v=c36df038bcdf-bd971fd0';
 
 const MODAL_ID = 'locrec-route-modal';
 let store = null;

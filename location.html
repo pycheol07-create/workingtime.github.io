@@ -247,6 +247,9 @@
         .list-table tbody tr.row-today:hover { background: var(--c-accent-soft); }
         .list-table tbody tr.row-pre { background: var(--c-risk-row); }
         .list-table tbody tr.row-pre:hover { background: var(--c-risk-soft); }
+        /* 한 자리 여러 상품 — 같은 자리 상품 줄(js/lib/loc-multi.js expandRows, 2026-12-03) */
+        .list-table tbody tr.row-sub { background: var(--c-track); }
+        .list-table tbody tr.row-sub td { color: var(--c-text-2); }
         /* 상품코드 열: 배지(당일지정·선지정)가 든 행이 스크롤로 들어와도 열 폭이 흔들리지 않게 최소 폭 고정 (코드 7자 + 배지 기준) */
         .badge.list-tag { height: 20px; padding: 0 8px; margin-left: 8px; font-size: 11.5px; vertical-align: middle; }
         .list-sub { color: var(--c-text-3); font-size: 11px; font-weight: 400; }
@@ -312,6 +315,7 @@
         .list-table tbody tr.row-today:hover { --fz-bg: linear-gradient(var(--c-accent-soft), var(--c-accent-soft)), var(--c-surface); }
         .list-table tbody tr.row-pre { --fz-bg: linear-gradient(var(--c-risk-row), var(--c-risk-row)), var(--c-surface); }
         .list-table tbody tr.row-pre:hover { --fz-bg: linear-gradient(var(--c-risk-soft), var(--c-risk-soft)), var(--c-surface); }
+        .list-table tbody tr.row-sub { --fz-bg: linear-gradient(var(--c-track), var(--c-track)), var(--c-surface); }
         .list-table { --fz-shadow: 6px 0 6px -4px rgba(30,40,60,.18); }
         html.dark .list-table { --fz-shadow: 6px 0 6px -4px rgba(0,0,0,.55); }
         .th-pin { position: absolute; top: 2px; left: 1px; font-size: 9px; line-height: 1; padding: 1px; cursor: pointer; opacity: 0; transition: opacity .15s; z-index: 2; }
@@ -1467,7 +1471,9 @@
                     <tbody id="dash-loc-tbody"></tbody>
                 </table>
             </div>
-            <div class="modal-footer" style="justify-content: flex-end; margin-top: 12px;">
+            <div class="modal-footer" style="justify-content: flex-end; margin-top: 12px; gap: 8px;">
+                <!-- '한 로케이션 2+ 상품' 리스트일 때만 보인다(js/location.js __dashShowLocList) -->
+                <button type="button" id="dash-loc-excel-btn" class="btn btn-secondary" hidden onclick="window.__dashDownloadDupLocExcel()">엑셀 받기</button>
                 <button class="btn btn-secondary" onclick="document.getElementById('dash-loc-modal').style.display='none'">닫기</button>
             </div>
         </div>
@@ -1828,7 +1834,7 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script type="module" src="js/location.js?v=92d7e4062fa3-5c2f1c24"></script>
+    <script type="module" src="js/location.js?v=af2af49a3697-09fa68cc"></script>
     <!-- 권한 개편 5단계: location.js 가 만든 window.* 위험 함수를 바깥에서 감싼다(반드시 location.js 다음) -->
     <script type="module" src="js/location-guard.js?v=002968fda295-f5212d38"></script>
     <script type="module" src="js/locdash-layout.js?v=2db0a0ac651c-bc6313c6"></script>

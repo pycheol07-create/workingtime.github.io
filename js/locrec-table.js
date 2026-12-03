@@ -21,9 +21,9 @@ import { escapeHtml, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { fmtHM, tabCounts, tabCarried, TABS, TAB_LABEL, fmtNum, canMark, tabMeta, dayLabel, rowLines, dayMessage, fmtGain, ROUTE_OUT_LABEL, ROUTE_OUT_HELP, locLabel, bulkDoneKeys, bulkUndoKeys, CARRIED_LABEL, qtyCellOf, PENDING_TEXT,
     shownTabs, fmtDaily1, BACK_TAB_HELP, BACK_GAIN_LABEL, BACK_SCORE_HELP, backReasonTitle, BLOCKED_LABEL, SKIP_HELP, holdRows, HOLD_ROW_LABEL, HOLD_UNDO_TEXT,
     SIZE_FREE_LABEL, SIZE_FREE_HELP, sizeFreeShown, fmtMDHM } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
-import { NO_NAME, todayKey } from './locrec-store.js?v=b205453be4ac-bd971fd0';
+import { NO_NAME, todayKey } from './locrec-store.js?v=c36df038bcdf-bd971fd0';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
-import { undoConfirmText } from './lib/locrec-apply.js?v=efd83832e415-5def8df3';
+import { undoConfirmText } from './lib/locrec-apply.js?v=9a4a76cd8618-7d023de8';
 import { SORT_COLS, sortRows, nextSort, isLowStockRow, lineTotal } from './lib/locrec-sort.js?v=0dad920c4bfb-beea5dd6';
 import { loadAll as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명 칸(2026-11-27 — 옵션 다음, 창을 처음 열 때 한 번)
 

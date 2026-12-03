@@ -38,7 +38,7 @@ let fromQuick = false;  // 퀵메뉴(카드 없이)로 연 창 — 사람이 닫
 async function load() {
     if (mods) return mods;
     if (!loading) {
-        loading = Promise.all([import('./locrec-store.js?v=b205453be4ac-bd971fd0'), import('./locrec-table.js?v=3b70130b4d03-f46ab729'), ensureCss('css/locrec-modal.css')]).then(([s, t]) => {
+        loading = Promise.all([import('./locrec-store.js?v=c36df038bcdf-bd971fd0'), import('./locrec-table.js?v=8fa959d2cfe2-f46ab729'), ensureCss('css/locrec-modal.css')]).then(([s, t]) => {
             const db = deps.getDb();
             const store = s.getLocRecStore({
                 db, auth: deps.getAuth(),

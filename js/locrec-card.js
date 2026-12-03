@@ -18,9 +18,9 @@ import {
     TABS, TAB_LABEL, recStrip, tabSummary, dayLabel, rebuildLine
 } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
 import { initFold } from './lib/card-fold.js?v=f5e7633be316-3d829324';
-import { getLocRecStore, todayKey } from './locrec-store.js?v=b205453be4ac-bd971fd0';
-import { mountLocRecTable } from './locrec-table.js?v=3b70130b4d03-f46ab729';
-import { initRouteCard } from './locrec-route-card.js?v=6037cbe7ac58-3f4fe9bc';
+import { getLocRecStore, todayKey } from './locrec-store.js?v=c36df038bcdf-bd971fd0';
+import { mountLocRecTable } from './locrec-table.js?v=8fa959d2cfe2-f46ab729';
+import { initRouteCard } from './locrec-route-card.js?v=200c22ea6df5-3f4fe9bc';
 
 /** window.localStorage 참조 자체가 던지는 브라우저도 있다 */
 const getStorage = () => { try { return window.localStorage; } catch (e) { return null; } };

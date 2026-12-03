@@ -4,6 +4,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { escapeHtml as escAttr, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { cleanRaw, isCostCol, isDroppedHeader, supplierCodeOf } from './lib/sensitive-cols.js?v=e134acbb436b-50d4f3cd';
 import { multiLocGroups, reserveLocIds, normLocId } from './lib/multi-loc.js?v=eaa90e2a913d-3eb38b15';
+import { moreOf, moreKey, pushPrev, expandRows, downloadOrder, fitZone } from './lib/loc-multi.js?v=c0e20895cb39-34841386';   // 한 자리 여러 상품(more, 2026-12-03)
 import { codeOfRowB, pickRowB, checkUploadB, checkPermanent, newLocIds } from './lib/upload-check.js?v=818a8ddddd83-a4fba7cb';
 import { orderKeyMap } from './lib/order-hash.js?v=765c61cc4788-2bc9ba87';
 import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
@@ -12,10 +13,10 @@ import { menuConfigOf } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { initRefillCard } from './refill-card.js?v=f527d66f2ffa-4912a80e';
-import { initLocRecCard } from './locrec-card.js?v=36922a86b9aa-ae2556ac';
-import { getLocRecStore, peekLocRecStore } from './locrec-store.js?v=b205453be4ac-bd971fd0';   // 오늘 변경 추천 예정 자리·최근 [처리함] 이동(엑셀 경고)
+import { initLocRecCard } from './locrec-card.js?v=4f2e5a743643-ae2556ac';
+import { getLocRecStore, peekLocRecStore } from './locrec-store.js?v=c36df038bcdf-bd971fd0';   // 오늘 변경 추천 예정 자리·최근 [처리함] 이동(엑셀 경고)
 import { initRebuildBar } from './rebuild-bar.js?v=5505d5fc11f5-5c8233b1';
-import { mountRouteSlot } from './locrec-route-card.js?v=6037cbe7ac58-3f4fe9bc';
+import { mountRouteSlot } from './locrec-route-card.js?v=200c22ea6df5-3f4fe9bc';
 import { whenPerm, onPerm, canFeature } from './feature-gate.js?v=f932134c9ee4-cda21766';   // 권한 개편 5단계 — 카드는 권한이 확인된 뒤에만 시작
 import { mountBusyBanner, createUploadStatus } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 import { uploadBlockText } from './lib/busy-view.js?v=659be9925d1c-88862baa';
@@ -25,7 +26,7 @@ import { angleSizeOf, SERVER_DEFAULTS, makeRankers, isEtcLocObj } from './lib/lo
 import { comboOf, isExcludedSlot, slotDigits, parseCards } from './lib/loc-cards.js?v=436e88b31445-bac5ec02';   // 자리 → 'A-1' 조합(카드 이름·제외 조합 같은 규칙)
 import { initLocSetPanel } from './locset-panel.js?v=445073f77fcc-5ab2991f';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
 // 변경 추천 [처리함]이 옮긴 자리의 하루 표시(locRecMove)·오늘 재고 올리기 전 충돌 경고 — 계획·판정은 js/lib/locrec-apply.js
-import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesignatedEmpty } from './lib/locrec-apply.js?v=efd83832e415-5def8df3';
+import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesignatedEmpty } from './lib/locrec-apply.js?v=9a4a76cd8618-7d023de8';
 import { dayKey as kstDayKey } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 // 마지막 출고일(integrations/locLastOut, 로케이션추천\최근출고.py) — 업로드 '마지막출고.배송일'과 더 최근 값으로 합친다(2026-11-20)
 import { normDay, parseLastOut, laterDay, ezLastOf, cleanupDecision } from './lib/last-out.js?v=36085d31f68f-09edcbbe';
@@ -87,6 +88,11 @@ const LOC_COLLECTION = 'Locations';
 let originalData = []; 
 // 스냅샷에서 받은 자리별 원본 값(보정 전) — 최신화 때 '값이 그대로인 자리'를 건너뛰는 비교용
 let rawLocMap = {};
+/** 선지정 해제 때 지울 상품 칸 — 자리에 상품이 여러 개(more)면 상품 칸은 두고 선지정 칸만 지운다(대표 없이 more 만 남지 않게, 2026-12-03) */
+const releaseProductFields = (locId) => {
+    const cur = rawLocMap[locId] || originalData.find(d => d.id === locId);
+    return moreOf(cur).length ? {} : { code: '', name: '', option: '', stock: '0', ezAt: deleteField() };
+};
 let zikjinData = {}; // 플랫폼 출고 (직진+에이블리 합본)
 let weeklyData = {}; // 주차별
 let incomingData = {};
@@ -1085,10 +1091,11 @@ window.downloadMainExcel = async function() {
     let targetData;
     let fileLabel;
     
+    const allRows = expandRows(originalData);   // 한 자리 여러 상품 — 같은 자리 상품도 한 줄씩(2026-12-03)
     if (checkedIds.size > 0) {
-        targetData = originalData.filter(d => checkedIds.has(d.id));
+        targetData = allRows.filter(d => checkedIds.has(d.id));
         fileLabel = `로케이션_선택${targetData.length}건`;
-    } else if (window.lastFilteredData && window.lastFilteredData.length !== originalData.length) {
+    } else if (window.lastFilteredData && window.lastFilterActive) {
         targetData = window.lastFilteredData;
         // '빈칸' 필터로 받을 때는 선지정·당일지정·오늘 변경 추천으로 들어올 자리를 뺀다 — 빈칸 목록으로 쓰이니 지정된 자리가 섞이면 겹쳐 넣는다(2026-11-03)
         //   단 당일지정·선지정 필터를 같이 켰으면 그 지정 자리를 보려는 것이라 빼지 않는다
@@ -1102,9 +1109,11 @@ window.downloadMainExcel = async function() {
         }
         fileLabel = `로케이션_필터${targetData.length}건`;
     } else {
-        targetData = originalData;
+        targetData = allRows;
         fileLabel = `로케이션_전체${targetData.length}건`;
     }
+    // 같은 자리 줄은 모아서 more 먼저·대표 마지막 — 받은 파일을 그대로 다시 올리면 대표가 바뀌지 않는다
+    targetData = downloadOrder(targetData);
     
     if (!targetData || targetData.length === 0) {
         showAlert('다운로드할 데이터가 없습니다.');
@@ -1147,7 +1156,10 @@ window.downloadMainExcel = async function() {
         
         cusHeaders.forEach(h => {
             // 칸수는 자리에 저장된 값(angleSize)이 우선 — 업로드 원본(rawData)은 그다음
-            const val = h === '칸수' ? angleSize : ((loc.rawData && loc.rawData[h]) ? loc.rawData[h] : '');
+            let val = h === '칸수' ? angleSize : ((loc.rawData && loc.rawData[h]) ? loc.rawData[h] : '');
+            // 기타(비축·SAM) 자리 줄의 옵션추가항목1 은 피킹 자리 줄에서 복사된 값 — 받은 파일을 다시 올리면 그 자리를 다른 비축 자리로
+            //   한 번 더 넣어 대표·재고가 바뀐다. 기타 자리 줄에서는 비운다(피킹 자리 줄에는 그대로 — 비축 위치는 거기서 다시 들어간다, 리뷰 12/03)
+            if (h === '옵션추가항목1' && isEtcLocation(loc)) val = '';
             const isNum = !isNaN(val) && val !== '';
             row += `<td class='${isNum ? 'style3' : 'style2'}'>${escAttr(val)}</td>`;
         });
@@ -2751,11 +2763,7 @@ window.releasePreAssign = async function(locId) {
                 preAssignedAt: 0,
                 codeTag: '',
                 codeTagAt: 0,
-                code: '',
-                name: '',
-                option: '',
-                stock: '0',
-                ezAt: deleteField(),   // 사람이 정한 수량 — 서버가 쓴 이지어드민 재고 표시를 지운다
+                ...releaseProductFields(locId),   // 상품 칸·ezAt(사람이 정한 수량 — 서버가 쓴 이지어드민 재고 표시) — 한 자리 여러 상품이면 둔다
                 updatedAt: new Date()
             }
         }, { merge: true });
@@ -2806,11 +2814,7 @@ window.releaseAllCancelledPreAssigns = async function() {
                     preAssignedAt: 0,
                     codeTag: '',
                     codeTagAt: 0,
-                    code: '',
-                    name: '',
-                    option: '',
-                    stock: '0',
-                    ezAt: deleteField(),   // 사람이 정한 수량 — 서버가 쓴 이지어드민 재고 표시를 지운다
+                    ...releaseProductFields(loc.id),   // 한 자리 여러 상품이면 상품 칸은 둔다
                     updatedAt: new Date()
                 }
             }, { merge: true });
@@ -3760,7 +3764,9 @@ function applyFiltersAndSort() {
     const gsTerms = !globalSearch ? []
         : _globalSearchFromUrl ? globalSearch.split(',').map(t => t.trim()).filter(Boolean)
         : [globalSearch];
-    let filtered = originalData.filter(item => {
+    // 한 자리 여러 상품(more, 2026-12-03) — 대표 줄 아래에 같은 자리 상품 줄을 펼친다(js/lib/loc-multi.js expandRows)
+    const listRows = expandRows(originalData);
+    let filtered = listRows.filter(item => {
         // ★ v3.57: 모든 필터 배열 기반 (OR 조건)
         if (filters.loc.length > 0 && !filters.loc.includes(item.id.charAt(0))) return false;
         if (filters.dong.length > 0 && !filters.dong.includes((item.dong || '').toString())) return false;
@@ -3854,7 +3860,23 @@ function applyFiltersAndSort() {
         if (bothNumeric) return sortConfig.direction === 'asc' ? aNum - bNum : bNum - aNum;
         return sortConfig.direction === 'asc' ? aStr.localeCompare(bStr) : bStr.localeCompare(aStr);
     });
+    // 정렬로 같은 자리 줄이 대표와 떨어지지 않게 — 대표 바로 아래로 다시 모은다(대표가 걸러져 없으면 그 자리 그대로, 리뷰 12/03)
+    {
+        const mains = new Set(filtered.filter(r => !r.__sub).map(r => r.id));
+        const subsOf = new Map();
+        filtered.forEach(r => { if (r.__sub && mains.has(r.__parentId)) (subsOf.get(r.__parentId) || subsOf.set(r.__parentId, []).get(r.__parentId)).push(r); });
+        if (subsOf.size) {
+            const out = [];
+            filtered.forEach(r => {
+                if (r.__sub && mains.has(r.__parentId)) return;
+                out.push(r);
+                if (!r.__sub && subsOf.has(r.id)) out.push(...subsOf.get(r.id).sort((a, b) => a.__subIdx - b.__subIdx));
+            });
+            filtered = out;
+        }
+    }
     window.lastFilteredData = filtered;
+    window.lastFilterActive = filtered.length !== listRows.length;   // 엑셀 받기 — 펼친 줄이 있어도 '필터 켜짐'을 바르게 본다
     renderTable(filtered);
 
     // ── 병합(v4.4+대시보드): 로케이션 현황 대시보드 탭이 표시 중이면 자동 갱신 ──
@@ -3884,7 +3906,7 @@ window.handleRowClick = async function(event, locId) {
                     { title: '선지정을 해제할까요?', okText: '해제하기', danger: true })) {
                     try {
                         await setDoc(doc(db, LOC_COLLECTION, zoneDocId), {
-                            [locId]: { preAssigned: false, preAssignedCode: '', preAssignedName: '', preAssignedQty: '', preAssignedAt: 0, codeTag: '', codeTagAt: 0, code: '', name: '', option: '', stock: '0', ezAt: deleteField(), updatedAt: new Date() }
+                            [locId]: { preAssigned: false, preAssignedCode: '', preAssignedName: '', preAssignedQty: '', preAssignedAt: 0, codeTag: '', codeTagAt: 0, ...releaseProductFields(locId), updatedAt: new Date() }
                         }, { merge: true });
                     } catch(e) {
                         console.error(e);
@@ -3932,7 +3954,7 @@ window.handleRowClick = async function(event, locId) {
                 await setDoc(doc(db, LOC_COLLECTION, zoneDocId), {
                     [locId]: {
                         preAssigned: false, preAssignedCode: '', preAssignedName: '', preAssignedQty: '', preAssignedAt: 0,
-                        codeTag: '', codeTagAt: 0, code: '', name: '', option: '', stock: '0', ezAt: deleteField(), updatedAt: new Date()
+                        codeTag: '', codeTagAt: 0, ...releaseProductFields(locId), updatedAt: new Date()
                     }
                 }, { merge: true });
                 showToast("선지정이 해제되었습니다.");
@@ -3967,7 +3989,7 @@ function renderTable(data) {
     // 필터·검색이 바뀌면 지금 목록에 없는 줄의 선택은 버린다
     // (안 그러면 화면에 안 보이는 줄까지 '선택 수정'·'일괄 삭제' 대상이 된다)
     if (VS.checkedIds.size > 0) {
-        const visibleIds = new Set(data.map(d => d.id));
+        const visibleIds = new Set(data.filter(d => !d.__sub).map(d => d.id));   // 같은 자리 줄만 보이면 그 자리 선택은 버린다(리뷰 12/03)
         [...VS.checkedIds].forEach(id => { if (!visibleIds.has(id)) VS.checkedIds.delete(id); });
     }
 
@@ -4032,9 +4054,14 @@ function renderVisibleRows() {
                 : `<span class="badge ${_mv.kind === 'in' ? 'badge-ok' : 'badge-warn'} list-tag" title="${escHtmlLite(_mv.title)}">${escHtmlLite(_mv.text)}</span>`;
         }
 
+        // 한 자리 여러 상품 — 같은 자리 상품 줄(__sub)은 체크·지정 표시 없이 'ㄴ'으로, 대표 줄엔 '+N'(2026-12-03)
+        const isSub = !!loc.__sub;
+        if (isSub) { rowClass = 'row-sub'; codeTagHtml = ''; }
+        else if (loc.__moreCount) codeTagHtml += `<span class="badge badge-neutral list-tag" title="이 자리에 같이 있는 상품 ${escAttr(loc.__moreCount)}개 — 아래 줄">+${escAttr(loc.__moreCount)}</span>`;
         let isChecked = VS.checkedIds.has(loc.id) ? 'checked' : '';
         html += `<tr onclick="handleRowClick(event, '${jsArg(loc.id)}')" class="${rowClass}">`;
-        html += `<td class="checkbox-cell" onclick="event.stopPropagation()"><input type="checkbox" class="loc-check" value="${escAttr(loc.id)}" ${escAttr(isChecked)} onchange="window.vsCheckChanged(this)"></td>`;
+        html += isSub ? `<td class="checkbox-cell" title="같은 자리 상품 — 자리 선택은 위 대표 줄에서"></td>`
+            : `<td class="checkbox-cell" onclick="event.stopPropagation()"><input type="checkbox" class="loc-check" value="${escAttr(loc.id)}" ${escAttr(isChecked)} onchange="window.vsCheckChanged(this)"></td>`;
         window.visibleColumns.forEach(col => {
             if (col === 'std_dong') html += `<td style="color:var(--c-text-2);">${escAttr(loc.dong || '')}</td>`;
             else if (col === 'std_pos') html += `<td style="color:var(--c-text-2);">${escAttr(loc.pos || '')}</td>`;
@@ -4044,11 +4071,11 @@ function renderVisibleRows() {
                 html += `<td class="loc-copy-cell" onclick="copyLocationToClipboard(event, '${jsArg(loc.id)}')" title="클릭하여 복사 및 예약">${escAttr(loc.id)}${_ang ? `<span class="list-sub">(${escHtmlLite(_ang)})</span>` : ''}</td>`;
             }
             else if (col === 'std_category') html += `<td style="color:${(loc.category || '피킹용') === '기타' ? 'var(--c-warn-text)' : 'var(--c-text-2)'};">${escAttr(loc.category || '피킹용')}</td>`;
-            else if (col === 'std_code') html += `<td style="color:var(--c-accent-deep); font-weight:600;">${escAttr(loc.code === loc.id ? '' : (loc.code || ''))}${codeTagHtml}</td>`;
+            else if (col === 'std_code') html += `<td style="color:var(--c-accent-deep); font-weight:600;">${isSub ? '<span class="list-sub" title="같은 자리 상품">ㄴ </span>' : ''}${escAttr(loc.code === loc.id ? '' : (loc.code || ''))}${codeTagHtml}</td>`;
             else if (col === 'std_name') html += `<td style="text-align:left;">${escAttr(loc.name || '')}</td>`;
             else if (col === 'std_option') html += `<td style="text-align:left; font-size:12px;">${escAttr(loc.option || '')}</td>`;
-            else if (col === 'std_stock') html += `<td style="font-weight:600; font-variant-numeric:tabular-nums;">${escAttr(loc.stock || '0')}${autoBadge(loc)}</td>`;
-            else if (col === 'std_stock2f') html += `<td style="font-weight:600; font-variant-numeric:tabular-nums;">${escAttr(loc.stock2f || '0')}${autoBadge(loc)}</td>`;
+            else if (col === 'std_stock') html += `<td style="font-weight:600; font-variant-numeric:tabular-nums;">${escAttr(loc.stock || '0')}${isSub ? '' : autoBadge(loc)}</td>`;
+            else if (col === 'std_stock2f') html += `<td style="font-weight:600; font-variant-numeric:tabular-nums;">${isSub ? '<span style="color:var(--c-text-4);" title="같은 자리 상품은 비축 재고를 따로 저장하지 않습니다">-</span>' : `${escAttr(loc.stock2f || '0')}${autoBadge(loc)}`}</td>`;
             else if (col === SUPNAME_COL) html += `<td style="text-align:left; font-size:12px;">${escAttr(supNameOfLoc(loc))}</td>`;
             else if (col.startsWith('cus_')) {
                 const key = col.replace('cus_', '');
@@ -4100,7 +4127,7 @@ window.clearLocSelection = function () {
 // toggleAllCheckboxes 오버라이드 - 전체 데이터 기준으로 동작
 window.toggleAllCheckboxes = (source) => {
     if (source.checked) {
-        VS.data.forEach(d => VS.checkedIds.add(d.id));
+        VS.data.forEach(d => { if (!d.__sub) VS.checkedIds.add(d.id); });
     } else {
         VS.checkedIds.clear();
     }
@@ -5045,10 +5072,22 @@ async function updateDatabaseA(rows, mode = 'daily') {
                     preAssignedQty: loc.preAssignedQty || '',
                     preAssignedAt: loc.preAssignedAt || 0,
                     codeTag: loc.codeTag || '',
-                    codeTagAt: loc.codeTagAt || 0
+                    codeTagAt: loc.codeTagAt || 0,
+                    // 한 자리 여러 상품(more) — 지금 있으면 비운다(이번 파일에서 다시 쌓는다). 없는 자리엔 칸을 넣지 않는다('그대로인 자리 건너뛰기' 비교용)
+                    ...(moreOf(loc).length ? { more: deleteField() } : {})
                 };
             });
         }
+        // 이번 일일 업로드에서 상품이 이미 들어간 자리 — 같은 자리에 다음 상품이 오면 앞 상품을 more 로 넘긴다(대표 = 마지막 줄, 예전과 같음)
+        const filledThisRun = new Set();
+        /** 이번 줄 상품을 대표로 넣기 전에 — 이미 상품이 들어간 자리면 앞 대표를 more 로(js/lib/loc-multi.js pushPrev) */
+        const stackPrev = (upd, locId, nextCode) => {
+            if (!filledThisRun.has(locId)) return;
+            const r = pushPrev(upd, Array.isArray(upd.more) ? upd.more : [], { code: nextCode });
+            if (r.more.length) upd.more = r.more;
+            else if (moreOf(rawLocMap[locId]).length) upd.more = deleteField();
+            else delete upd.more;
+        };
         
         // ★ permanent(영구보전) 업로드의 '대분류' 헤더 값 → 위치 카테고리(피킹용/기타) 정규화
         const normalizeLocCategory = (raw) => {
@@ -5185,8 +5224,11 @@ async function updateDatabaseA(rows, mode = 'daily') {
                     };
 
                     updateData.updatedAt = new Date();
-                    updateData.rawDataStr = JSON.stringify(cleanRawData);
-                    updateData.rawData = deleteField();
+                    // 원본 열은 대표 상품의 것 — 이미 채운 자리에 코드 없는 줄이 오면 대표를 바꾸지 않으므로 원본 열도 두다(리뷰 12/03)
+                    if (mode === 'permanent' || !filledThisRun.has(cleanLocId) || finalCode) {
+                        updateData.rawDataStr = JSON.stringify(cleanRawData);
+                        updateData.rawData = deleteField();
+                    }
                     // ★ permanent 모드: '대분류' 헤더 값 반영. daily 모드: 로케이션 필드는 항상 피킹용 취급
                     updateData.category = (mode === 'permanent') ? rowCategory : (existingData.category || '피킹용'); // 대분류는 자리 성격 값 → 일일 업로드는 기존 값 유지
 
@@ -5205,7 +5247,11 @@ async function updateDatabaseA(rows, mode = 'daily') {
                         } else {
                             updateData.angleSize = existingData.angleSize || '';
                         }
+                    } else if (filledThisRun.has(cleanLocId) && !finalCode) {
+                        // 상품이 이미 들어간 자리에 코드 없는 줄 — 대표를 빈 값으로 덮지 않는다(한 자리 여러 상품, 2026-12-03)
                     } else {
+                        stackPrev(updateData, cleanLocId, finalCode);
+                        if (finalCode) filledThisRun.add(cleanLocId);
                         updateData.code = finalCode || '';
                         updateData.name = row['상품명']?.toString().trim() || '';
                         updateData.option = row['옵션']?.toString().trim() || '';
@@ -5271,8 +5317,10 @@ async function updateDatabaseA(rows, mode = 'daily') {
                     };
 
                     opt1UpdateData.updatedAt = new Date();
-                    opt1UpdateData.rawDataStr = JSON.stringify(cleanRawData);
-                    opt1UpdateData.rawData = deleteField();
+                    if (mode === 'permanent' || !filledThisRun.has(opt1LocId) || opt1Code) {   // 코드 없는 줄은 대표 원본 열을 덮지 않는다
+                        opt1UpdateData.rawDataStr = JSON.stringify(cleanRawData);
+                        opt1UpdateData.rawData = deleteField();
+                    }
                     opt1UpdateData.category = '기타'; // ★ '옵션추가항목1' 헤더 기준 위치 → 대분류: 기타
 
                     if (mode === 'permanent') {
@@ -5281,7 +5329,11 @@ async function updateDatabaseA(rows, mode = 'daily') {
                         opt1UpdateData.option = opt1ExistingData.option || '';
                         opt1UpdateData.stock = opt1ExistingData.stock || '0';
                         opt1UpdateData.stock2f = opt1ExistingData.stock2f || '0';
+                    } else if (filledThisRun.has(opt1LocId) && !opt1Code) {
+                        // 코드 없는 줄 — 대표를 빈 값으로 덮지 않는다
                     } else {
+                        stackPrev(opt1UpdateData, opt1LocId, opt1Code);
+                        if (opt1Code) filledThisRun.add(opt1LocId);
                         opt1UpdateData.code = opt1Code || '';
                         opt1UpdateData.name = row['상품명']?.toString().trim() || '';
                         opt1UpdateData.option = row['옵션']?.toString().trim() || '';
@@ -5311,12 +5363,39 @@ async function updateDatabaseA(rows, mode = 'daily') {
                 const upd = locs[locId], cur = rawLocMap[locId];
                 if (!cur || cur.rawData !== undefined) continue;
                 if ('ezAt' in upd && cur.ezAt != null) continue;
-                const changed = Object.keys(upd).some(k => k !== 'updatedAt' && k !== 'rawData' && k !== 'ezAt' && _norm(upd[k]) !== _norm(cur[k]));
+                const changed = Object.keys(upd).some(k => k !== 'updatedAt' && k !== 'rawData' && k !== 'ezAt'
+                    && (k === 'more' ? moreKey(upd.more) !== moreKey(cur.more) : _norm(upd[k]) !== _norm(cur[k])));   // more 는 칸 순서와 무관하게(loc-multi moreKey)
                 if (!changed) { delete locs[locId]; skippedSameCount++; }
             }
             if (Object.keys(locs).length === 0) delete zoneUpdates[zoneId];
         }
         console.log(`[최신화] 바뀐 자리만 저장 — 그대로인 자리 ${skippedSameCount}곳 건너뜀, 쓰는 ZONE 문서 ${Object.keys(zoneUpdates).length}개`);
+
+        // 문서 크기 가드(한 자리 여러 상품 more, 2026-12-03) — 쓰는 ZONE 문서마다 저장될 모양을 어림해 상한을 넘으면 more 끝 칸부터 자른다
+        let _moreDropped = 0, _moreDroppedLocs = 0;
+        {
+            const byZone = {};
+            Object.keys(rawLocMap).forEach(id => { const z = getZoneDocId(id); (byZone[z] = byZone[z] || []).push(id); });
+            for (const zoneId of Object.keys(zoneUpdates)) {
+                const upds = zoneUpdates[zoneId];
+                const slots = {};
+                (byZone[zoneId] || []).forEach(id => { slots[id] = { ...rawLocMap[id] }; });
+                Object.keys(upds).forEach(id => {
+                    const merged = { ...(slots[id] || {}), ...upds[id] };
+                    if (!Array.isArray(merged.more)) delete merged.more;   // deleteField 등
+                    slots[id] = merged;
+                });
+                const r = fitZone(slots);
+                if (!r.dropped) continue;
+                _moreDropped += r.dropped;
+                Object.keys(r.trimmed).forEach(id => {
+                    _moreDroppedLocs++;
+                    upds[id] = upds[id] || {};
+                    upds[id].more = slots[id].more.length ? slots[id].more : deleteField();
+                });
+            }
+            if (_moreDropped) console.warn(`[최신화] 문서 크기 상한 — 자리 ${_moreDroppedLocs}곳에서 같은 자리 상품 ${_moreDropped}개를 저장하지 못함`);
+        }
 
         let currentBatchLocCount = 0;
         for (let zoneId in zoneUpdates) {
@@ -5379,6 +5458,7 @@ async function updateDatabaseA(rows, mode = 'daily') {
         let _secNote = '';
         if (_droppedCostHeaders.length) _secNote += `\n(보안: 원가 열(${_droppedCostHeaders.join(', ')})은 저장하지 않았습니다)`;
         if (_supplierNamesRemoved) _secNote += `\n(보안: 공급처명·거래처 열의 이름 값 ${_supplierNamesRemoved}건을 지웠습니다 — 그 열은 코드만 저장)`;
+        if (_moreDropped) _secNote += `\n(저장 한도: 자리 ${_moreDroppedLocs}곳에서 같은 자리 상품 ${_moreDropped}개를 저장하지 못했습니다 — 관리자에게 알려 주세요)`;
         if (mode === 'permanent') {
             showToast(`완료! ${updateCount}개 로케이션의 랙 구조(동/위치) 영구 세팅이 완료되었습니다.` + _secNote);
         } else {
@@ -8210,6 +8290,8 @@ window.__dashShowLocList = function (type) {
     const tbody = document.getElementById('dash-loc-tbody');
     if (!modal || !tbody || !thead) return;
     modal.dataset.type = type; // '비축포함보기' 토글이 열린 다중위치 리스트를 다시 그릴 때 본다
+    const excelBtn = document.getElementById('dash-loc-excel-btn');   // 엑셀 받기 — '한 로케이션 2+ 상품'만(2026-12-03 사용자 요청)
+    if (excelBtn) excelBtn.hidden = type !== 'duploc';
 
     const locs3F = originalData.filter(d => (d.id || '').charAt(0).toUpperCase() !== 'K');
     // 빈 자리(랙 사용률) 리스트는 '기타'(비축/샘플 등) 위치를 제외한 실제 피킹 랙 기준
@@ -8274,7 +8356,7 @@ window.__dashShowLocList = function (type) {
     } else if (type === 'duploc') {
         const dups = window.__dupLocations || [];
         setTitle(`한 로케이션 2+ 상품 (${dups.length}건)`);
-        if (metaEl) metaEl.textContent = '최근 데이터 최신화 시 같은 로케이션에 서로 다른 상품코드가 들어온 경우 — 저장 시 마지막 행만 남으므로 원본 엑셀을 확인하세요.';
+        if (metaEl) metaEl.textContent = '최근 데이터 최신화 시 같은 로케이션에 서로 다른 상품코드가 들어온 경우 — 모두 저장되며 데이터 리스트에서 대표 줄 아래 ㄴ 줄로 보입니다(2026-12-03~).';
         thead.innerHTML = th([{ t: '로케이션', w: '160px' }, { t: '지정된 상품코드들' }, { t: '개수', w: '70px' }]);
         tbody.innerHTML = dups.length ? dups.map(d => `<tr>
             <td style="font-family:monospace; font-weight:bold;">${esc(d.loc)}</td>
@@ -8286,6 +8368,41 @@ window.__dashShowLocList = function (type) {
     }
 
     modal.style.display = 'flex';
+};
+
+// '한 로케이션 2+ 상품' 엑셀 받기(2026-12-03 사용자 요청) — 로케이션 × 상품코드 한 줄씩.
+//   상품명·옵션은 데이터 리스트에서 그 코드를 가진 자리 하나에서 찾아 채운다(없으면 빈칸). 공급처 열은 넣지 않는다(CLAUDE.md 3절).
+window.__dashDownloadDupLocExcel = function () {
+    const dups = window.__dupLocations || [];
+    if (!dups.length) { showAlert('다운로드할 데이터가 없습니다.'); return; }
+    const byCode = new Map();
+    const byLoc = new Map();
+    originalData.forEach(l => {
+        const c = String(l.code || '').trim();
+        if (c && !byCode.has(c)) byCode.set(c, l);
+        moreOf(l).forEach(m => { if (!byCode.has(m.code)) byCode.set(m.code, m); });   // 같은 자리 상품(more)도 이름을 찾는다
+        byLoc.set(normLocId(l.id), l);
+    });
+    const sheetData = [];
+    dups.forEach(d => {
+        const here = byLoc.get(normLocId(d.loc));
+        const kept = new Set(here ? [String(here.code || '').trim(), ...moreOf(here).map(m => m.code)].filter(Boolean) : []);
+        (d.codes || []).forEach(code => {
+            const p = byCode.get(String(code).trim());
+            sheetData.push({
+                '로케이션': d.loc,
+                '상품코드': code,
+                '상품명': p ? (p.name || '') : '',
+                '옵션': p ? (p.option || '') : '',
+                '자리 상품 수': (d.codes || []).length,
+                '데이터 리스트에 있음': kept.has(String(code).trim()) ? 'O' : '',
+            });
+        });
+    });
+    const ws = XLSX.utils.json_to_sheet(sheetData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '한자리2+상품');
+    XLSX.writeFile(wb, `한로케이션2+상품_${toDateStr()}.xlsx`);
 };
 
 // '비축 위치도 표시' 체크박스 → 같은 조건으로 목록만 다시 그린다

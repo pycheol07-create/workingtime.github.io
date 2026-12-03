@@ -205,6 +205,8 @@ export function planApply(row, docs, nowMs, opts = {}) {
         const s = x.src.slot, sId = x.src.id;
         if (codeAt(s, sId) !== x.code) return fail('srcMissing', { loc: sId, code: x.code, other: codeAt(s, sId) });
         if (isEtcSlot(s, sId)) return fail('srcEtc', { loc: sId, code: x.code });
+        // 한 자리에 상품 여러 개(more, js/lib/loc-multi.js — 2026-12-03) — 대표만 옮기면 남은 상품이 대표 없이 남는다. 손으로 옮긴 뒤 다시 올리기
+        if (Array.isArray(s.more) && s.more.length) return fail('srcMulti', { loc: sId, code: x.code });
         if (s.preAssigned) return fail('srcPre', { loc: sId, code: x.code });
         const d = x.dst.slot, dId = x.dst.id;
         // 오늘 변경 추천으로 다른 상품을 넣은 자리 — 옛 판으로 처리한 뒤 새 판의 같은 자리 추천(표시만 하면 안 됨)
@@ -311,6 +313,7 @@ const REASON = {
     ambiguous: (f) => `자리 ${f.loc} 가 데이터 리스트에 여러 개`,
     srcMissing: (f) => `${f.loc} 에 ${f.code} 가 없음${f.other ? `(지금 ${f.other})` : ''}`,
     srcEtc: (f) => `현재 자리 ${f.loc} 가 기타·비축 자리`,
+    srcMulti: (f) => `현재 자리 ${f.loc} 에 상품이 여러 개(한 자리 여러 상품은 손으로 옮긴 뒤 엑셀로 반영)`,
     srcPre: (f) => `현재 자리 ${f.loc} 가 선지정`,
     dstUsed: (f) => `옮길 자리 ${f.loc} 가 사용 중${f.other ? `(${f.other})` : ''}`,
     dstMovedToday: (f) => `옮길 자리 ${f.loc} 는 오늘 변경 추천으로 ${f.other} 를 넣은 자리 — [지금 재고로 다시 만들기] 뒤 다시 보세요`,

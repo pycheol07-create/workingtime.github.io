@@ -8,9 +8,9 @@ import { getLeaveDisplayLabel } from './ui-main-utils.js?v=190e19d69e76-e67d1f87
 import { myWorkState, recentTasksFor } from './lib/my-work.js?v=470ecb003aaf-1a1aebb7';
 import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
 import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=a603f6f13a21-5325a933';
-import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=3b102d380928-d5cf8dd8';
+import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=f4591463d905-d5cf8dd8';
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { setupQuickMenu } from './quick-menu.js?v=4da9b436db5f-4ede1f3f';
+import { setupQuickMenu } from './quick-menu.js?v=d9fbe0edc552-4ede1f3f';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====

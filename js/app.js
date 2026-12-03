@@ -5,19 +5,19 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/f
 import { waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeFirebase, loadAppConfig, loadLeaveSchedule, loadPrivateConfig, applyPrivateConfig } from './config.js?v=f37aaf429f84-7da08469';
 import { displayCurrentDate, showToast } from './utils.js?v=65bb3512764f-e315797c';
-import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=fc0a6f8248a1-a84d3554';
-import { initializeAppListeners } from './app-listeners.js?v=10885e5cab35-60136d0c';
+import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=0532d7ec5d92-a84d3554';
+import { initializeAppListeners } from './app-listeners.js?v=e86b1b3ec9f4-60136d0c';
 import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { renderLongRunWarning } from './long-run-warn.js?v=e67ac257a2eb-1d9ce55a';
-import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=ae15c4890b56-5cd27cd7';
+import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=daf8617db72b-5cd27cd7';
 import { subscribeNotices, unsubscribeNotices } from './notice-logic.js?v=03acfdc2a95a-c08a5845';
 
 // ✅ 분리된 모듈 가져오기
-import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=10885e5cab35-be3588c4';
+import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=e86b1b3ec9f4-be3588c4';
 import { setupNotificationListeners } from './app-notifications.js?v=90bb170f34fb-af702167';
-import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=fc0a6f8248a1-2b6d8a03';
-import { healYesterdayOnStartup } from './history-data-manager.js?v=fc0a6f8248a1-05c81804';
+import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=0532d7ec5d92-2b6d8a03';
+import { healYesterdayOnStartup } from './history-data-manager.js?v=0532d7ec5d92-05c81804';
 import { initWorkCalendarWidget } from './widget-calendar.js?v=c6c6aeb64375-58fcf375';
 import { subscribeLeaveSchedule, unsubscribeLeaveSchedule } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { subscribeEzadmin, unsubscribeEzadmin } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
@@ -211,7 +211,7 @@ async function openDashTarget(what) {
             const btn = pick(DOM.openQuantityModalTodayBtn, DOM.openQuantityModalTodayBtnMobile);
             if (btn) btn.click();
         } else {
-            (await import('./listeners-main.js?v=10885e5cab35-45cebbd8')).openTodayQuantity();
+            (await import('./listeners-main.js?v=e86b1b3ec9f4-45cebbd8')).openTodayQuantity();
         }
     } else if (what === 'leave') {
         if (IS_DASHBOARD) {
@@ -219,7 +219,7 @@ async function openDashTarget(what) {
             if (btn) btn.click();
         } else {
             if (!can(State.appState.perm, 'dash.leave')) { showToast('「내 연차·근태관리」 권한이 필요합니다 — 관리자에게 요청하세요.', true); return true; }
-            (await import('./listeners-main.js?v=10885e5cab35-45cebbd8')).openMyLeave();
+            (await import('./listeners-main.js?v=e86b1b3ec9f4-45cebbd8')).openMyLeave();
         }
     } else if (what === 'noti') {
         if (!IS_DASHBOARD) return false;
@@ -241,7 +241,7 @@ async function openDashTarget(what) {
                 if (!IS_DASHBOARD) m.configureDash({ stopOnClose: true });
                 if (m.refillAllowed()) await m.openRefillFromDash({ quick: true });
             } else if (what === 'locrec') {
-                const m = await import('./locrec-dash.js?v=3b102d380928-d5cf8dd8');
+                const m = await import('./locrec-dash.js?v=f4591463d905-d5cf8dd8');
                 if (m.locRecAllowed()) await m.openLocRecFromDash({ quick: true });
             } else {
                 if (what === 'insp') (await import('./inspection-logic.js?v=055eeeca915f-0ea7b5e1')).openInspectionManager();

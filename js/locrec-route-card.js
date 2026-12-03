@@ -10,9 +10,9 @@
 // 모양은 인사이트 카드와 같은 클래스(insight-card · ins-big · ins-desc) — 색은 CSS 변수라 라이트·다크를 같이 따라간다.
 import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { routeCardInfo, routeHeatView, HEAT_HELP } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
-import { openRouteDetail } from './locrec-route-modal.js?v=5ebf9979455a-ad6f4a1a';
+import { openRouteDetail } from './locrec-route-modal.js?v=2fcfc06c70ff-ad6f4a1a';
 import { trendSeries, trendPoints, trendSvg } from './lib/locrec-trend.js?v=cc8001ccf07a-a6e6ea0d';
-import { todayKey } from './locrec-store.js?v=b205453be4ac-bd971fd0';
+import { todayKey } from './locrec-store.js?v=c36df038bcdf-bd971fd0';
 
 const SLOT_ID = 'dash-route-card';
 const ROW_ID = 'dash-insight-row';
