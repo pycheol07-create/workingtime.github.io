@@ -2,8 +2,11 @@
 // 한 로케이션에 상품 여러 개(2026-12-03 사용자 결정 — 비축·SAM 등). 순수 함수만(DOM·Firestore 없음).
 // 저장 모양: Locations ZONE_* 자리 칸의 지금 칸(code·name·option·stock …)은 '대표 상품'(엑셀에서 그 자리의 마지막 줄 — 예전과 같음),
 //   같은 자리의 나머지 상품은 새 칸 more: [{ code, name, option, stock }] (엑셀에 나온 순서). 공급처·원본 열(rawDataStr)은 넣지 않는다.
-// 서버(채우기자동화 규칙.rec_loc·수집.zone_doc_from_fs, 로케이션추천 재고기록.SLOT_MASK)는 칸 목록을 정해 읽어 more 를 무시한다 —
-//   변경 추천·채우기·재고 자동 갱신은 지금처럼 대표 상품만 본다.
+// 서버(2026-12-03 2단계)는 more 에서 code·stock·ezAt 만 읽는다(채우기자동화 규칙.rec_more — 상품명·옵션은 안 읽음):
+//   채우기 계산은 대표 상품만(more 를 보지 않음) · 상품 관리 위치 요약은 more 줄도 붙임 ·
+//   변경 추천은 more 가 있는 피킹 자리의 대표·more 상품을 추천에서 뺌(input.multiCodes) ·
+//   재고 자동 갱신(로케이션추천 재고기록, 스위치 ezStockWrite.more)은 more 항목 안에 stock·ezAt 을 쓴다(more 에 stock2f 는 없다).
+//   화면 업로드는 more 를 moreItem 네 칸으로 다시 써 ezAt 을 지운다(파일 기준으로 돌아감 — 대표의 ezAt 과 같은 규칙).
 // 규칙: 대표가 빈 자리에 more 만 남기지 않는다(빈칸·선지정·추천 판정이 대표 칸을 본다).
 
 export const MORE_FIELDS = ['code', 'name', 'option', 'stock'];
@@ -18,10 +21,20 @@ export function moreItem(p) {
     return { code: s(o.code), name: s(o.name), option: s(o.option), stock: s(o.stock) || '0' };
 }
 
-/** 저장된 more → 깨끗한 배열(배열이 아니면 []), 코드 없는 칸은 버린다 */
+/** 저장된 more → 깨끗한 배열(배열이 아니면 []), 코드 없는 칸은 버린다. ezAt(서버가 쓴 이지어드민 재고 시각 ms)은 유한한 숫자일 때만 남긴다 */
 export function moreOf(slot) {
     const m = slot && slot.more;
-    return Array.isArray(m) ? m.filter(x => x && s(x.code)).map(moreItem) : [];
+    return Array.isArray(m) ? m.filter(x => x && s(x.code)).map(x => {
+        const o = moreItem(x);
+        const ez = x.ezAt;
+        if (typeof ez === 'number' && Number.isFinite(ez)) o.ezAt = ez;
+        return o;
+    }) : [];
+}
+
+/** 저장된 more 에 서버가 쓴 이지어드민 재고(ezAt)가 있나 — 업로드가 그대로인 자리를 건너뛰지 않게(ezAt 을 지워야 하므로) */
+export function moreHasEz(v) {
+    return Array.isArray(v) && v.some(x => x && typeof x.ezAt === 'number' && Number.isFinite(x.ezAt));
 }
 
 /** 비교용 고정 글자 — 칸 순서와 무관. 빈 배열·없음·deleteField 등은 '' */
@@ -45,7 +58,8 @@ export function pushPrev(prev, more, next) {
 }
 
 /** 데이터 리스트 줄 펼치기 — 자리마다 대표 줄 + more 줄(같은 자리 아래).
- *  펼친 줄 = 자리 칸(id·dong·pos·category·angleSize 등)을 이어받고 상품 칸만 바꾼 사본: __sub: true, __parentId, 지정·자동 표시 없음, 원본 열 비움. */
+ *  펼친 줄 = 자리 칸(id·dong·pos·category·angleSize 등)을 이어받고 상품 칸만 바꾼 사본: __sub: true, __parentId, 지정 표시 없음, 원본 열 비움.
+ *  more 항목에 ezAt 이 있으면 줄에도 이어 준다(재고 '자동' 표식). */
 export function expandRows(locs) {
     const out = [];
     (Array.isArray(locs) ? locs : []).forEach(loc => {
@@ -57,6 +71,7 @@ export function expandRows(locs) {
                 id: loc.id, dong: loc.dong, pos: loc.pos, category: loc.category, angleSize: loc.angleSize,
                 code: m.code, name: m.name, option: m.option, stock: m.stock, stock2f: '0',
                 rawData: {}, __sub: true, __subIdx: i, __parentId: loc.id,
+                ...(m.ezAt != null ? { ezAt: m.ezAt } : {}),
             });
         });
     });

@@ -4,7 +4,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { escapeHtml as escAttr, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { cleanRaw, isCostCol, isDroppedHeader, supplierCodeOf } from './lib/sensitive-cols.js?v=e134acbb436b-50d4f3cd';
 import { multiLocGroups, reserveLocIds, normLocId } from './lib/multi-loc.js?v=eaa90e2a913d-3eb38b15';
-import { moreOf, moreKey, pushPrev, expandRows, downloadOrder, fitZone } from './lib/loc-multi.js?v=c0e20895cb39-34841386';   // 한 자리 여러 상품(more, 2026-12-03)
+import { moreOf, moreKey, moreHasEz, pushPrev, expandRows, downloadOrder, fitZone } from './lib/loc-multi.js?v=739fc3408307-089388ef';   // 한 자리 여러 상품(more, 2026-12-03)
 import { codeOfRowB, pickRowB, checkUploadB, checkPermanent, newLocIds } from './lib/upload-check.js?v=818a8ddddd83-a4fba7cb';
 import { orderKeyMap } from './lib/order-hash.js?v=765c61cc4788-2bc9ba87';
 import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
@@ -13,20 +13,20 @@ import { menuConfigOf } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { initRefillCard } from './refill-card.js?v=f527d66f2ffa-4912a80e';
-import { initLocRecCard } from './locrec-card.js?v=4f2e5a743643-ae2556ac';
-import { getLocRecStore, peekLocRecStore } from './locrec-store.js?v=c36df038bcdf-bd971fd0';   // 오늘 변경 추천 예정 자리·최근 [처리함] 이동(엑셀 경고)
-import { initRebuildBar } from './rebuild-bar.js?v=5505d5fc11f5-5c8233b1';
-import { mountRouteSlot } from './locrec-route-card.js?v=200c22ea6df5-3f4fe9bc';
+import { initLocRecCard } from './locrec-card.js?v=d5e8e74a566a-ae2556ac';
+import { getLocRecStore, peekLocRecStore } from './locrec-store.js?v=d4434f50bb45-bd971fd0';   // 오늘 변경 추천 예정 자리·최근 [처리함] 이동(엑셀 경고)
+import { initRebuildBar } from './rebuild-bar.js?v=f9f48d48265d-5c8233b1';
+import { mountRouteSlot } from './locrec-route-card.js?v=8bbc4acbb6d6-3f4fe9bc';
 import { whenPerm, onPerm, canFeature } from './feature-gate.js?v=f932134c9ee4-cda21766';   // 권한 개편 5단계 — 카드는 권한이 확인된 뒤에만 시작
 import { mountBusyBanner, createUploadStatus } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 import { uploadBlockText } from './lib/busy-view.js?v=659be9925d1c-88862baa';
 import { uploadStockView, ezStockView, stockSrcOf, countAuto, autoBadge } from './lib/ez-stock-view.js?v=e00def1b1135-64e359e0';
 import { INCOMING_WAIT_MAX_MS, SHEET_REQ_DAILY_MAX, incomingReadAt, requestServerMs, judgeIncomingSnap, createRunGuard, guardedRun, once, waitTimeoutText } from './lib/incoming-wait.js?v=47c3cd807778-95e00b98';
-import { angleSizeOf, SERVER_DEFAULTS, makeRankers, isEtcLocObj } from './lib/loc-recommend.js?v=90dce1deb59d-df186d4d';
+import { angleSizeOf, SERVER_DEFAULTS, makeRankers, isEtcLocObj } from './lib/loc-recommend.js?v=60b22762664e-0b6248e6';
 import { comboOf, isExcludedSlot, slotDigits, parseCards } from './lib/loc-cards.js?v=436e88b31445-bac5ec02';   // 자리 → 'A-1' 조합(카드 이름·제외 조합 같은 규칙)
 import { initLocSetPanel } from './locset-panel.js?v=445073f77fcc-5ab2991f';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
 // 변경 추천 [처리함]이 옮긴 자리의 하루 표시(locRecMove)·오늘 재고 올리기 전 충돌 경고 — 계획·판정은 js/lib/locrec-apply.js
-import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesignatedEmpty } from './lib/locrec-apply.js?v=9a4a76cd8618-7d023de8';
+import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesignatedEmpty } from './lib/locrec-apply.js?v=22769af8df27-7d023de8';
 import { dayKey as kstDayKey } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 // 마지막 출고일(integrations/locLastOut, 로케이션추천\최근출고.py) — 업로드 '마지막출고.배송일'과 더 최근 값으로 합친다(2026-11-20)
 import { normDay, parseLastOut, laterDay, ezLastOf, cleanupDecision } from './lib/last-out.js?v=36085d31f68f-09edcbbe';
@@ -4074,7 +4074,7 @@ function renderVisibleRows() {
             else if (col === 'std_code') html += `<td style="color:var(--c-accent-deep); font-weight:600;">${isSub ? '<span class="list-sub" title="같은 자리 상품">ㄴ </span>' : ''}${escAttr(loc.code === loc.id ? '' : (loc.code || ''))}${codeTagHtml}</td>`;
             else if (col === 'std_name') html += `<td style="text-align:left;">${escAttr(loc.name || '')}</td>`;
             else if (col === 'std_option') html += `<td style="text-align:left; font-size:12px;">${escAttr(loc.option || '')}</td>`;
-            else if (col === 'std_stock') html += `<td style="font-weight:600; font-variant-numeric:tabular-nums;">${escAttr(loc.stock || '0')}${isSub ? '' : autoBadge(loc)}</td>`;
+            else if (col === 'std_stock') html += `<td style="font-weight:600; font-variant-numeric:tabular-nums;">${escAttr(loc.stock || '0')}${autoBadge(loc)}</td>`;   // 펼친 줄(more)도 서버가 쓴 재고면 '자동'(항목 ezAt, 2026-12-03)
             else if (col === 'std_stock2f') html += `<td style="font-weight:600; font-variant-numeric:tabular-nums;">${isSub ? '<span style="color:var(--c-text-4);" title="같은 자리 상품은 비축 재고를 따로 저장하지 않습니다">-</span>' : `${escAttr(loc.stock2f || '0')}${autoBadge(loc)}`}</td>`;
             else if (col === SUPNAME_COL) html += `<td style="text-align:left; font-size:12px;">${escAttr(supNameOfLoc(loc))}</td>`;
             else if (col.startsWith('cus_')) {
@@ -5363,6 +5363,7 @@ async function updateDatabaseA(rows, mode = 'daily') {
                 const upd = locs[locId], cur = rawLocMap[locId];
                 if (!cur || cur.rawData !== undefined) continue;
                 if ('ezAt' in upd && cur.ezAt != null) continue;
+                if ('more' in upd && moreHasEz(cur.more)) continue;   // more 항목에 서버 재고(ezAt)가 있으면 지워야 하므로 항상 쓴다(2026-12-03)
                 const changed = Object.keys(upd).some(k => k !== 'updatedAt' && k !== 'rawData' && k !== 'ezAt'
                     && (k === 'more' ? moreKey(upd.more) !== moreKey(cur.more) : _norm(upd[k]) !== _norm(cur[k])));   // more 는 칸 순서와 무관하게(loc-multi moreKey)
                 if (!changed) { delete locs[locId]; skippedSameCount++; }

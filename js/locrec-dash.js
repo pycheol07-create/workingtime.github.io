@@ -38,7 +38,7 @@ let fromQuick = false;  // 퀵메뉴(카드 없이)로 연 창 — 사람이 닫
 async function load() {
     if (mods) return mods;
     if (!loading) {
-        loading = Promise.all([import('./locrec-store.js?v=c36df038bcdf-bd971fd0'), import('./locrec-table.js?v=8fa959d2cfe2-f46ab729'), ensureCss('css/locrec-modal.css')]).then(([s, t]) => {
+        loading = Promise.all([import('./locrec-store.js?v=d4434f50bb45-bd971fd0'), import('./locrec-table.js?v=0da83fb67870-f46ab729'), ensureCss('css/locrec-modal.css')]).then(([s, t]) => {
             const db = deps.getDb();
             const store = s.getLocRecStore({
                 db, auth: deps.getAuth(),
@@ -48,7 +48,7 @@ async function load() {
             table.onClose(() => {                   // 닫으면 구독 해제 + 처리량 카드 완료 건수를 다시 읽게
                 fromQuick = false;
                 store.stop();
-                import('./locrec-done.js?v=1d17d8efa04e-37785663').then(d => d.invalidateLocRecDone()).catch(() => {});
+                import('./locrec-done.js?v=0778ec46a5d7-37785663').then(d => d.invalidateLocRecDone()).catch(() => {});
             });
             mods = { store, table };
             return mods;

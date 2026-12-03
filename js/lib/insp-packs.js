@@ -212,12 +212,30 @@ export function isReserveLoc(loc) {
     return str(loc && loc.category || '피킹용') === '기타' || /^비축/.test(id) || /^SAM/i.test(id);
 }
 
+/** ZONE_* 문서 하나(자리 id → 자리 map) → 자리 줄 목록. 대표 줄 {id, name, option, category, code, opt1} 다음에
+ *  같은 자리 상품(more, 2026-12-03 — js/lib/loc-multi.js) 줄 {id, name, option, category(자리 것), code, opt1: '', more: true}.
+ *  opt1Of(자리 map) → 옵션추가항목1 값 하나(공급처 열이 섞인 원본 열은 꺼내지 않는다). 객체가 아닌 칸·코드 없는 more 항목은 뺀다. */
+export function locItemsFromZone(zone, opt1Of) {
+    const out = [];
+    const z = zone && typeof zone === 'object' ? zone : {};
+    for (const id in z) {
+        const o = z[id];
+        if (!o || typeof o !== 'object') continue;
+        out.push({ id, name: o.name, option: o.option, category: o.category, code: o.code, opt1: typeof opt1Of === 'function' ? opt1Of(o) : '' });
+        (Array.isArray(o.more) ? o.more : []).forEach(m => {
+            if (!m || !str(m.code)) return;
+            out.push({ id, name: m.name, option: m.option, category: o.category, code: m.code, opt1: '', more: true });
+        });
+    }
+    return out;
+}
+
 /** 로케이션관리 자리 목록([{id, code, category, opt1}]) → Map(상품코드 → {pick: 자리 id[], reserve: 자리 id[]}).
  *  pick = 그 코드가 든 피킹 자리. reserve = 다중 위치 화면과 같은 출처(reserveLocIds — 상품 행 옵션추가항목1 + 그 코드가 든 비축 칸).
  *  opt1 은 옵션추가항목1 값 하나만 받는다(엑셀 행 전체 rawData 는 공급처 열이 섞여 받지 않는다). */
 export function locsByCode(locItems) {
     const all = (Array.isArray(locItems) ? locItems : []).filter(l => l && str(l.id));
-    const locById = new Map(all.map(l => [normLocId(l.id), l]));
+    const locById = new Map(all.filter(l => !l.more).map(l => [normLocId(l.id), l]));   // 자리 찾기는 대표 줄로(more 줄은 같은 자리 id)
     const rowsByCode = new Map();
     all.forEach(l => {
         const code = str(l.code);

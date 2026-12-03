@@ -32,7 +32,7 @@ export function refreshLocRecDone(onChange) {
     const before = locRecDoneToday();
     pending = Promise.all([
         getDoc(doc(State.db, MARKS_PATH)),
-        viewMod ? Promise.resolve(viewMod) : import('./lib/locrec-view.js?v=1a18982d68ed-fdf32cdb')
+        viewMod ? Promise.resolve(viewMod) : import('./lib/locrec-view.js?v=0469e72b3b04-fdf32cdb')
     ]).then(([snap, v]) => {
         viewMod = v;
         const d = snap.exists() ? (snap.data({ serverTimestamps: 'estimate' }) || {}) : {};

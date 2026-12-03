@@ -10,11 +10,11 @@
 // ⚠️ 공급처는 코드만(supplierCode). supplierName 은 빈칸(CLAUDE.md 3절).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { renderTodoList, openInspectionListWindow } from './inspection-logic.js?v=055eeeca915f-0ea7b5e1';
+import { renderTodoList, openInspectionListWindow } from './inspection-logic.js?v=a71c121e1b08-0ea7b5e1';
 import { opt1Of } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';   // 자리의 '옵션추가항목1'만(rawDataStr 의 다른 칸 — 공급처 등 — 은 돌려주지 않는다)
-import { fetchAllHistoryData } from './history-data-manager.js?v=0532d7ec5d92-05c81804';
+import { fetchAllHistoryData } from './history-data-manager.js?v=f0bda71a3fc6-05c81804';
 import { doc, getDoc, getDocs, collection, query, where, documentId, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { parseInspPacks, buildCards, previewCount, existingCount, refsFromDays, thicknessFromHistoryDoc, samplesFromLocations, locsByCode, inspectedKeysFromHistory, packInspected } from './lib/insp-packs.js?v=1b36ec3984ba-16eb76b5';
+import { parseInspPacks, buildCards, previewCount, existingCount, refsFromDays, thicknessFromHistoryDoc, samplesFromLocations, locsByCode, locItemsFromZone, inspectedKeysFromHistory, packInspected } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { mergePackCards } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 
 const DOC_PATH = ['artifacts', 'team-work-logger-v2', 'integrations', 'inspPacks'];
@@ -234,12 +234,7 @@ async function loadLocationItems() {
     const snap = await getDocs(query(collection(State.db, 'Locations'), where(documentId(), '>=', 'ZONE_'), where(documentId(), '<=', 'ZONE_\uf8ff')));
     const items = [];
     snap.forEach(docSnap => {
-        const zone = docSnap.data() || {};
-        for (const id in zone) {
-            const o = zone[id];
-            if (!o || typeof o !== 'object') continue;
-            items.push({ id, name: o.name, option: o.option, category: o.category, code: o.code, opt1: opt1Of(o) });
-        }
+        items.push(...locItemsFromZone(docSnap.data() || {}, opt1Of));   // 대표 줄 + 같은 자리 상품(more) 줄(2026-12-03)
     });
     return items;
 }

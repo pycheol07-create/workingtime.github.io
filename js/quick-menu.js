@@ -12,7 +12,7 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { can } from './lib/perm.js?v=d32ad24fb2be-7ac181cd';
 import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=a603f6f13a21-5325a933';
-import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=f4591463d905-d5cf8dd8';
+import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=892a1ed61337-d5cf8dd8';
 
 const BTN_ID = 'quick-menu-btn';
 const SHEET_ID = 'quick-menu-sheet';
@@ -42,10 +42,10 @@ const ITEMS = [
     { key: 'locrec', label: '변경추천표', ok: () => locRecAllowed(), run: () => openLocRecFromDash({ quick: true }),
       icon: svg('<path d="M7 7h11l-3-3M17 17H6l3 3"/>') },
     { key: 'insp', label: '샘플검수 매니저', ok: () => true,
-      run: () => import('./inspection-logic.js?v=055eeeca915f-0ea7b5e1').then(m => m.openInspectionManager()),
+      run: () => import('./inspection-logic.js?v=a71c121e1b08-0ea7b5e1').then(m => m.openInspectionManager()),
       icon: svg('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>') },
     { key: 'total-insp', label: '전량검수 매니저', ok: () => true,
-      run: () => import('./total-inspection-logic.js?v=21a1d82ba397-765ea722').then(m => m.openTotalInspection()),
+      run: () => import('./total-inspection-logic.js?v=bc6259639298-765ea722').then(m => m.openTotalInspection()),
       icon: svg('<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>') }
 ];
 

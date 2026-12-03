@@ -9,10 +9,10 @@
 //   인사이트 줄이 다시 그려지면 이 카드 칸도 사라지므로 location.js 가 그때마다 mountRouteSlot() 을 부른다.
 // 모양은 인사이트 카드와 같은 클래스(insight-card · ins-big · ins-desc) — 색은 CSS 변수라 라이트·다크를 같이 따라간다.
 import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { routeCardInfo, routeHeatView, HEAT_HELP } from './lib/locrec-view.js?v=1a18982d68ed-fdf32cdb';
-import { openRouteDetail } from './locrec-route-modal.js?v=2fcfc06c70ff-ad6f4a1a';
+import { routeCardInfo, routeHeatView, HEAT_HELP } from './lib/locrec-view.js?v=0469e72b3b04-fdf32cdb';
+import { openRouteDetail } from './locrec-route-modal.js?v=2c8f76c7c3ba-ad6f4a1a';
 import { trendSeries, trendPoints, trendSvg } from './lib/locrec-trend.js?v=cc8001ccf07a-a6e6ea0d';
-import { todayKey } from './locrec-store.js?v=c36df038bcdf-bd971fd0';
+import { todayKey } from './locrec-store.js?v=d4434f50bb45-bd971fd0';
 
 const SLOT_ID = 'dash-route-card';
 const ROW_ID = 'dash-insight-row';

@@ -4,8 +4,8 @@
 //   경로·메타데이터에 상품명·사람 정보를 넣지 않는다 — 경로 모양은 js/lib/insp-flow.js inspPhotoPath.
 import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import { showToast, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
-import { searchProductHistory } from './inspection-logic.js?v=055eeeca915f-0ea7b5e1';
-import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=055eeeca915f-6555fd07';
+import { searchProductHistory } from './inspection-logic.js?v=a71c121e1b08-0ea7b5e1';
+import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=a71c121e1b08-6555fd07';
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';

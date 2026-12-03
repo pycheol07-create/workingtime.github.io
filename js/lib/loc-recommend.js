@@ -42,6 +42,9 @@
 //                   그 상품만 칸 일치(sizeFits) 대신 '칸 바꾸기'(2026-11-19 sizeAllowed — (4)칸 → (2)칸, (2)칸 → (4)칸, 다른 칸은 무관) — 단독·페어 파트너·뒤로 보내기는 그 상품이 옮겨 갈 때, 맞바꾸기는 방향마다
 //                   (H 가 L 자리로 갈 때는 H, L 이 H 자리로 갈 때는 L — 두 자리 모두 칸수가 있으면 결국 둘 다 허용이어야 한다).
 //                   화면 대신 자리(pickAltTarget sizeFree)도 같다. 칸이 없거나 비면 출력이 예전과 바이트 단위로 같고, 있으면 counts.sizeFree 만 더 붙는다.
+//   겹친 자리     — input.multiCodes(2026-12-03, 서버 입력.multi_codes — 한 피킹 자리에 상품이 여럿(Locations more 칸)인 자리의 대표·more 코드):
+//                   그 상품들은 어디로도 옮기지 않는다 — 단독·페어(scored 에서 뺌)·맞바꾸기 H·L(excludeCodes)·뒤로 보내기(usedCodes) 모두.
+//                   칸이 없거나 비면 출력이 예전과 바이트 단위로 같고, 있으면 counts.multiCodes 만 더 붙는다.
 //
 // ⚠️ 이 파일을 고치면 서버(로케이션추천)도 바로 바뀐다 — 서버는 배포본이 아니라 v.수정본 소스를 node 로 읽는다.
 
@@ -1471,6 +1474,15 @@ export function runRecommend(input) {
     //      칸이 없거나 비면 null — 아래 호출에 undefined 가 가서 출력이 예전과 바이트 단위로 같다
     const freeSet = sizeFreeSetOf(input.sizeFree);
     const freeArg = freeSet || undefined;
+    // 0-3) 겹친 자리(input.multiCodes [상품코드], 2026-12-03 — 서버 입력.multi_codes): 한 피킹 자리에 상품이 여럿인 자리의 상품은 옮기지 않는다.
+    //      단독·페어는 scored 에서, 맞바꾸기는 excludeCodes 로, 뒤로 보내기는 usedCodes 로 뺀다. 칸이 없거나 비면 null — 출력이 예전과 바이트 단위로 같다
+    const multiSet = sizeFreeSetOf(input.multiCodes);
+    let multiN = 0;
+    if (multiSet) {
+        const before = scored.length;
+        scored = scored.filter(it => !isSizeFree(multiSet, it.code));
+        multiN = before - scored.length;
+    }
 
     // 1) 단독
     //    칸 일치(sizeMatch)는 설정이 아니라 늘 켠다 — 지금 자리에 칸수가 있으면 같은 칸수 자리로만(2026-10-29 사용자 요청)
@@ -1492,7 +1504,7 @@ export function runRecommend(input) {
     const usable = singleRows.filter(r => r.gain >= S.minGain);
     const sw = recommendSwaps({
         locs, scored, daily, priorities, incomingTotalByCode: incoming,
-        excludeCodes: usable.map(r => r.code), excludeLocIds: usable.flatMap(r => [r.from, r.to]),
+        excludeCodes: usable.map(r => r.code).concat(multiSet ? [...multiSet] : []), excludeLocIds: usable.flatMap(r => [r.from, r.to]),
         topM: S.swapTopM, frontK: S.swapFrontK, ratio: S.swapRatio, minDaily: S.swapMinDaily,
         capacityConfig: input.capacity || undefined, editedCells: input.editedCells || undefined, rankers: rk,
         holdKeys: holdSet || undefined, sizeFree: freeArg
@@ -1610,7 +1622,7 @@ export function runRecommend(input) {
         outBack = [];
         try {
             const today = outSingle.concat(outSwap, outPair, plan.week.map(k => weekRowOf.get(k)).filter(Boolean));
-            const usedCodes = new Set(), usedSlots = new Set();
+            const usedCodes = new Set(multiSet || []), usedSlots = new Set();
             today.forEach(r => {
                 [r.code, r.code2].forEach(c => { if (c) usedCodes.add(String(c).trim()); });
                 [r.from, r.to, r.from2, r.to2].forEach(s => { if (s) usedSlots.add(String(s)); });
@@ -1683,6 +1695,7 @@ export function runRecommend(input) {
     }
     if (blockSet) out.counts.blockSlots = locs0.filter(isBlockedEmpty).length;            // 막힌 자리 중 예약으로 본 빈 칸 수(칸이 있을 때만)
     if (holdSet) out.counts.skipHold = holdN;                                            // '안 함' 붙잡기로 단독 후보에서 뺀 상품 수(칸이 있을 때만)
+    if (multiSet) out.counts.multiCodes = { codes: multiSet.size, scored: multiN };      // 겹친 자리 상품 수·단독 후보에서 뺀 수(칸이 있을 때만)
     if (freeSet) {
         // 칸수 무관(칸이 있을 때만) — codes = 받은 상품 수, moves = 오늘 목록(단독·맞바꾸기·페어·뒤로 보내기) 중 칸수가 다른 자리로 가는 상품 줄 수
         const byId0 = new Map();
