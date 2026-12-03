@@ -16,7 +16,8 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
                 </svg>
             </button>
-            <button id="total-insp-close-btn" type="button" class="modal-close-btn text-gray-400 hover:text-gray-700 p-1 min-h-[44px] min-w-[44px] flex items-center justify-center" title="닫기" aria-label="닫기">
+            <!-- static: 공통 .modal-close-btn(css/style.css)은 오른쪽 위 구석에 띄워 그려 전체화면 단추를 덮었다(12/03 사용자 신고) — 제자리에 둔다 -->
+            <button id="total-insp-close-btn" type="button" class="modal-close-btn static text-gray-400 hover:text-gray-700 p-1 min-h-[44px] min-w-[44px] flex items-center justify-center" title="닫기" aria-label="닫기">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
             </div>
@@ -139,7 +140,7 @@
                     </div>
 
                     <div>
-                        <h4 class="text-sm font-bold text-gray-800 border-b pb-2 mb-3">오늘 검수 결과</h4>
+                        <h4 class="text-sm font-bold text-gray-800 border-b pb-2 mb-3">검수 입력</h4>
                         <div class="total-insp-3col grid grid-cols-3 gap-3">
                             <div>
                                 <label for="total-insp-today-normal" class="block text-xs font-bold text-green-600 mb-1">정상</label>
@@ -154,6 +155,24 @@
                                 <span id="total-insp-remaining" class="text-2xl font-black text-blue-700">-</span>
                             </div>
                         </div>
+                    </div>
+
+                    <!-- 사진(2026-12-03 사용자 요청, 샘플검수와 같은 모양) — 오늘 수량과 함께 [저장]하면 Storage 에 올리고 기록(total_inspection_logs)에 주소만 남긴다. 동작은 js/total-inspection-logic.js -->
+                    <div id="total-insp-photo-area">
+                        <div class="block text-xs font-bold text-gray-600 mb-1">특이사항 사진 (선택)</div>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <label for="total-insp-image-upload" class="total-insp-photo-pick cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">사진 찍기</label>
+                            <input type="file" id="total-insp-image-upload" accept="image/*" capture="environment" class="hidden">
+                            <label for="total-insp-image-upload-gallery" class="total-insp-photo-pick cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">앨범에서</label>
+                            <input type="file" id="total-insp-image-upload-gallery" accept="image/*" class="hidden">
+                            <span id="total-insp-photo-busy" class="hidden text-xs text-gray-500">사진 준비 중…</span>
+                            <div id="total-insp-image-preview-box" class="hidden flex items-center gap-2 bg-gray-100 px-2 py-1 rounded border border-gray-200">
+                                <img id="total-insp-image-preview-img" src="" alt="첨부한 사진" class="h-24 w-24 object-cover rounded border border-gray-300">
+                                <span class="text-xs text-gray-600">첨부됨</span>
+                                <button id="total-insp-remove-image-btn" type="button" class="text-gray-500 hover:text-red-500 bg-white border border-gray-300 rounded-lg text-xs font-bold px-3 min-h-[44px] min-w-[44px]" title="사진 지우기">사진 지우기</button>
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-gray-500 mt-1">사진은 정상·불량 수량과 함께 [저장]할 때 기록에 붙습니다. 고객 정보·얼굴이 찍히지 않게 해 주세요.</p>
                     </div>
 
                     <div id="total-insp-done-note" class="hidden text-sm font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2">완료된 상품입니다. 더 검수하려면 [다시 진행]을 누르세요.</div>
@@ -172,7 +191,6 @@
 
         <div class="p-3 bg-gray-50 border-t border-gray-200 flex justify-end sm:rounded-b-2xl gap-3 flex-shrink-0">
             <button type="button" id="total-insp-back-btn" class="mr-auto bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 font-bold px-4 rounded-lg min-h-[44px]">샘플검수로 돌아가기</button>
-            <button type="button" id="total-insp-footer-close-btn" class="bg-white hover:bg-gray-100 border border-gray-300 text-gray-800 font-bold px-6 rounded-lg min-h-[44px]">닫기</button>
         </div>
     </div>
 </div>

@@ -387,7 +387,7 @@ export function exactRow(rows, term) {
 }
 
 /** 저장 기록 한 줄(total_inspection_logs/{saveId}). */
-export function logOf({ saveId, date, time, key, cur, res, inspector, at }) {
+export function logOf({ saveId, date, time, key, cur, res, inspector, at, image }) {
     const c = cur || {};
     const r = res || {};
     return {
@@ -409,7 +409,14 @@ export function logOf({ saveId, date, time, key, cur, res, inspector, at }) {
         endDate: ymd(r.patch ? r.patch.endDate : ''),
         inspector: str(inspector),
         at: str(at),
+        ...(photoUrl(image) ? { image: photoUrl(image) } : {}),   // 사진(2026-12-03) — Storage 주소만, 없으면 칸을 두지 않는다
     };
+}
+
+/** 사진 주소 — https 주소만 받는다(Base64·다른 글자는 버림). */
+export function photoUrl(v) {
+    const t = str(v).trim();
+    return /^https:\/\//i.test(t) ? t : '';
 }
 
 /** 기록 → 상품 이력 log 모양(검수이력 화면용 복사본 — product_history 에는 쓰지 않는다). */
@@ -436,6 +443,7 @@ export function logToHistoryLog(log) {
         fromTotalLog: true,
         saveId: str(l.id || l.saveId),   // 데이터관리 [수정]·[삭제] 가 이 기록을 찾는다(total_inspection_logs/{saveId})
         key: str(l.key || l.docId),      // 진행 문서 줄의 기록 수(accDocRow)
+        ...(photoUrl(l.image) ? { image: photoUrl(l.image) } : {}),   // 검수이력 사진 열(샘플검수와 같은 칸)
     };
 }
 

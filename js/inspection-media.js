@@ -2,10 +2,10 @@
 // 검수 사진: 문서에 Base64 를 쌓지 않고 Firebase Storage(inspection/images/날짜/...)에 올려 URL 만 저장한다.
 //   (상품 문서 1MB 한도를 넘으면 그 상품은 저장이 영구히 실패했다)
 //   경로·메타데이터에 상품명·사람 정보를 넣지 않는다 — 경로 모양은 js/lib/insp-flow.js inspPhotoPath.
-import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
+import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import { showToast, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
-import { searchProductHistory } from './inspection-logic.js?v=9d294f35002f-0ea7b5e1';
-import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=9d294f35002f-6555fd07';
+import { searchProductHistory } from './inspection-logic.js?v=6beed20df925-0ea7b5e1';
+import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=6beed20df925-6555fd07';
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
@@ -94,6 +94,31 @@ export const uploadInspectionPhoto = async (blob) => {
     await uploadBytes(photoRef, blob, { contentType: 'image/jpeg' });
     return await getDownloadURL(photoRef);
 };
+
+/** 고른 사진 파일 → 가로 800px 이하 JPEG(품질 0.7) Blob. 샘플검수(handleImageSelect)와 같은 크기·품질 — 전량검수 사진(2026-12-03)이 쓴다. */
+export const resizeToJpegBlob = (file) => new Promise((resolve, reject) => {
+    if (!file) { reject(new Error('사진 없음')); return; }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('사진을 읽지 못함'));
+    reader.onload = (e) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('사진을 열지 못함'));
+        img.onload = () => {
+            try {
+                const MAX_WIDTH = 800;
+                let width = img.width, height = img.height;
+                if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; }
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                resolve(dataUrlToBlob(canvas.toDataURL('image/jpeg', 0.7)));
+            } catch (err) { reject(err); }
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+});
 
 /** 저장 직전에 부른다. 사진 없음 → null, 불러온 사진 → 그 값, 새 사진 → 올린 주소(한 번만 올림). */
 export const resolvePhotoForSave = async () => {

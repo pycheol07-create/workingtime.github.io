@@ -1,9 +1,9 @@
 // === js/listeners-history-inspection.js ===
-import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
+import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { dayInspItems, resumePlan, removeMoved } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { clearLocalCache } from './history-data-manager.js?v=b3e2d226e5ac-05c81804';
+import { clearLocalCache } from './history-data-manager.js?v=df9830aac7b3-05c81804';
 import { hasBrushed } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 
@@ -11,10 +11,10 @@ import {
     renderInspectionHistoryTable, 
     renderInspectionLayout,
     renderInspectionListMode
-} from './ui-history.js?v=b3e2d226e5ac-b575143a'; 
-import { clearInspResultCache, seedInspResultCache, fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=a6961be03fe8-e4972761';   // 정상여부 캐시 · 전량 기록
-import { mergeIntoProductHistory, nameKey, totalHistoryLogsOf, bulkSummary, bulkMessage } from './lib/total-insp.js?v=d83d978fa87f-5334595d';
-import { editTotalLog, deleteTotalLog, listDayLogs, listProductLogs, deleteTotalDay, deleteTotalProduct, askTotalLogEdit, fetchAccDocs, removeOrRevertOne, setAccStatus, deleteAccDocIfEmpty } from './total-insp-edit.js?v=00825b3b7e9c-892af557';
+} from './ui-history.js?v=df9830aac7b3-b575143a'; 
+import { clearInspResultCache, seedInspResultCache, fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=c5edfb8eaec4-e4972761';   // 정상여부 캐시 · 전량 기록
+import { mergeIntoProductHistory, nameKey, totalHistoryLogsOf, bulkSummary, bulkMessage } from './lib/total-insp.js?v=44f1f9e515c6-dbe582cf';
+import { editTotalLog, deleteTotalLog, listDayLogs, listProductLogs, deleteTotalDay, deleteTotalProduct, askTotalLogEdit, fetchAccDocs, removeOrRevertOne, setAccStatus, deleteAccDocIfEmpty } from './total-insp-edit.js?v=dcd05462c550-892af557';
 import { historyRangeStart } from './lib/history-window.js?v=2641998b437e-d3102a84';
 import { histCan, histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 
@@ -38,7 +38,7 @@ import {
     renderQCStatsMode, 
     currentInspTypeFilter, 
     setInspTypeFilter 
-} from './ui-history-inspection.js?v=a6961be03fe8-e4972761';
+} from './ui-history-inspection.js?v=c5edfb8eaec4-e4972761';
 
 import {
     loadInspectionLogs,
@@ -50,7 +50,7 @@ import {
     savePreInspectionNote,
     handleManualImageSelect, 
     clearManualImageState    
-} from './inspection-logic.js?v=9d294f35002f-0ea7b5e1';
+} from './inspection-logic.js?v=6beed20df925-0ea7b5e1';
 
 import { collection, getDocs, doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 

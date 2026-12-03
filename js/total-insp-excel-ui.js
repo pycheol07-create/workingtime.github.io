@@ -7,9 +7,9 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { S as PS, loadCatalog, loadLoc, locOf } from './products-store.js?v=242b0d96a46a-cc078cfc';
-import { parseSheetRows, matchRows, buildItems, summaryLines } from './lib/total-insp-excel.js?v=f0e92887896f-50f146bf';
-import { resolveHistory } from './inspection-manual.js?v=9d294f35002f-6555fd07';   // 이력 상품명 찾기 — [개별 추가]와 같은 함수
-import { addTotalItemsFromExcel } from './total-inspection-logic.js?v=2e83fb918e21-9fc94c2e';
+import { parseSheetRows, matchRows, buildItems, summaryLines } from './lib/total-insp-excel.js?v=c934fbec7436-50f146bf';
+import { resolveHistory } from './inspection-manual.js?v=6beed20df925-6555fd07';   // 이력 상품명 찾기 — [개별 추가]와 같은 함수
+import { addTotalItemsFromExcel } from './total-inspection-logic.js?v=e9d8afc1d67a-765ea722';
 
 const BOX_ID = 'total-insp-excel-box';
 let busy = false;

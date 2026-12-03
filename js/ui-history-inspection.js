@@ -1,13 +1,13 @@
 // === js/ui-history-inspection.js ===
-import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
+import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getWeekOfYear, escapeHtml, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
 import { dayInspItems, packDatesLabel, packDateGroups } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
 import { inspTypeLabel } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { doc, getDoc, runTransaction, collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { itemKey, patchItemsByKey } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
-import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE } from './lib/total-insp.js?v=d83d978fa87f-5334595d';
-import { logDefect } from './lib/ops-insp.js?v=fe78bbb6adc1-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
+import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE } from './lib/total-insp.js?v=44f1f9e515c6-dbe582cf';
+import { logDefect } from './lib/ops-insp.js?v=24f2c0348e21-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
 import { histCan } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 import { loadFor as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 표의 '공급처상품명' 열. 못 읽으면 빈칸
 

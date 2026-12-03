@@ -1,20 +1,20 @@
 // === js/listeners-modals-confirm.js ===
 // 설명: '예/아니오' 형태의 모든 확인(Confirm) 모달 리스너를 담당합니다.
 
-import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
+import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { isPersistentLeaveType } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { showToast, getTodayDateString, getCurrentTime, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
-import { finalizeStopGroup, stopWorkIndividual, stopWorkByTask } from './app-logic.js?v=cc085df1578a-5cd27cd7';
+import { finalizeStopGroup, stopWorkIndividual, stopWorkByTask } from './app-logic.js?v=64644b54462b-5cd27cd7';
 import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { removeWhere, removeRecord } from './lib/leave-ops.js?v=00d03912bc0d-1176096f';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { switchHistoryView } from './app-history-logic.js?v=48017fd65509-ef63fd43';
-import { saveDayDataToHistory, clearLocalCache } from './history-data-manager.js?v=b3e2d226e5ac-05c81804';
-import { waitQuantitySave } from './listeners-form-quantity.js?v=1112b68e1b7b-306c88e3';
+import { switchHistoryView } from './app-history-logic.js?v=bf84eddad93e-ef63fd43';
+import { saveDayDataToHistory, clearLocalCache } from './history-data-manager.js?v=df9830aac7b3-05c81804';
+import { waitQuantitySave } from './listeners-form-quantity.js?v=9355154c5c20-306c88e3';
 import { saveStateToFirestore } from './app-data.js?v=9a8d4e266c76-c4996a74';
-import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=b3e2d226e5ac-2b6d8a03';
+import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=df9830aac7b3-2b6d8a03';
 import { histEditOk } from './history-perm.js?v=8966cf19cc0e-de6b3da0';
 
 import {
@@ -362,7 +362,7 @@ export function setupConfirmationModalListeners() {
                             r.startTime < dailyEntry.startTime
                         );
                         if (stale.length > 0) {
-                            const { forceEndMemberWork } = await import('./app-sync.js?v=b3e2d226e5ac-2b6d8a03');
+                            const { forceEndMemberWork } = await import('./app-sync.js?v=df9830aac7b3-2b6d8a03');
                             const r = await forceEndMemberWork(memberName, dailyEntry.startTime, { onlyStartedBefore: true });
                             if (r.ended > 0) {
                                 console.warn(`[외출 복귀 보호막] ${memberName}: 외출 전부터 진행 중이던 ${r.ended}건을 ${dailyEntry.startTime}로 정리`, r.summaries);

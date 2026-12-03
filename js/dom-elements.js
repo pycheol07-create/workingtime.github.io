@@ -296,7 +296,6 @@ export const totalInspToggle = document.getElementById('total-insp-toggle');
 export const totalInspClearBtn = document.getElementById('total-insp-clear-btn');
 export const totalInspEmptyRight = document.getElementById('total-insp-empty-right');
 export const totalInspCloseBtn = document.getElementById('total-insp-close-btn');
-export const totalInspFooterCloseBtn = document.getElementById('total-insp-footer-close-btn');
 
 
 // ─────────────────────────────────────────────────────────────
@@ -545,8 +544,7 @@ if (['localhost', '127.0.0.1'].includes(location.hostname)) {
                 totalInspToggle,
                 totalInspClearBtn,
                 totalInspEmptyRight,
-                totalInspCloseBtn,
-                totalInspFooterCloseBtn
+                totalInspCloseBtn
             };
             const missing = Object.keys(mod).filter(k => !mod[k]);
             if (missing.length > 0) {

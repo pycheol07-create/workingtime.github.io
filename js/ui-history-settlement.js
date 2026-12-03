@@ -37,8 +37,8 @@ import { loadSuppliesReportData } from './ops-supplies-store.js?v=487ad5f6d04b-9
 import { buildInboundDiffReport, inboundDiffExcelRows, INBOUND_DIFF_FEATURE, INBOUND_DIFF_MAX_DOCS } from './lib/ops-inbound-diff.js?v=624ad11b88d5-b9e1dbc8';
 import { loadInboundDiffRange } from './ops-inbound-diff-store.js?v=0402b716870d-b56c6daa';
 // 🔍 검수 이력 장(2026-11-27) — 운영 리포트 '통계' 탭 검수 장과 같은 js/lib/ops-insp.js buildInspReport(검수 이력 품질 통계 기준: 샘플 + 전량 합침)
-import { buildInspReport, toSettleInsp, INSP_LOG_MAX } from './lib/ops-insp.js?v=fe78bbb6adc1-f4bf8003';
-import { loadInspData } from './ops-insp-store.js?v=03eafdd886ea-b6677284';
+import { buildInspReport, toSettleInsp, INSP_LOG_MAX } from './lib/ops-insp.js?v=24f2c0348e21-f4bf8003';
+import { loadInspData } from './ops-insp-store.js?v=8f9fb45002d3-b6677284';
 // 엑셀(결산 xlsx)로 옮길 때 — 화면용 HTML 글(태그·escape 된 글자)을 보통 글자로
 const htmlToText = (h) => String(h == null ? '' : h).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 

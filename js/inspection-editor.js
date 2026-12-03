@@ -1,12 +1,12 @@
 // === js/inspection-editor.js ===
-import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
+import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getCurrentTime, getTodayDateString, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, arrayUnion, serverTimestamp, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { renderInspectionHistoryTable, renderInspectionLogTable, renderExpandedInspectionLog } from './ui-history-inspection.js?v=a6961be03fe8-e4972761';
-import { getUniqueInboundCount } from './inspection-logic.js?v=9d294f35002f-0ea7b5e1';
+import { renderInspectionHistoryTable, renderInspectionLogTable, renderExpandedInspectionLog } from './ui-history-inspection.js?v=c5edfb8eaec4-e4972761';
+import { getUniqueInboundCount } from './inspection-logic.js?v=6beed20df925-0ea7b5e1';
 import { LABELS as CHECK_LABELS, hasBrushed } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
-import { manualImageBase64, clearManualImageState, uploadInspectionPhoto, dataUrlToBlob } from './inspection-media.js?v=9d294f35002f-cad5241c';
+import { manualImageBase64, clearManualImageState, uploadInspectionPhoto, dataUrlToBlob } from './inspection-media.js?v=6beed20df925-5217c78e';
 
 export let currentProductLogs = [];
 // 수동 사전등록 사진을 올린 결과 — 저장이 실패해 다시 누를 때 같은 사진을 또 올리지 않게

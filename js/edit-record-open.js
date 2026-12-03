@@ -2,7 +2,7 @@
 // 완료 업무 목록의 [수정](js/listeners-main.js)과 오래 켜진 업무 경고의 [끝난 시각 넣기](js/long-run-warn.js)가 같이 쓴다(2026-11-26).
 // 휴식 목록은 js/listeners-form-record.js 가 문서 클릭(data-action="edit" + data-record-id)으로 채운다 — 부르는 단추에 그 두 속성을 둘 것.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
+import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 
 /** @returns {boolean} 열었으면 true(기록을 못 찾으면 false) */
 export function openEditRecordModal(recordId) {

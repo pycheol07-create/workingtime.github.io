@@ -20,7 +20,7 @@ import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import {
     editLogPlan, deleteLogsPlan, clampQty, chunkByKey, nameKey, ymd, bulkSummary, qtyGroups, laterLogsPatch, accChangedSince,
     removePlan, revertCheck, markDone, markReopen
-} from './lib/total-insp.js?v=d83d978fa87f-5334595d';
+} from './lib/total-insp.js?v=44f1f9e515c6-dbe582cf';
 
 const APP = ['artifacts', 'team-work-logger-v2'];
 const CHUNK = 150;

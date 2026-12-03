@@ -1,7 +1,7 @@
 // === js/history-record-table.js ===
 // 설명: '기록 관리' 모달 내의 테이블 렌더링 및 필터링 로직을 담당합니다.
 
-import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
+import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, formatDuration, calcTotalPauseMinutes, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { deductedPauseMinutes } from './lib/pause-edit.js?v=92411e3106e1-3c05ca8b';

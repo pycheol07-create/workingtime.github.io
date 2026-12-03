@@ -1,7 +1,7 @@
 // === js/listeners-form-total-inspection.js ===
 // 설명: 전량검수 창(진행 목록, 2026-11-17) 리스너 + 샘플검수 [전량검수로 전환] 버튼. 동작은 js/total-inspection-logic.js.
 
-import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
+import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import {
     triggerTotalInspectionFromSample,
     closeTotalInspection,
@@ -17,8 +17,10 @@ import {
     clearTotalList,
     toggleTotalListCollapsed,
     toggleTotalFullscreen,
-    syncTotalStock
-} from './total-inspection-logic.js?v=2e83fb918e21-9fc94c2e';
+    syncTotalStock,
+    setTotalPhotoFile,
+    removeTotalPhoto
+} from './total-inspection-logic.js?v=e9d8afc1d67a-765ea722';
 
 export function setupTotalInspectionListeners() {
 
@@ -29,8 +31,8 @@ export function setupTotalInspectionListeners() {
         });
     }
 
-    // 닫기(× · 아래 닫기 · 샘플검수로 돌아가기) — 창을 숨기면 목록 구독도 푼다(ESC 로 닫혀도 total-inspection-logic 이 class 변화를 보고 푼다)
-    [DOM.totalInspBackBtn, DOM.totalInspCloseBtn, DOM.totalInspFooterCloseBtn].forEach(btn => {
+    // 닫기(오른쪽 위 × · 샘플검수로 돌아가기 — 아래 [닫기]는 12/03 없앰) — 창을 숨기면 목록 구독도 푼다(ESC 로 닫혀도 total-inspection-logic 이 class 변화를 보고 푼다)
+    [DOM.totalInspBackBtn, DOM.totalInspCloseBtn].forEach(btn => {
         if (btn) btn.addEventListener('click', closeTotalInspection);
     });
 
@@ -50,7 +52,7 @@ export function setupTotalInspectionListeners() {
         excelBtn.addEventListener('click', () => { excelFile.value = ''; excelFile.click(); });
         excelFile.addEventListener('change', () => {
             const f = excelFile.files && excelFile.files[0];
-            if (f) import('./total-insp-excel-ui.js?v=6f3b9c2f8e66-c16ad83e').then(m => m.uploadTotalExcel(f));
+            if (f) import('./total-insp-excel-ui.js?v=e10db5d18ac3-c16ad83e').then(m => m.uploadTotalExcel(f));
         });
     }
 
@@ -74,6 +76,13 @@ export function setupTotalInspectionListeners() {
     if (DOM.totalInspFullscreenBtn) DOM.totalInspFullscreenBtn.addEventListener('click', toggleTotalFullscreen);
     // [재고 연동] — 검수수량 칸에 앱 안 재고 요약을 채운다(저장은 [저장])
     if (DOM.totalInspStockSyncBtn) DOM.totalInspStockSyncBtn.addEventListener('click', syncTotalStock);
+    // 사진(2026-12-03) — 찍기·앨범에서·지우기
+    ['total-insp-image-upload', 'total-insp-image-upload-gallery'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('change', (e) => setTotalPhotoFile(e.target.files && e.target.files[0]));
+    });
+    const rmPhoto = document.getElementById('total-insp-remove-image-btn');
+    if (rmPhoto) rmPhoto.addEventListener('click', removeTotalPhoto);
 }
 
 /** [목록 관리 ▾] 펼침 메뉴(2026-11-20) — 개별 추가·엑셀 업로드·목록 비우기. 항목을 누르면(각자 리스너가 동작) 닫고, 밖을 누르거나 ESC 면 닫는다. */

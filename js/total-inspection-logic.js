@@ -12,22 +12,23 @@
 //   · [완료 처리]·[다시 진행]·[목록에서 빼기](누적 0 인 줄만).
 // 순수 규칙은 js/lib/total-insp.js. 공급처는 코드만(supplierCode) — 이름 칸은 쓰지 않는다(CLAUDE.md 3절).
 // ⚠️ 이 창은 index.html·history.html 에 붙는다 — role="dialog"·data-act·end-shift-* 를 쓰지 않는다(업무마감봇 선택자).
-import * as DOM from './dom-elements.js?v=2b9f19ecbde2-82fbef91';
+import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, getCurrentTime, escapeHtml, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import {
     doc, getDoc, collection, query, where, limit as fsLimit, onSnapshot, runTransaction, serverTimestamp, increment, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { openManualAdd } from './inspection-manual.js?v=9d294f35002f-6555fd07';
+import { openManualAdd } from './inspection-manual.js?v=6beed20df925-6555fd07';
 import { S as PS, loadLoc, locOf, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';   // [재고 연동] — 위치·재고 요약(ProductLoc, IndexedDB 캐시 같이 씀)
-import { getCurrentInspItem } from './inspection-logic.js?v=9d294f35002f-0ea7b5e1';
-import { listKeyLogs, removeOrRevertOne } from './total-insp-edit.js?v=00825b3b7e9c-892af557';   // 잘못 연 회차 되돌리기(직전 회차 기록 합산)
+import { getCurrentInspItem } from './inspection-logic.js?v=6beed20df925-0ea7b5e1';
+import { resizeToJpegBlob, uploadInspectionPhoto } from './inspection-media.js?v=6beed20df925-5217c78e';   // 사진(2026-12-03) — 샘플검수와 같은 크기·같은 Storage 경로
+import { listKeyLogs, removeOrRevertOne } from './total-insp-edit.js?v=dcd05462c550-892af557';   // 잘못 연 회차 되돌리기(직전 회차 기록 합산)
 import { loadFor as loadSupNames, supNameOf, supNamesMeta } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 목록 줄·고른 줄. 못 읽으면 빈칸
 import {
     ON, DONE, canRevertRound, reopenConfirmText, isDoneToday, totalKey, startOrReopen, applySave, applyInfoSave, isInfoOnly, periodLabel, ymd, markDone, markReopen, progressOf, todayQtyOf,
     sortList, nextOnKey, filterRows, exactRow, logOf, fromSampleItem, stockFromLoc, infoChangedLabels, stockBasisText, removePlan, removeCounts, removeMessage
-} from './lib/total-insp.js?v=d83d978fa87f-5334595d';
+} from './lib/total-insp.js?v=44f1f9e515c6-dbe582cf';
 
 const APP = ['artifacts', 'team-work-logger-v2'];
 const COL = 'total_inspections_accumulated';
@@ -80,6 +81,76 @@ const todayDone = () => rowsToday.filter(r => isDoneToday(r, getTodayDateString(
 const allRows = () => sortList(mergeRows(rowsOn, todayDone(), showDone ? rowsDone : []));
 const rowById = (id) => (id ? (rowsOn.find(r => r.id === id) || rowsToday.find(r => r.id === id) || rowsDone.find(r => r.id === id) || null) : null);
 const isModalOpen = () => !!(DOM.totalInspModal && !DOM.totalInspModal.classList.contains('hidden'));
+
+// ── 사진(2026-12-03 사용자 요청) ─────────────────────────────────────────
+// 고른 줄 하나에 사진 한 장. 오늘 수량과 함께 [저장]할 때 Storage 에 올리고(한 번만 — 다시 눌러도 같은 주소) 기록에 주소만 남긴다.
+// 줄을 바꾸거나·저장에 성공하거나·창을 닫으면 버린다. 읽고 줄이는 동안은 저장 버튼을 막는다.
+let photoBlob = null;        // 줄인 JPEG
+let photoUrl = null;         // 올린 뒤 받은 주소(재시도 때 다시 올리지 않게)
+let photoUpload = null;      // 올리는 중 Promise
+let photoPreview = null;     // 미리보기 object URL
+let photoBusy = false;       // 읽고 줄이는 중
+let photoEpoch = 0;          // 바뀌면 읽는 중이던 사진은 끝나도 버린다
+const PHOTO_UPLOAD_LIMIT_MS = 60000;
+const photoEl = (id) => document.getElementById(id);
+function renderPhoto() {
+    const box = photoEl('total-insp-image-preview-box');
+    const img = photoEl('total-insp-image-preview-img');
+    if (box) box.classList.toggle('hidden', !photoPreview);
+    if (img) img.src = photoPreview || '';
+    const busy = photoEl('total-insp-photo-busy');
+    if (busy) busy.classList.toggle('hidden', !photoBusy);
+}
+function clearTotalPhoto() {
+    photoEpoch++;
+    photoBlob = null; photoUrl = null; photoUpload = null; photoBusy = false;
+    if (photoPreview) { try { URL.revokeObjectURL(photoPreview); } catch (e) { /* 무시 */ } photoPreview = null; }
+    ['total-insp-image-upload', 'total-insp-image-upload-gallery'].forEach(id => { const el = photoEl(id); if (el) el.value = ''; });
+    renderPhoto();
+}
+export const removeTotalPhoto = () => { if (saving) return; clearTotalPhoto(); renderSelected(false); };
+/** 사진 고름(찍기·앨범) — 줄여서 미리보기. 저장 중이거나 줄이 없으면 받지 않는다. */
+export function setTotalPhotoFile(file) {
+    if (!file || saving) return;
+    const r = rowById(selectedId);
+    if (!r || r.status === DONE) return;
+    clearTotalPhoto();
+    const epoch = photoEpoch;
+    photoBusy = true;
+    renderPhoto();
+    renderSelected(false);
+    resizeToJpegBlob(file).then(blob => {
+        if (epoch !== photoEpoch) return;   // 그새 줄을 바꿨거나 다른 사진을 골랐다
+        photoBlob = blob;
+        photoPreview = URL.createObjectURL(blob);
+    }).catch(e => {
+        if (epoch !== photoEpoch) return;
+        console.error('[전량검수] 사진 처리 실패:', e && e.message);
+        showToast('사진을 읽지 못했습니다. 다시 골라 주세요.', true);
+    }).finally(() => {
+        if (epoch !== photoEpoch) return;
+        photoBusy = false;
+        renderPhoto();
+        renderSelected(false);
+    });
+}
+/** 저장 직전 — 사진 없으면 null, 있으면 올린 주소(한 번만 올림, 실패하면 던진다 — 다음 저장 때 다시 올린다). */
+async function resolveTotalPhoto() {
+    if (!photoBlob) return null;
+    if (photoUrl) return photoUrl;
+    const blob = photoBlob;
+    if (!photoUpload) {
+        const p = uploadInspectionPhoto(blob);
+        photoUpload = p;
+        p.then(url => { if (photoBlob === blob) photoUrl = url; })
+         .catch(() => { if (photoUpload === p) photoUpload = null; });
+    }
+    // 약한 와이파이에서 끝없이 '저장 중…'에 머물지 않게 60초 제한(리뷰 12/03) — 넘으면 실패 안내. 올리던 것은 그대로 두어 다음 [저장]이 이어서 기다린다
+    let timer = null;
+    const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('사진 올리기 시간 초과'), { code: 'insp/photo-timeout' })), PHOTO_UPLOAD_LIMIT_MS); });
+    try { return await Promise.race([photoUpload, limit]); }
+    finally { clearTimeout(timer); }
+}
 
 // ── 구독 ─────────────────────────────────────────────────────────────
 function subscribeOn() {
@@ -168,6 +239,7 @@ function onClosed() {
     selectedId = '';
     pendingSelect = '';
     pendingSave = null;
+    clearTotalPhoto();
     filterTerm = '';
     showDone = false;
     if (DOM.totalInspShowDone) DOM.totalInspShowDone.checked = false;
@@ -199,6 +271,7 @@ function afterRowsChanged() {
         // 다른 기기에서 완료·빼기 — 고른 줄이 목록에서 사라졌다
         selectedId = '';
         pendingSave = null;
+        clearTotalPhoto();
         if (DOM.totalInspContentArea) DOM.totalInspContentArea.classList.add('hidden');
         setListCollapsed(false);   // 휴대폰: 고른 줄이 없어지면 접힌 목록을 펼친다(찾기·개별 추가가 보이게)
     }
@@ -323,8 +396,13 @@ function renderSelected(fill) {
         DOM.totalInspTodayNormal, DOM.totalInspTodayDefective].forEach(el => { if (el) el.disabled = done; });
     if (DOM.totalInspDoneNote) DOM.totalInspDoneNote.classList.toggle('hidden', !done);
     if (DOM.totalInspSaveBtn) {
-        DOM.totalInspSaveBtn.disabled = saving || done || stockBusy;   // [재고 연동] 불러오는 중엔 저장 막음
+        DOM.totalInspSaveBtn.disabled = saving || done || stockBusy || photoBusy;   // [재고 연동]·사진 준비 중엔 저장 막음
     }
+    // 사진 칸 — 완료된 줄·저장 중엔 고를 수 없다. 완료된 줄에 고른 사진이 남았으면 버린다([다시 진행] 뒤 새 회차에 붙지 않게, 리뷰 12/03)
+    if (done && (photoBlob || photoBusy)) clearTotalPhoto();
+    const photoOff = done || saving;
+    document.querySelectorAll('#total-insp-photo-area .total-insp-photo-pick').forEach(l => { l.classList.toggle('opacity-50', photoOff); l.classList.toggle('pointer-events-none', photoOff); });
+    ['total-insp-image-upload', 'total-insp-image-upload-gallery', 'total-insp-remove-image-btn'].forEach(id => { const el = photoEl(id); if (el) el.disabled = photoOff; });
     updateSaveLabel();
     if (DOM.totalInspDoneBtn) { DOM.totalInspDoneBtn.classList.toggle('hidden', done); DOM.totalInspDoneBtn.disabled = acting || saving; }
     if (DOM.totalInspReopenBtn) { DOM.totalInspReopenBtn.classList.toggle('hidden', !done); DOM.totalInspReopenBtn.disabled = acting || saving; }
@@ -361,7 +439,7 @@ export function updateTotalInspRemaining() {
 function selectRow(id) {
     if (saving) return;
     if (!rowById(id)) return;
-    if (selectedId !== id) pendingSave = null;
+    if (selectedId !== id) { pendingSave = null; clearTotalPhoto(); }
     selectedId = id;
     if (isTouch()) setListCollapsed(true);   // 휴대폰: 줄을 고르면 목록을 접어 입력 칸이 보이게(샘플검수와 같게)
     renderList();
@@ -577,6 +655,11 @@ export async function saveTotalInspection() {
         location: DOM.totalInspLocation ? DOM.totalInspLocation.value : '',
         startDate: DOM.totalInspStartDate ? DOM.totalInspStartDate.value : '',
     };
+    if (photoBusy) { showToast('사진을 준비하는 중입니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
+    if (isInfoOnly(input.normal, input.defective) && photoBlob) {
+        showToast('사진은 정상·불량 수량과 함께 저장됩니다. 수량을 넣거나 [사진 지우기] 뒤 저장해 주세요.', true);
+        return;
+    }
     if (isInfoOnly(input.normal, input.defective)) { await saveTotalInfo(row, input); return; }   // 오늘 수량이 없으면 총 재고·정보만
     const pre = applySave(row, { ...input, date: getTodayDateString() });   // 화면 값으로 먼저 — 서버에서 한 번 더 본다
     if (!pre.ok) { showToast(pre.message, true); return; }
@@ -593,18 +676,26 @@ export async function saveTotalInspection() {
     saving = true;
     renderSelected(false);
     try {
+        let image = null;
+        try {
+            image = await resolveTotalPhoto();   // 트랜잭션 밖에서 한 번만 올린다(재시도 땐 같은 주소)
+        } catch (e) {
+            console.error('[전량검수] 사진 올리기 실패:', e && e.code ? e.code : e);
+            showToast('사진을 올리지 못해 저장하지 않았습니다. 다시 눌러 주세요(사진을 빼려면 [사진 지우기]).', true);
+            return;
+        }
         const out = await runTransaction(State.db, async (tx) => {
             const ref = docRef(ps.id);
             const lref = logRef(ps.saveId);
             const dref = doc(State.db, ...APP, 'daily_data', ps.date);
             const [snap, logSnap] = await Promise.all([tx.get(ref), tx.get(lref)]);   // daily_data 는 읽지 않는다(자동저장과 다툼 줄이기)
-            if (logSnap.exists()) return { dup: true };   // 앞서 누른 저장이 이미 들어갔다
+            if (logSnap.exists()) return { dup: true, dupImage: String((logSnap.data() || {}).image || '') };   // 앞서 누른 저장이 이미 들어갔다
             const cur = snap.exists() ? snap.data() : null;
             const now = nowIso();
             const r = applySave(cur, { ...input, date: ps.date, by, now });
             if (!r.ok) return { err: r };
             tx.update(ref, { ...r.patch, lastUpdated: serverTimestamp() });
-            tx.set(lref, logOf({ saveId: ps.saveId, date: ps.date, time: ps.time, key: ps.id, cur, res: r, inspector: by, at: now }));
+            tx.set(lref, logOf({ saveId: ps.saveId, date: ps.date, time: ps.time, key: ps.id, cur, res: r, inspector: by, at: now, image }));
             // 처리량 — set+merge 의 중첩 맵 키는 경로로 해석되지 않아 업무 이름의 점('상.하차' 같은)이 쪼개지지 않는다
             //   (update 의 '점 경로 문자열'과 다르다 — tests/task-qty-fieldpath.test.js). 문서가 없어도 된다.
             tx.set(dref, { taskQuantities: { [fullTask]: increment(r.qty) } }, { merge: true });
@@ -616,7 +707,9 @@ export async function saveTotalInspection() {
         }
         pendingSave = null;
         if (out.dup) {
-            showToast('이미 저장된 기록입니다(두 번 더하지 않았습니다).');
+            // 사진을 바꿔 다시 눌렀다면 — 기록에는 앞선 사진이 남는다(리뷰 12/03)
+            const photoNote = (image || '') !== out.dupImage ? ' 사진은 앞선 기록 그대로입니다.' : '';
+            showToast(`이미 저장된 기록입니다(두 번 더하지 않았습니다).${photoNote}`);
         } else {
             const { r } = out;
             // 화면 처리량은 오늘 문서 구독(js/app-sync.js)이 바꾼다 — 여기서 더하지 않는다(샘플검수와 같게, 두 번 더해지지 않게)
@@ -625,6 +718,7 @@ export async function saveTotalInspection() {
         }
         if (DOM.totalInspTodayNormal) DOM.totalInspTodayNormal.value = '';
         if (DOM.totalInspTodayDefective) DOM.totalInspTodayDefective.value = '';
+        clearTotalPhoto();   // 사진은 이 기록에 붙었다
         saving = false;
         // 완료됐으면 다음 진행 줄로. 아직이면 그 줄에 머문다 — 예전엔 늘 다음 줄로 넘어가 방금 넣은 총 재고·누적이 화면에서 사라져
         //   '저장이 안 됐다'로 보였다(2026-11-17 사용자 신고). 머물 때 입력칸은 지우지 않은 그대로(총 재고·사유·시작일은 서버 값과 같다).
