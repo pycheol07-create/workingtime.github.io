@@ -16,7 +16,7 @@
     background: var(--c-surface, #FFFFFF); border-radius: var(--r-card, 18px); color: var(--c-text, #23272E);
     box-shadow: var(--sh-pop, 0 8px 24px rgba(30,40,60,.12)); overflow-y: auto;
 }
-#locrec-modal .refill-modal-content { width: 1400px; max-width: 98vw; max-height: 92vh; padding: 22px 20px; display: flex; flex-direction: column; box-sizing: border-box; }
+#locrec-modal .refill-modal-content { width: 1760px; max-width: 98vw; max-height: 92vh; padding: 22px 20px; display: flex; flex-direction: column; box-sizing: border-box; }
 #locrec-modal .modal-header { font-size: 18px; font-weight: 600; color: var(--c-text, #23272E); }
 #locrec-modal .modal-x {
     margin-left: auto; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-pill, 999px);
