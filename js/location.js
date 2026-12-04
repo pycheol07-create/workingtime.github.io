@@ -4,7 +4,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { escapeHtml as escAttr, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { cleanRaw, isCostCol, isDroppedHeader, supplierCodeOf } from './lib/sensitive-cols.js?v=e134acbb436b-50d4f3cd';
 import { multiLocGroups, reserveLocIds, normLocId } from './lib/multi-loc.js?v=eaa90e2a913d-3eb38b15';
-import { moreOf, moreKey, moreHasEz, pushPrev, expandRows, downloadOrder, fitZone } from './lib/loc-multi.js?v=739fc3408307-089388ef';   // 한 자리 여러 상품(more, 2026-12-03)
+import { moreOf, moreKey, moreHasEz, pushPrev, expandRows, downloadOrder, fitZone, collapseMore } from './lib/loc-multi.js?v=532bf1100f52-102e46ce';   // 한 자리 여러 상품(more, 2026-12-03)
 import { codeOfRowB, pickRowB, checkUploadB, checkPermanent, newLocIds } from './lib/upload-check.js?v=818a8ddddd83-a4fba7cb';
 import { orderKeyMap } from './lib/order-hash.js?v=765c61cc4788-2bc9ba87';
 import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
@@ -3758,6 +3758,15 @@ function applyUrlSearchOnce() {
     if (document.body.dataset.locTab !== 'list' && typeof window.switchView === 'function') window.switchView('list');
 }
 
+// 데이터 리스트 같은 자리 상품 줄 펼친 자리(이 탭에서만 기억, 2026-12-04) · 머리줄 검색 중이면 모두 보임
+const _moreOpen = new Set();
+let _moreShowAll = false;
+window.toggleLocMore = function (event, locId) {
+    if (event) { event.stopPropagation(); event.preventDefault(); }
+    if (_moreOpen.has(locId)) _moreOpen.delete(locId); else _moreOpen.add(locId);
+    renderTable(collapseMore(window.lastFilteredData || [], _moreOpen, _moreShowAll));
+};
+
 function applyFiltersAndSort() {
     // 머리줄 검색: 상품 관리 링크(?q=)로 들어온 값만 쉼표로 여러 개(하나라도 맞으면) — 옵션 코드 여러 개를 넘긴다.
     // 직접 친 검색은 쉼표까지 한 덩어리로 찾는다("블랙,L" 등)
@@ -3877,7 +3886,8 @@ function applyFiltersAndSort() {
     }
     window.lastFilteredData = filtered;
     window.lastFilterActive = filtered.length !== listRows.length;   // 엑셀 받기 — 펼친 줄이 있어도 '필터 켜짐'을 바르게 본다
-    renderTable(filtered);
+    _moreShowAll = gsTerms.length > 0 || Object.values(colTextSearch).some(q => !!(q || '').trim());   // 머리줄·열 머리 검색 중엔 찾은 같은 자리 줄이 숨지 않게(리뷰 12/04)
+    renderTable(collapseMore(filtered, _moreOpen, _moreShowAll));   // 같은 자리 상품 줄은 기본 접힘 — 대표 줄 [+N] 으로 펼침(2026-12-04). 엑셀은 위 전체 목록
 
     // ── 병합(v4.4+대시보드): 로케이션 현황 대시보드 탭이 표시 중이면 자동 갱신 ──
     const __locdashEl = document.getElementById('view-locdash');
@@ -4057,7 +4067,12 @@ function renderVisibleRows() {
         // 한 자리 여러 상품 — 같은 자리 상품 줄(__sub)은 체크·지정 표시 없이 'ㄴ'으로, 대표 줄엔 '+N'(2026-12-03)
         const isSub = !!loc.__sub;
         if (isSub) { rowClass = 'row-sub'; codeTagHtml = ''; }
-        else if (loc.__moreCount) codeTagHtml += `<span class="badge badge-neutral list-tag" title="이 자리에 같이 있는 상품 ${escAttr(loc.__moreCount)}개 — 아래 줄">+${escAttr(loc.__moreCount)}</span>`;
+        else if (loc.__moreCount) {
+            const _open = _moreShowAll || _moreOpen.has(loc.id);
+            codeTagHtml += _moreShowAll
+                ? `<span class="badge badge-neutral list-tag" title="이 자리에 같이 있는 상품 ${escAttr(loc.__moreCount)}개 — 아래 줄">+${escAttr(loc.__moreCount)}</span>`
+                : `<button type="button" class="badge badge-neutral list-tag" style="cursor:pointer; border:0;" onclick="toggleLocMore(event, '${jsArg(loc.id)}')" aria-expanded="${_open}" title="이 자리에 같이 있는 상품 ${escAttr(loc.__moreCount)}개 — 눌러서 ${_open ? '접기' : '펼치기'}(필터를 켜면 조건에 맞는 줄만)">${_open ? '▾' : '▸'} +${escAttr(loc.__moreCount)}</button>`;
+        }
         let isChecked = VS.checkedIds.has(loc.id) ? 'checked' : '';
         html += `<tr onclick="handleRowClick(event, '${jsArg(loc.id)}')" class="${rowClass}">`;
         html += isSub ? `<td class="checkbox-cell" title="같은 자리 상품 — 자리 선택은 위 대표 줄에서"></td>`

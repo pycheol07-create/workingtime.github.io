@@ -78,6 +78,15 @@ export function expandRows(locs) {
     return out;
 }
 
+/** 데이터 리스트 접기(2026-12-04) — 같은 자리 상품 줄(__sub)은 대표 줄을 펼친 자리(open: Set 자리id)만 보인다.
+ *  대표 줄이 목록에 없는 줄(필터로 대표만 빠짐)과 showAll(머리줄 검색 중 — 찾은 줄을 숨기지 않게)은 그대로 둔다. 원본 배열은 안 바꾼다. */
+export function collapseMore(rows, open, showAll = false) {
+    const list = Array.isArray(rows) ? rows : [];
+    if (showAll) return list;
+    const mains = new Set(list.filter(r => r && !r.__sub).map(r => r.id));
+    return list.filter(r => !r || !r.__sub || !mains.has(r.__parentId) || !!(open && open.has(r.__parentId)));
+}
+
 /** 엑셀 받기 순서 — 같은 자리 줄을 한데 모아(그 자리가 처음 나온 곳에) more 먼저(저장 순서), 대표 마지막.
  *  받은 파일을 그대로 다시 올리면 대표·more 순서가 같다(정렬로 같은 자리 줄이 흩어져 있어도). */
 export function downloadOrder(rows) {
