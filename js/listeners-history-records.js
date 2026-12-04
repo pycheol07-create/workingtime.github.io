@@ -1,16 +1,16 @@
 // === js/listeners-history-records.js ===
 // 설명: 이력 보기의 '기록 관리'(상세 내역 수정/삭제/일괄적용) 관련 리스너를 담당합니다.
 
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, showConfirm, getTodayDateString, calcElapsedMinutes } from './utils.js?v=65bb3512764f-e315797c';
 import {
     updateHistoryWorkRecord,
     deleteHistoryWorkRecord,
     addHistoryWorkRecord
-} from './history-data-manager.js?v=12489eb81d93-05c81804';
-import { renderHistoryDetail } from './app-history-logic.js?v=140a0e3c9e83-ef63fd43';
-import { renderHistoryRecordsTable, openHistoryRecordManager, countDirtyRecordRows, isRecordRowDirty } from './history-record-table.js?v=94d8440a4501-96740f43';
+} from './history-data-manager.js?v=0ee53944b2ed-05c81804';
+import { renderHistoryDetail } from './app-history-logic.js?v=d789a6ec3509-ef63fd43';
+import { renderHistoryRecordsTable, openHistoryRecordManager, countDirtyRecordRows, isRecordRowDirty } from './history-record-table.js?v=e4ec6f1f49c3-96740f43';
 import { generateId } from './app-data.js?v=9a8d4e266c76-c4996a74';
 import { checkStartAfterClockIn, clampStartToClockIn } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { setPauseMinutes } from './lib/pause-edit.js?v=92411e3106e1-3c05ca8b';

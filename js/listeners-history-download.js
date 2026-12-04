@@ -1,5 +1,5 @@
 // === js/listeners-history-download.js ===
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
 
@@ -14,7 +14,7 @@ import {
     downloadReportExcel,
     downloadPersonalReportExcel,
     downloadInspectionHistory
-} from './history-excel.js?v=a9d9d72c939b-084171ab';
+} from './history-excel.js?v=8f56b7970abf-084171ab';
 
 const getSelectedDateKey = () => {
     const btn = DOM.historyDateList.querySelector('.history-date-btn.is-on');

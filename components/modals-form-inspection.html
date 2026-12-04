@@ -316,26 +316,26 @@
                     </div>
                 </div>
 
+                <!-- 사진 최대 5장(2026-12-04 — 전량검수와 같은 모양). 동작은 js/inspection-media.js(renderPhotos·handleImageSelect) -->
                 <div class="mt-4">
-                    <label class="block text-xs font-bold text-gray-600 mb-1">특이사항 사진 (선택)</label>
+                    <div class="block text-xs font-bold text-gray-600 mb-1">특이사항 사진 (선택 · <span id="insp-photo-count">최대 5장</span>)</div>
                     <div class="flex flex-wrap items-center gap-3">
-                        <label for="insp-image-upload" class="cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">
+                        <label for="insp-image-upload" class="insp-photo-pick cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">
                             사진 찍기
                         </label>
                         <input type="file" id="insp-image-upload" accept="image/*" capture="environment" class="hidden">
-                        <label for="insp-image-upload-gallery" class="cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">
+                        <label for="insp-image-upload-gallery" class="insp-photo-pick cursor-pointer bg-white border border-gray-300 hover:bg-gray-50 text-gray-600 text-sm font-bold px-4 rounded-lg shadow-sm transition flex items-center gap-1 min-h-[44px]">
                             앨범에서
                         </label>
-                        <input type="file" id="insp-image-upload-gallery" accept="image/*" class="hidden">
-
-                        <div id="insp-image-preview-box" class="hidden flex items-center gap-2 bg-gray-100 px-2 py-1 rounded border border-gray-200">
-                            <img id="insp-image-preview-img" src="" alt="Preview" class="h-24 w-24 object-cover rounded border border-gray-300">
-                            <span class="text-xs text-gray-600">첨부됨</span>
-                            <button id="insp-remove-image-btn" type="button" class="text-gray-500 hover:text-red-500 bg-white border border-gray-300 rounded-lg text-xs font-bold px-3 min-h-[44px] min-w-[44px]" title="사진 지우기">
-                                사진 지우기
-                            </button>
-                        </div>
+                        <input type="file" id="insp-image-upload-gallery" accept="image/*" multiple class="hidden">
+                        <span id="insp-photo-busy" class="hidden text-xs text-gray-500">사진 준비 중…</span>
+                        <button id="insp-remove-image-btn" type="button" class="text-gray-500 hover:text-red-500 bg-white border border-gray-300 rounded-lg text-xs font-bold px-3 min-h-[44px] min-w-[44px] disabled:opacity-50" title="붙인 사진 모두 빼기" disabled>
+                            사진 모두 지우기
+                        </button>
                     </div>
+                    <!-- 미리보기(여러 장) — 각 장 ✕ = 그 장만 빼기(data-insp-photo-rm) -->
+                    <div id="insp-image-preview-box" class="hidden mt-2 flex flex-wrap items-center gap-3 bg-gray-100 p-2 rounded border border-gray-200"></div>
+                    <p class="text-[11px] text-gray-500 mt-1">사진은 최대 5장(앨범에서는 여러 장을 한 번에 고를 수 있습니다). 고객 정보·얼굴이 찍히지 않게 해 주세요.</p>
                 </div>
 
                 <div class="mt-4">

@@ -1,13 +1,13 @@
 // === js/listeners-form-team.js ===
 // 설명: 팀원 선택 및 알바 관리(추가/수정/삭제) 관련 리스너를 담당합니다.
 
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getCurrentTime, getTodayDateString, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { generateId, debouncedSaveState, updateDailyData } from './app-data.js?v=9a8d4e266c76-c4996a74';
-import { markDataAsDirty } from './app-lifecycle.js?v=a45e4cace8d5-be3588c4';
+import { markDataAsDirty } from './app-lifecycle.js?v=e6a377456bd3-be3588c4';
 import { renderTeamSelectionModalContent } from './ui-modals.js?v=7cee1aac595c-57f42e5c';
-import { startWorkGroup, addMembersToWorkGroup, processClockIn } from './app-logic.js?v=afeb158f0ba0-5cd27cd7';
+import { startWorkGroup, addMembersToWorkGroup, processClockIn } from './app-logic.js?v=2e83ac53e1da-5cd27cd7';
 import { collection, query, where, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // 헬퍼 변수 (ui-modals.js renderTeamSelectionModalContent 의 selectedClasses 와 같아야 한다)

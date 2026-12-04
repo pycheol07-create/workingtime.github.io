@@ -1,15 +1,15 @@
 // === js/ui-history-inspection.js ===
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getWeekOfYear, escapeHtml, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
 import { dayInspItems, packDatesLabel, packDateGroups } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
 import { inspTypeLabel } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { doc, getDoc, runTransaction, collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { itemKey, patchItemsByKey } from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
+import { itemKey, patchItemsByKey } from './lib/insp-flow.js?v=1f0a47374a58-40844998';
 import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE, photoUrls } from './lib/total-insp.js?v=43aae8977d51-a4419459';
 import { logDefect } from './lib/ops-insp.js?v=e41756fd8dda-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
 import { histCan } from './history-perm.js?v=a679518a352c-de6b3da0';
-import { reworkTabOk } from './ui-history-rework.js?v=b16f41affe16-09416547';   // '재작업 분석' 탭(2026-12-03) — dash.rework 권한이 있을 때만
+import { reworkTabOk } from './ui-history-rework.js?v=2250e5b0a325-09416547';   // '재작업 분석' 탭(2026-12-03) — dash.rework 권한이 있을 때만
 import { loadFor as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 표의 '공급처상품명' 열. 못 읽으면 빈칸
 
 /** 공급처상품명 칸 — 코드(S…)로 찾고 없으면 빈칸. data-sup-code 는 상품별 보기가 늦게 받은 값을 채우는 자리 */
@@ -1079,14 +1079,15 @@ export const renderExpandedInspectionLog = (targetTr, logsIn, productName, total
                 let fullNote = (defectText + noteText) || '<span class="text-gray-400">-</span>';
 
                 let imageHtml = '<span class="text-gray-300 text-xs">-</span>';
-                if (item.image) {
+                const pics = logPhotos(item);   // 여러 장(샘플검수 2026-12-04 · 전량검수) 또는 한 장
+                if (pics.length) {
                     // 주소는 이스케이프해 속성에만 넣고, 클릭 때는 this.src 를 읽는다(코드 안에 값을 박지 않음).
                     // Storage 주소(https)는 새 탭으로 열고, 옛 Base64(data:image)는 브라우저가 직접 열지 못하므로 빈 창에 <img> 로 넣는다.
-                    imageHtml = `
+                    imageHtml = `<div class="inline-flex flex-wrap items-center gap-1" title="사진 ${pics.length}장">${pics.map((src, pi) => `
                         <div class="relative group cursor-pointer inline-block">
-                            <img src="${escapeHtml(item.image)}" class="h-8 w-8 object-cover rounded border border-gray-300 hover:scale-150 transition-transform z-0 hover:z-10 bg-white" 
+                            <img src="${escapeHtml(src)}" alt="검수 사진 ${pi + 1}" class="h-8 w-8 object-cover rounded border border-gray-300 hover:scale-150 transition-transform z-0 hover:z-10 bg-white" 
                                  onclick="const s=this.src; if(/^data:image[/]/i.test(s)){const w=window.open('','_blank'); if(w){const i=w.document.createElement('img'); i.src=s; i.style.width='100%'; w.document.body.appendChild(i);}} else if(/^https?:/i.test(s)){window.open(s,'_blank','noopener');}">
-                        </div>${Array.isArray(item.images) && item.images.length > 1 ? `<span class="ml-1 text-[11px] font-bold text-gray-500" title="전량검수 사진 ${item.images.length}장 — 위 전량검수 기록 표에서 모두 보입니다">+${item.images.length - 1}</span>` : ''}`;
+                        </div>`).join('')}</div>${pics.length > 1 ? `<span class="ml-1 text-[11px] font-bold text-gray-500">사진 ${pics.length}장</span>` : ''}`;
                 }
 
                 const inboundQtyDisplay = item.inboundQty ? item.inboundQty.toLocaleString() + '개' : '-';

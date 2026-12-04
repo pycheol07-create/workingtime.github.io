@@ -9,9 +9,9 @@ import { myWorkState, recentTasksFor } from './lib/my-work.js?v=470ecb003aaf-1a1
 import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
 import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=f13dcf2de0ad-5325a933';
 import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=248a6e12c363-d5cf8dd8';
-import { isReworkTask, reworkAllowed } from './rework-dash.js?v=b16f41affe16-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
+import { isReworkTask, reworkAllowed } from './rework-dash.js?v=2250e5b0a325-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { setupQuickMenu } from './quick-menu.js?v=f30b1ca3c709-36a6b935';
+import { setupQuickMenu } from './quick-menu.js?v=b46034a4653b-36a6b935';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====

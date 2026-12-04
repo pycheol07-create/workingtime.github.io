@@ -4,6 +4,7 @@
 // 화면 카드 HTML 은 모든 값을 escapeHtml 로 통과시킨다.
 import { escapeHtml } from '../utils.js?v=65bb3512764f-e315797c';
 import { isManualOnly, inspTypeLabel } from './insp-manual.js?v=25e0bc0396d2-21f87941';
+import { PHOTO_MAX, photoUrl } from './total-insp.js?v=43aae8977d51-a4419459';
 
 /** 체크리스트 키 — 화면(components/modals-form-inspection.html) 순서. 두께(thickness)는 판정에서 빠진다. */
 export const CHECK_KEYS = ['fabric', 'color', 'distortion', 'unraveling', 'finishing', 'zipper', 'button', 'lining', 'pilling', 'dye'];
@@ -409,4 +410,32 @@ export function inspPhotoPath(dateStr, nowMs, rand) {
 /** data: URL(아직 올리지 않은 base64 사진)인지. */
 export function isDataUrl(src) {
     return typeof src === 'string' && /^data:/i.test(src);
+}
+
+// ── 샘플검수 사진 여러 장(2026-12-04 사용자 결정 — 전량검수처럼 최대 5장) ─────────────
+//   기록 모양은 전량검수(js/lib/total-insp.js logOf)와 같다: image = 첫 장, 2장 이상일 때만 images = 전부.
+//   샘플검수 옛 기록은 Base64(data:image) 한 장이 image 에 있을 수 있어 그것도 받는다(전량 photoUrls 는 https 만).
+export { PHOTO_MAX };
+
+const samplePhotoSrc = (v) => {
+    const t = str(v).trim();
+    return photoUrl(t) || (/^data:image\//i.test(t) ? t : '');
+};
+
+/** 한 검수 기록의 사진 목록 — images(2장 이상) 우선, 없으면 [image]. https·data:image 만, 겹침 빼고 최대 PHOTO_MAX 장. */
+export function samplePhotoList(log) {
+    const o = log || {};
+    const list = Array.isArray(o.images) && o.images.length ? o.images : [o.image];
+    const out = [];
+    list.forEach(v => { const s = samplePhotoSrc(v); if (s && !out.includes(s) && out.length < PHOTO_MAX) out.push(s); });
+    return out;
+}
+
+/** 기록 복사본에 사진 목록을 넣는다 — image = 첫 장(없으면 null), 2장 이상이면 images = 목록, 아니면 images 칸을 지운다. */
+export function withPhotos(log, list) {
+    const pics = samplePhotoList({ images: Array.isArray(list) ? list : [] });
+    const next = { ...(log || {}) };
+    next.image = pics[0] || null;
+    if (pics.length > 1) next.images = pics; else delete next.images;
+    return next;
 }

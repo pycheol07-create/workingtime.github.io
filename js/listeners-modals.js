@@ -3,7 +3,7 @@
 // (개별 모달 로직은 'listeners-modals-confirm.js', 'listeners-modals-form.js'로 분리됨)
 
 // ✅ [신규] DOM 임포트
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 
 const OVERLAY_SELECTOR = '.modal-overlay, .fixed.inset-0';
 

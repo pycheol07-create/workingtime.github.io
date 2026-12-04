@@ -16,12 +16,12 @@ import { showToast, getTodayDateString, toDateString, escapeHtml, showConfirm, s
 import {
     doc, getDoc, getDocs, setDoc, collection, query, where, orderBy, limit as fsLimit, onSnapshot, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { resizeToJpegBlob, uploadInspectionPhoto, startInlineScanner } from './inspection-media.js?v=b16f41affe16-5217c78e';
+import { resizeToJpegBlob, uploadInspectionPhoto, startInlineScanner } from './inspection-media.js?v=2250e5b0a325-38a2c859';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { loadAll as loadSupNamesAll } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { parseInspPacks } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
-import { reworkSettings, setReworkSettingsRaw, reworkAllowed, reworkEditAllowed } from './rework-dash.js?v=b16f41affe16-19b79ad6';
+import { reworkSettings, setReworkSettingsRaw, reworkAllowed, reworkEditAllowed } from './rework-dash.js?v=2250e5b0a325-19b79ad6';
 import {
     FOUND, RESP, WORKS, PHOTO_MAX, MEMO_MAX, LOG_ACTIONS, statusLabel,
     choicesOf, respAfterCause, respAutoOf, nextStatus, validate, resultSum, diffForLog, filterRows, sortRows,

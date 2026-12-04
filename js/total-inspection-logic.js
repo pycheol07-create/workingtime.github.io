@@ -12,17 +12,17 @@
 //   · [완료 처리]·[다시 진행]·[목록에서 빼기](누적 0 인 줄만).
 // 순수 규칙은 js/lib/total-insp.js. 공급처는 코드만(supplierCode) — 이름 칸은 쓰지 않는다(CLAUDE.md 3절).
 // ⚠️ 이 창은 index.html·history.html 에 붙는다 — role="dialog"·data-act·end-shift-* 를 쓰지 않는다(업무마감봇 선택자).
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, getCurrentTime, escapeHtml, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import {
     doc, getDoc, collection, query, where, limit as fsLimit, onSnapshot, runTransaction, serverTimestamp, increment, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { openManualAdd } from './inspection-manual.js?v=b16f41affe16-6555fd07';
+import { openManualAdd } from './inspection-manual.js?v=2250e5b0a325-6555fd07';
 import { S as PS, loadLoc, locOf, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';   // [재고 연동] — 위치·재고 요약(ProductLoc, IndexedDB 캐시 같이 씀)
-import { getCurrentInspItem } from './inspection-logic.js?v=b16f41affe16-0ea7b5e1';
-import { resizeToJpegBlob, uploadInspectionPhoto } from './inspection-media.js?v=b16f41affe16-5217c78e';   // 사진(2026-12-03) — 샘플검수와 같은 크기·같은 Storage 경로
+import { getCurrentInspItem } from './inspection-logic.js?v=2250e5b0a325-4c39e921';
+import { resizeToJpegBlob, uploadInspectionPhoto } from './inspection-media.js?v=2250e5b0a325-38a2c859';   // 사진(2026-12-03) — 샘플검수와 같은 크기·같은 Storage 경로
 import { listKeyLogs, removeOrRevertOne } from './total-insp-edit.js?v=0aab432ca6b6-892af557';   // 잘못 연 회차 되돌리기(직전 회차 기록 합산)
 import { loadFor as loadSupNames, supNameOf, supNamesMeta } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 목록 줄·고른 줄. 못 읽으면 빈칸
 import {

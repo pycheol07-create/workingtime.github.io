@@ -6,7 +6,7 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getCurrentTime, escapeHtml, formatDuration, formatTimeTo24H } from './utils.js?v=65bb3512764f-e315797c';
 import { longRunning, pruneSnoozed, SNOOZE_MS } from './lib/long-run.js?v=86da0817a440-f9ae51b8';
-import { openEditRecordModal } from './edit-record-open.js?v=041f41c0ea2e-e8d69915';
+import { openEditRecordModal } from './edit-record-open.js?v=1b40476e24b3-e8d69915';
 
 const KEY = 'longRunSnooze';
 let memSnooze = {};

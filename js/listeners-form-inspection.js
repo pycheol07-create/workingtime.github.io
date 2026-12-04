@@ -1,25 +1,24 @@
 // === js/listeners-form-inspection.js ===
 // 설명: '검수 매니저(입력)' 모달 내부의 리스너를 담당합니다.
 
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import { 
     searchProductHistory, 
     saveInspectionAndNext, 
     toggleScanner, 
     handleImageSelect, 
-    clearImageState, 
     clearTodayList,
     deleteInspectionList,
     openInspectionListWindow
-} from './inspection-logic.js?v=b16f41affe16-0ea7b5e1';
-import { openPackPicker } from './inspection-packs.js?v=d3a97090eee2-e3eb753a';
-import { openManualAdd } from './inspection-manual.js?v=b16f41affe16-6555fd07';
-import { initInspSegments } from './inspection-segments.js?v=95f7641dc727-fc1be8ff';
+} from './inspection-logic.js?v=2250e5b0a325-4c39e921';
+import { openPackPicker } from './inspection-packs.js?v=8e93ef6caf5d-e3eb753a';
+import { openManualAdd } from './inspection-manual.js?v=2250e5b0a325-6555fd07';
+import { initInspSegments } from './inspection-segments.js?v=3497cc160acf-fc1be8ff';
 // 아래 함수들은 다른 작업 묶음에서 들어온다(goPrevInspectionItem·toggleTodoCollapsed — inspection-logic.js,
 // dropNewPhoto — inspection-media.js). 이름으로 import 하면 아직 없을 때 모듈 전체가 깨지므로 namespace 로 받고
 // typeof 로 확인한 뒤 부른다.
-import * as InspLogic from './inspection-logic.js?v=b16f41affe16-0ea7b5e1';
-import * as InspMedia from './inspection-media.js?v=b16f41affe16-5217c78e';
+import * as InspLogic from './inspection-logic.js?v=2250e5b0a325-4c39e921';
+import * as InspMedia from './inspection-media.js?v=2250e5b0a325-38a2c859';
 
 const callIfFn = (mod, name, ...args) => {
     const fn = mod[name];
@@ -156,26 +155,31 @@ export function setupFormInspectionListeners() {
         });
     }
 
-    // 5. 이미지 업로드 및 삭제
+    // 5. 사진 고르기(최대 5장, 2026-12-04) — 찍기(#insp-image-upload, capture)는 한 장, 앨범(-gallery, multiple)은 여러 장
     if (DOM.inspImageInput) {
         DOM.inspImageInput.addEventListener('change', (e) => {
-            if (e.target.files.length > 0) {
-                handleImageSelect(e.target.files[0]);
-            }
+            if (e.target.files.length > 0) handleImageSelect(e.target.files);
+            e.target.value = ''; // 같은 사진을 다시 골라도 change 가 오게
         });
     }
     // 5-1. 앨범에서 고르기 (#insp-image-upload 는 카메라 촬영용 capture="environment")
     const galleryInput = document.getElementById('insp-image-upload-gallery');
     if (galleryInput) {
         galleryInput.addEventListener('change', (e) => {
-            if (e.target.files.length > 0) {
-                handleImageSelect(e.target.files[0]);
-                e.target.value = ''; // 같은 사진을 다시 골라도 change 가 오게
-            }
+            if (e.target.files.length > 0) handleImageSelect(e.target.files);
+            e.target.value = '';
         });
     }
+    // 5-2. [사진 모두 지우기] · 미리보기 장마다 ✕(위임 — 미리보기는 다시 그려진다). 저장 중이면 inspection-media 가 무시한다
     if (DOM.inspRemoveImageBtn) {
-        DOM.inspRemoveImageBtn.addEventListener('click', clearImageState);
+        DOM.inspRemoveImageBtn.addEventListener('click', () => callIfFn(InspMedia, 'removeAllPhotos'));
+    }
+    if (DOM.inspImagePreviewBox) {
+        DOM.inspImagePreviewBox.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-insp-photo-rm]');
+            if (!b || b.disabled) return;
+            callIfFn(InspMedia, 'removePhoto', Number(b.getAttribute('data-insp-photo-rm')));
+        });
     }
 
     // 6. 금일 목록 초기화

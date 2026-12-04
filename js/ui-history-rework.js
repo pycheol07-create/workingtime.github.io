@@ -14,7 +14,7 @@ import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2'
 import { canonicalTaskName } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { wageMapOf } from './lib/ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
 import { histCan, moneyOk } from './history-perm.js?v=a679518a352c-de6b3da0';
-import { loadReworkSettings, reworkTaskName } from './rework-dash.js?v=b16f41affe16-19b79ad6';
+import { loadReworkSettings, reworkTaskName } from './rework-dash.js?v=2250e5b0a325-19b79ad6';
 
 export const REWORK_ANALYSIS_LIMIT = 3000;   // 한 번에 읽는 최대 건수(넘으면 안내)
 const RANGES = [30, 90, 180, 365];

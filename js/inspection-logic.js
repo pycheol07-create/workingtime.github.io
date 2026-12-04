@@ -1,23 +1,24 @@
 // === js/inspection-logic.js ===
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { updateDailyData } from './app-data.js?v=9a8d4e266c76-c4996a74';
 import { showToast, getCurrentTime, getTodayDateString, escapeHtml, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { doc, getDoc, setDoc, updateDoc, arrayUnion, serverTimestamp, increment, runTransaction, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // 분리된 모듈 가져오기
-import { clearImageState, setExistingPhoto, resolvePhotoForSave, isPhotoBusy, bumpPhotoEpoch } from './inspection-media.js?v=b16f41affe16-5217c78e';
-import { syncInspSegments, syncBrushedField } from './inspection-segments.js?v=95f7641dc727-fc1be8ff';
+import { clearImageState, setExistingPhoto, resolvePhotosForSave, isPhotoBusy, bumpPhotoEpoch, setPhotoLocked } from './inspection-media.js?v=2250e5b0a325-38a2c859';
+import { syncInspSegments, syncBrushedField } from './inspection-segments.js?v=3497cc160acf-fc1be8ff';
 import { moveDoneItems } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { openManualAdd } from './inspection-manual.js?v=b16f41affe16-6555fd07';   // [조회]에서 리스트에 없는 상품 → 개별 추가 창(2026-11-17)
+import { openManualAdd } from './inspection-manual.js?v=2250e5b0a325-6555fd07';   // [조회]에서 리스트에 없는 상품 → 개별 추가 창(2026-11-17)
 import { historyId } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { loadFor as loadSupNames, supNameOf, supNamesMeta } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 대기 새창·상세 칩. 못 읽으면 빈칸
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import {
     CHECK_KEYS, BRUSHED_KEY, checkKeysFor, LABELS, judge, missingFields, nextPendingIndex, prevIndex, progress,
     logIdentity, upsertLog, findLogForItem, addDefectSummary, defectSummaryOf, uniqueInboundCount,
-    applyDoneToList, applyDoneByKey, todoCardHtml, doneCardHtml, itemKey, relocateIndex, pickKey, isPicked, pickProgress, windowOrder, WINDOW_SORTS, windowSortOf
-} from './lib/insp-flow.js?v=5d563dd586be-06600d5f';
+    applyDoneToList, applyDoneByKey, todoCardHtml, doneCardHtml, itemKey, relocateIndex, pickKey, isPicked, pickProgress, windowOrder, WINDOW_SORTS, windowSortOf,
+    withPhotos
+} from './lib/insp-flow.js?v=1f0a47374a58-40844998';
 
 // 상태 변수
 export let todayInspectionList = [];
@@ -227,6 +228,7 @@ const saveErrorMessage = (e) => {
     if ((typeof navigator !== 'undefined' && navigator.onLine === false) || code === 'unavailable' || code === 'storage/retry-limit-exceeded') return OFFLINE_MSG;
     if (code === 'storage/unauthorized') return '사진을 올릴 권한이 없어 저장하지 못했습니다(입력은 남아 있습니다). 사진 빼고 저장할 수 있습니다';
     if (code.startsWith('storage/')) return '사진을 올리지 못해 저장하지 못했습니다(입력은 남아 있습니다)';
+    if (code === 'insp/photo-timeout') return '사진을 올리는 데 너무 오래 걸려 저장하지 못했습니다(입력은 남아 있습니다). 다시 저장하거나 [사진 빼고 저장]으로 아직 못 올린 사진만 빼고 저장할 수 있습니다';
     if (code === 'permission-denied') return '저장 권한이 없어 저장하지 못했습니다(입력은 남아 있습니다)';
     return '저장하지 못했습니다(입력은 남아 있습니다). 다시 저장을 눌러 주세요';
 };
@@ -236,14 +238,14 @@ const clearMissingMarks = () => {
         .forEach(f => f.classList.remove('insp-missing'));
 };
 
-/** 입력값 묶음(이전 이동 때 바뀌었는지 비교용). 사진은 미리보기 주소로 본다. */
+/** 입력값 묶음(이전 이동 때 바뀌었는지 비교용). 사진은 미리보기 주소들로 본다(여러 장 — 순서까지). */
 const formSnapshot = () => {
     const ids = ['insp-inbound-date', 'insp-inbound-qty', 'insp-sample-qty', 'insp-notes', 'insp-check-thickness',
         ...CHECK_KEYS.map(k => `insp-check-${k}`), `insp-check-${BRUSHED_KEY}`];
     const vals = ids.map(id => { const el = document.getElementById(id); return el ? el.value : ''; });
     const box = DOM.inspImagePreviewBox;
-    const img = DOM.inspImagePreviewImg;
-    vals.push(box && img && !box.classList.contains('hidden') ? (img.getAttribute('src') || '') : '');
+    vals.push(box && !box.classList.contains('hidden')
+        ? [...box.querySelectorAll('img')].map(img => img.getAttribute('src') || '').join(' ') : '');
     return JSON.stringify(vals);
 };
 
@@ -906,7 +908,7 @@ const loadCompletedInspectionData = async (item, seq = selectSeq) => {
                 editingHadBrushed = !!cl.brushed;   // 기모 칸이 생기기 전 기록이면 고칠 때 기모를 묻지 않는다
                 syncInspSegments();
 
-                setExistingPhoto(log.image || null);
+                setExistingPhoto(log);   // images(여러 장) 또는 image 한 장
 
                 editingLogIndex = realIndex;
                 editingIdentity = logIdentity(log);
@@ -953,7 +955,9 @@ export const searchProductHistory = async () => {
 
     // 직접 검색으로 다른 상품을 열면 앞 상품의 수정 모드·저장 대기 기록을 버린다
     if (editingLogIndex !== -1) resetEditingState();
-    bumpPhotoEpoch();   // 읽는 중이던 사진은 이 상품에 붙이지 않는다
+    // 다른 상품이면 앞 상품 사진을 비운다(스캔·직접 검색 길 — 목록에서 고를 때처럼). 같은 상품 재조회면 붙인 사진은 두고 읽는 중이던 것만 버린다
+    if (matchedIndex !== currentTodoIndex) clearImageState();
+    else bumpPhotoEpoch();   // 읽는 중이던 사진은 이 상품에 붙이지 않는다
     pendingSave = null;
     hideSaveError();
     clearMissingMarks();
@@ -1208,6 +1212,7 @@ export const saveInspectionAndNext = async () => {
 
     const btn = document.getElementById('insp-save-next-btn');
     saving = true;
+    setPhotoLocked(true);   // 저장 중에는 사진 고르기·빼기를 막는다(올리는 목록이 바뀌지 않게)
     hideSaveError();
     if (btn) { btn.disabled = true; btn.innerHTML = '<span>저장 중…</span>'; }
     updateNavButtons();
@@ -1217,9 +1222,9 @@ export const saveInspectionAndNext = async () => {
             throw Object.assign(new Error('offline'), { code: 'unavailable' });
         }
 
-        const image = await resolvePhotoForSave();
+        const pics = await resolvePhotosForSave();   // 고른 순서대로 주소들(새 사진은 장마다 한 번만 올림)
 
-        const inspectionRecord = {
+        const inspectionRecord = withPhotos({
             saveId: pendingSave.saveId,   // 새 저장 재시도 판정용(수정 저장이면 옛 기록의 값이 남는다 — upsertLog)
             date: today,
             time: nowTime,
@@ -1238,9 +1243,8 @@ export const saveInspectionAndNext = async () => {
             checklist,
             defects: defectsFound,
             note,
-            status,
-            image: image || null
-        };
+            status
+        }, pics);   // image = 첫 장(없으면 null), 2장 이상일 때만 images
 
         const productRef = doc(State.db, 'product_history', productName);
         const dailyRef = doc(State.db, 'artifacts', 'team-work-logger-v2', 'daily_data', today);
@@ -1278,6 +1282,8 @@ export const saveInspectionAndNext = async () => {
             if (r.mode === 'missing') {
                 throw Object.assign(new Error('기록이 바뀌었습니다. 다시 불러오세요'), { code: 'insp/edit-missing' });
             }
+            // upsertLog 는 { ...옛, ...새 } 로 합쳐 옛 images 가 남는다 — 사진을 줄였으면(5장 → 1장 등) 사진 칸은 새 목록으로 덮는다
+            if (r.mode === 'replace') r.logs[r.index] = withPhotos(r.logs[r.index], pics);
 
             if (r.mode === 'append') {
                 const updates = {
@@ -1393,10 +1399,11 @@ export const saveInspectionAndNext = async () => {
     } catch (e) {
         console.error("Error saving inspection:", e);
         const code = String((e && e.code) || '');
-        showSaveError(saveErrorMessage(e), code.startsWith('storage/'));
+        showSaveError(saveErrorMessage(e), code.startsWith('storage/') || code === 'insp/photo-timeout');
         showToast("저장하지 못했습니다. 입력은 남아 있습니다.", true);
     } finally {
         saving = false;
+        setPhotoLocked(false);
         if (btn) btn.disabled = false;
         setSaveBtnLabel();
         updateNavButtons();
@@ -1472,5 +1479,5 @@ export const clearTodayList = async () => {
     renderTodayInspectionList();
 };
 
-export { toggleScanner, handleImageSelect, clearImageState, handleManualImageSelect, clearManualImageState } from './inspection-media.js?v=b16f41affe16-5217c78e';
-export { loadAllInspectionHistory, loadInspectionLogs, prepareEditInspectionLog, updateInspectionLog, deleteInspectionLog, deleteProductHistory, savePreInspectionNote } from './inspection-editor.js?v=b16f41affe16-a6083ed1';
+export { toggleScanner, handleImageSelect, clearImageState, handleManualImageSelect, clearManualImageState } from './inspection-media.js?v=2250e5b0a325-38a2c859';
+export { loadAllInspectionHistory, loadInspectionLogs, prepareEditInspectionLog, updateInspectionLog, deleteInspectionLog, deleteProductHistory, savePreInspectionNote } from './inspection-editor.js?v=2250e5b0a325-a6083ed1';

@@ -2,12 +2,12 @@
 import { nameWithPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { isPersistentLeaveType } from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import { getTodayDateString, getCurrentTime, showToast } from './utils.js?v=65bb3512764f-e315797c';
 // ✨ limit가 추가되었습니다.
 import { doc, onSnapshot, collection, query, where, limit, writeBatch, getDocs, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { renderDashboardLayout, renderTaskSelectionModal } from './ui.js?v=12489eb81d93-a84d3554';
-import { renderTodoList } from './inspection-logic.js?v=b16f41affe16-0ea7b5e1';
+import { renderDashboardLayout, renderTaskSelectionModal } from './ui.js?v=0ee53944b2ed-a84d3554';
+import { renderTodoList } from './inspection-logic.js?v=2250e5b0a325-4c39e921';
 import { renderNotificationList } from './app-notifications.js?v=0c0a152b350d-af702167';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { PRIVATE_CONFIG_KEYS } from './config.js?v=f37aaf429f84-7da08469';

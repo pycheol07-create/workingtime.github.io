@@ -1,11 +1,11 @@
 // === js/listeners-form-record.js ===
 // 설명: 업무 기록의 수정(휴식 포함), 수동 추가, 시작 시간 변경 관련 리스너를 담당합니다.
 
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, formatDuration, calcTotalPauseMinutes, calcElapsedMinutes, getTodayDateString, getCurrentTime, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { generateId } from './app-data.js?v=9a8d4e266c76-c4996a74';
-import { writeRecordsReleasingLocks } from './app-sync.js?v=12489eb81d93-2b6d8a03';
+import { writeRecordsReleasingLocks } from './app-sync.js?v=0ee53944b2ed-2b6d8a03';
 import { doc, updateDoc, deleteDoc, collection, query, where, getDocs, writeBatch, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { checkStartAfterClockIn, clampStartToClockIn, makeEditStamp } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 

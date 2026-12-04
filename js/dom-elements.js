@@ -15,7 +15,6 @@ export const inspCloseScannerBtn = document.getElementById('insp-close-scanner-b
 // [신규] 이미지 업로드 관련
 export const inspImageInput = document.getElementById('insp-image-upload');
 export const inspImagePreviewBox = document.getElementById('insp-image-preview-box');
-export const inspImagePreviewImg = document.getElementById('insp-image-preview-img');
 export const inspRemoveImageBtn = document.getElementById('insp-remove-image-btn');
 
 // [신규] 정밀 검수 매니저 전체화면 관련
@@ -321,7 +320,6 @@ if (['localhost', '127.0.0.1'].includes(location.hostname)) {
                 inspCloseScannerBtn,
                 inspImageInput,
                 inspImagePreviewBox,
-                inspImagePreviewImg,
                 inspRemoveImageBtn,
                 inspFullscreenBtn,
                 addAttendanceRecordModal,

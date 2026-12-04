@@ -1,14 +1,14 @@
 // === js/listeners-main-board.js ===
 // 설명: 메인 화면의 '실시간 현황판'(업무 카드, 팀원 현황) 관련 리스너를 담당합니다.
 
-import * as DOM from './dom-elements.js?v=d6c0dba92e42-19daffb8';
+import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { render } from './app.js?v=a45e4cace8d5-5e4b478c';
+import { render } from './app.js?v=e6a377456bd3-5e4b478c';
 import { showToast, formatTimeTo24H, showConfirm, getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { renderLeaveTypeModalOptions } from './ui.js?v=12489eb81d93-a84d3554';
+import { renderLeaveTypeModalOptions } from './ui.js?v=0ee53944b2ed-a84d3554';
 import { nameWithRankPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { openTeamSelectForTask } from './listeners-form-team.js?v=a45e4cace8d5-b3ccf5fa';
+import { openTeamSelectForTask } from './listeners-form-team.js?v=e6a377456bd3-b3ccf5fa';
 import {
     stopWorkIndividual, pauseWorkGroup, resumeWorkGroup,
     pauseWorkIndividual, resumeWorkIndividual,
@@ -16,13 +16,13 @@ import {
     startWorkGroup,
     addMembersToWorkGroup,
     pauseWorkByTask, resumeWorkByTask
-} from './app-logic.js?v=afeb158f0ba0-5cd27cd7';
+} from './app-logic.js?v=2e83ac53e1da-5cd27cd7';
 
-import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=b16f41affe16-0ea7b5e1';
-import { openTotalInspection } from './total-inspection-logic.js?v=09c36b6d04bc-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
+import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=2250e5b0a325-4c39e921';
+import { openTotalInspection } from './total-inspection-logic.js?v=96b0450f4bbf-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
 import { isRefillTask, refillAllowed, openRefillFromDash } from './refill-dash.js?v=f13dcf2de0ad-5325a933';
 import { openLocRecFromDash } from './locrec-dash.js?v=248a6e12c363-d5cf8dd8';
-import { openReworkFromDash } from './rework-dash.js?v=b16f41affe16-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
+import { openReworkFromDash } from './rework-dash.js?v=2250e5b0a325-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
 import { TASK, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 
 // 근태 설정 모달 열기 헬퍼 함수

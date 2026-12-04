@@ -53,7 +53,7 @@ export function isReworkTask(task) {
 export async function openReworkFromDash(opts = {}) {
     if (!reworkAllowed()) { showToast('「상품재작업」 권한이 필요합니다 — 관리자에게 요청하세요.', true); return; }
     try {
-        const m = await import('./rework-logic.js?v=b16f41affe16-5f042b6a');
+        const m = await import('./rework-logic.js?v=2250e5b0a325-5f042b6a');
         m.openRework(opts);
     } catch (e) {
         console.error('[재작업] 창을 열지 못했습니다:', e && e.message);
