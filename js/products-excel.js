@@ -11,10 +11,10 @@
 //   새 공급처는 반영 직전 확인 후 대장에 이름 빈칸으로 등록(ensureSuppliers). 설계: 이지어드민상품엑셀_설계.md
 // ⚠️ 원가 값을 console 에 찍지 말 것 — 시간·행 수만.
 import { S, applyLocalProduct } from './products-store.js?v=242b0d96a46a-cc078cfc';
-import { C, ledgerCodes, loadLedger } from './products-cost.js?v=14731f7e9820-4abda8f9';
-import { esc, toast, route, renderBasis } from './products.js?v=14731f7e9820-3fbb3f7d';
-import { costChangeText } from './products-cost.js?v=14731f7e9820-4abda8f9';
-import { catalogChangeText } from './products-detail.js?v=14731f7e9820-a8e8fef3';
+import { C, ledgerCodes, loadLedger } from './products-cost.js?v=4920d8f8d9bd-4abda8f9';
+import { esc, toast, route, renderBasis } from './products.js?v=4920d8f8d9bd-3fbb3f7d';
+import { costChangeText } from './products-cost.js?v=4920d8f8d9bd-4abda8f9';
+import { catalogChangeText } from './products-detail.js?v=4920d8f8d9bd-a8e8fef3';
 import { writeBucket, writeCatalogSummary, ensureSuppliers } from './products-write.js?v=c12131c8d88b-699dc490';
 import { catalogBucketId, costBucketId, CATALOG_BUCKETS } from './lib/product-bucket.js?v=842897a6efab-a72f5a26';
 import {

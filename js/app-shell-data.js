@@ -38,7 +38,7 @@ export const parseOpenHash = (hash) => {
 //   perm: 기능 id(lib/perm.js can) — 없으면 로그인한 직원 모두. only: 'mobile' | 'pc'(768px 기준) — 없으면 둘 다.
 //   href: 앱 기준 상대경로(그 화면으로 이동) · open: 대시보드 index.html#open=<값> 으로 가서 창을 연다(OPEN_TARGETS 에 있어야 함).
 export const SHELL_QUICK_ITEMS = Object.freeze([
-    { key: 'supplies-io', label: '비품 입·출고', only: 'mobile', perm: 'supplies.edit', href: 'supplies-io.html',
+    { key: 'supplies-io', label: '비품 입·출고', perm: 'supplies.edit', href: 'supplies-io.html',
       icon: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/>' },
     { key: 'scan', label: '부족수량 스캔', sub: '입고 스캐너', only: 'mobile', perm: 'scan.view', href: 'scan.html',
       icon: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8"/>' },

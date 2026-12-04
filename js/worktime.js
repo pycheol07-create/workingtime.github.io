@@ -15,7 +15,7 @@
 
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome, onBeforeLeaveSave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=9943ada65801-52e5147b';
+import { memberNameFor } from './app-shell-data.js?v=b381a6592005-3d82b2ee';
 import { escapeHtml as esc, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { onPerm, canFeature } from './feature-gate.js?v=d9bfa6fef4f4-cda21766';
 import { doc, getDoc, setDoc, collection, getDocs, query, orderBy, startAt, endAt, documentId, FieldPath, deleteField }

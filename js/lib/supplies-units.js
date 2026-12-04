@@ -86,6 +86,19 @@ export function unitButtons(it, dir) {
     return all;
 }
 
+/**
+ * 재고 패널 단위 단추를 눌렀을 때(2026-12-04) — 휴대폰 입·출고(js/supplies-io.js)처럼 '누르면 그 단위가 하나 들어간다'.
+ * 예전에는 단위만 바꾸고 수량 칸은 그대로라, 빈칸에서 [박스]를 누르면 예상 재고가 '-' 그대로·[재고 반영]은 '수량을 입력' 으로 막혔다.
+ *   cur = 지금 고른 단위 qty, pressed = 누른 단추 qty, raw = 수량 칸 글자 → { unitQty, raw }(새 수량 칸 글자)
+ *   수량 칸이 비었으면 1 · 고른 단위를 또 누르면 +1 · 다른 단위를 누르면 단위만 바꾸고 칸은 그대로(그 단위 몇 개)
+ */
+export function pressStockUnit(cur, pressed, raw) {
+    const s = raw == null ? '' : String(raw).trim();
+    if (s === '') return { unitQty: pressed, raw: '1' };
+    if (pressed === cur && /^\d+$/.test(s)) return { unitQty: pressed, raw: String(Number(s) + 1) };
+    return { unitQty: pressed, raw: String(raw) };
+}
+
 /** 단위 n 개 → 기본 단위 수량(정수). n 은 0 이상 정수(실사는 0 도 된다). 잘못되면 null */
 export function toBaseQty(unit, n) {
     const q = Number(unit && unit.qty);

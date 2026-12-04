@@ -14,7 +14,7 @@ import { ensureCss } from './ensure-css.js?v=d3a57e909d65-6b3bfb4b';
 import { can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=f263dad34240-f7bc18da';
 import { isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { memberNameFor } from './app-shell-data.js?v=9943ada65801-52e5147b';
+import { memberNameFor } from './app-shell-data.js?v=b381a6592005-3d82b2ee';
 
 // 이 화면의 Firebase·권한·이름·안내 — 처음 창을 만들기(load) 전에만 바꾼다(store·표 창은 한 탭에 하나)
 let deps = {

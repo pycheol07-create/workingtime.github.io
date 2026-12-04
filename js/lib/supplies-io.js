@@ -8,7 +8,7 @@
 //   같은 batchId 를 다시 쓰는 것은 '보낸 줄 그대로' 다시 보낼 때만(planSend) — 줄을 고치면 새 batchId.
 // ⚠️ 비품 문서(persistent_data/supplies)에는 단가·업체 같은 칸이 있다 — 화면은 safeItems 로 아래 칸만 남기고 나머지는 버린다.
 
-import { unitButtons, toBaseQty, normalizeItemUnits, MAX_UNIT_QTY } from './supplies-units.js?v=38146ad5b84d-33598b26';
+import { unitButtons, toBaseQty, normalizeItemUnits, MAX_UNIT_QTY } from './supplies-units.js?v=6f7b30092b9b-6e75c9a0';
 import { splitLines, MAX_QTY } from './supplies-ledger.js?v=44c94c8b86ad-92d65f68';
 import { score } from '../hangul-search.js?v=081b2de73c15-baed8498';
 

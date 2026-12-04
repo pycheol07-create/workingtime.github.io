@@ -15,7 +15,7 @@ import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-aut
 import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { currentPerm, denyNotice } from './feature-gate.js?v=d9bfa6fef4f4-cda21766';
 import { can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';
-import { memberNameFor } from './app-shell-data.js?v=9943ada65801-52e5147b';
+import { memberNameFor } from './app-shell-data.js?v=b381a6592005-3d82b2ee';
 import { showToast } from './utils.js?v=65bb3512764f-e315797c';
 
 const BASE = new URL('../', import.meta.url).href;      // 앱 폴더(js/ 의 부모)

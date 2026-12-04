@@ -23,12 +23,12 @@
 
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=9943ada65801-52e5147b';
+import { memberNameFor } from './app-shell-data.js?v=b381a6592005-3d82b2ee';
 import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { onPerm, canFeature, guardClicks, denyNotice } from './feature-gate.js?v=d9bfa6fef4f4-cda21766';
 import { kstDateTime } from './lib/kst-time.js?v=1f1e277244a9-6fe98384';
 import { checkStockAdjust } from './lib/supplies-stock-check.js?v=bece1017afad-45058477';
-import { normalizeItemUnits, validateUnits, unitButtons, checkBaseQty, findByBarcode, MAX_BARCODES, MAX_UNITS, MAX_UNIT_QTY } from './lib/supplies-units.js?v=38146ad5b84d-33598b26';
+import { normalizeItemUnits, validateUnits, unitButtons, checkBaseQty, pressStockUnit, findByBarcode, MAX_BARCODES, MAX_UNITS, MAX_UNIT_QTY } from './lib/supplies-units.js?v=6f7b30092b9b-6e75c9a0';
 import { isLive, atMs, stockOf, isLowBy, ezLeftover, resumeBatchId, ledgerWho, cutoverStale, cutoverStartBlock, liveOnBlock } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';
 import { ledgerErrorText, ITEM_ID_RE } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
 import { nextSupplyCodes, findDuplicateCode, isBlankCode, isEzCode, codeChanged } from './lib/supplies-codes.js?v=a9e176f7d66f-13c66d6f';
@@ -2051,7 +2051,10 @@ $('btn-cutover-save').addEventListener('click', runCutover);
 $('stock-units').addEventListener('click', (e) => {
     const b = e.target.closest('[data-stock-unit]');
     if (!b) return;
-    stockUnitQty = Number(b.dataset.stockUnit) || 1;
+    // 휴대폰 입·출고처럼 누르면 그 단위가 하나 들어간다(빈칸이면 1, 같은 단위를 또 누르면 +1) — js/lib/supplies-units.js pressStockUnit
+    const p = pressStockUnit(stockUnitQty, Number(b.dataset.stockUnit) || 1, $('stock-qty').value);
+    stockUnitQty = p.unitQty;
+    $('stock-qty').value = p.raw;
     renderStockUnits();
     updateStockPreview();
 });
@@ -2128,6 +2131,8 @@ $('btn-reset-filters').addEventListener('click', resetAllFilters);
 $('f-order-unit').addEventListener('blur', (e) => { e.target.value = withThousands(e.target.value); });
 
 $('stock-qty').addEventListener('input', updateStockPreview);
+// 단위 단추가 넣어 둔 수량을 눌러 고칠 때 이어 붙지 않게(1 뒤에 2 → 12) 칸을 누르면 글자 전체를 고른다 — 치면 덮어쓴다
+$('stock-qty').addEventListener('focus', (e) => { const el = e.target; setTimeout(() => { try { if (document.activeElement === el) el.select(); } catch (_) { /* 고를 수 없는 브라우저는 그대로 */ } }, 0); });   // 누른 직후 mouseup 이 고른 것을 풀지 않게 한 박자 뒤에
 document.querySelectorAll('input[name="stock-op"]').forEach(r => r.addEventListener('change', () => { renderStockUnits(); updateStockPreview(); }));
 
 // 요약 카드(재고 부족·발주 필요) — 목록 체크박스를 뒤집는다(눌림 표시는 renderTable 이 맞춘다)

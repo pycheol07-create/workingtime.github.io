@@ -12,9 +12,9 @@
 
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=9943ada65801-52e5147b';
+import { memberNameFor } from './app-shell-data.js?v=b381a6592005-3d82b2ee';
 import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
-import { findByBarcode } from './lib/supplies-units.js?v=38146ad5b84d-33598b26';
+import { findByBarcode } from './lib/supplies-units.js?v=6f7b30092b9b-6e75c9a0';
 import { isLive, atMs } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';
 import { ledgerErrorText } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
 import { newBatchId, loadStock, watchCart, cartPress, cartSend, cartClear, cartEntryId, ledgerEntryOnServer, loadLedger, commitRevert } from './supplies-ledger-store.js?v=995f35ae7863-2b92609d';
@@ -22,7 +22,7 @@ import {
     safeItems, searchItems, favoriteItems, looksLikeBarcode, hangulBarcodeHint, burstCode, cardSummary, fmt, baseUnit, SESSION_KEY,
     dropdownGroups, speechText, slotId, slotOf, countsDesc, pressSlot, unpressSlot, slotRows, otherDirCount, slotEmptiedBy, agoText, slotIsOld,
     kstDayStartMs, kstTimeText, historyRows
-} from './lib/supplies-io.js?v=167eae41e003-f29708e5';
+} from './lib/supplies-io.js?v=bc94a259a987-f29708e5';
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { canFeature, currentPerm, denyNotice } from './feature-gate.js?v=d9bfa6fef4f4-cda21766';
 // 편집 권한(supplies.edit, 2026-11-30) — 누름·전송·비우기·되돌리기는 이 화면 전체가 편집이다. 저장소(supplies-ledger-store.js)도 한 번 더 본다.
