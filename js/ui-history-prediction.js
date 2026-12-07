@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=22e3e897b983-2b6d8a03';
+import { getSubscribedDate } from './app-sync.js?v=78101bd29339-2b6d8a03';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=0469e72b3b04-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=f263dad34240-f7bc18da';
@@ -40,7 +40,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=22e3e897b983-05c81804';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=78101bd29339-05c81804';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -2286,10 +2286,14 @@ const estimatedBaseFor = (dateStr, task, historyData) => {
             const 미발 = (dateStr >= getTodayDateString() && 오늘실측 <= 0) ? mibalForDate(dateStr) : null;
             const 미발수 = 미발 && 미발.qty > 0 ? 미발.qty : 0;
             const value = aiValue + 미발수;
+            // parts — AI 몫·미발 몫(값·source 는 그대로). 아침 스냅샷의 domesticParts 로 얼려
+            // 주말 주문 배율 보정 비교 기록(앱\주말보정기록, js/lib/weekend-order-adj.js)이 AI 몫에만 배율을 곱한다(2026-12-07).
+            //    source·carryFactor(연휴 밀림 배수 — AI 몫에 이미 곱해져 있다, 안 걸렸으면 1)도 같이 — 비교 때 배수가 겹친 날을 가리려고.
+            const partsOf = (source) => ({ ai: aiValue, mibal: 미발수, source, carryFactor: 보정됨 ? info.factor : 1 });
             if (!보정됨) {
-                if (미발수) return { value, source: 'ai-mibal',
+                if (미발수) return { value, source: 'ai-mibal', parts: partsOf('ai-mibal'),
                                     detail: `AI 예측 ${aiValue.toLocaleString()} + 미발수량 ${미발수.toLocaleString()}\n${mibalNote(미발)}` };
-                return { value, source: 'ai' };
+                return { value, source: 'ai', parts: partsOf('ai') };
             }
             const reason = carryReason(info, {
                 holidayName: precedingHolidayName(dateStr),
@@ -2297,7 +2301,7 @@ const estimatedBaseFor = (dateStr, task, historyData) => {
                 baseValue: aiValue / info.factor, finalValue: aiValue
             });
             // 둘 다 걸리면 배지는 '연휴 밀림' 을 유지한다(슬랙 훅의 보정 판정이 이 source 를 본다). 설명에 미발 줄만 덧붙인다.
-            return { value, source: 'ai-carry',
+            return { value, source: 'ai-carry', parts: partsOf('ai-carry'),
                      detail: `${reason}\n${carrySourceNote(info.learned)}` + (미발수 ? `\n${mibalNote(미발)}` : '') };
         }
         case 'incoming': return { value: getIncomingChinaForDate(dateStr), source: 'incoming' };
@@ -5710,6 +5714,28 @@ const attachCorrected = (snapshot, dateStr, correctCtx, getSources, getSureKeys)
     }
 };
 
+const DOMESTIC_PART_SOURCES = new Set(['ai', 'ai-mibal', 'ai-carry']);
+/** 국내배송 예상의 AI 몫·미발 몫 — 스냅샷 국내배송 값이 parts.ai + parts.mibal 과 같을 때만
+ *  { ai, mibal, source('ai'|'ai-mibal'|'ai-carry'), carryFactor(연휴 밀림 배수, 없으면 1) }, 아니면 null.
+ *  계획값과 같은 자료(오늘 실적을 비운 기록)로 autoValueFor 를 한 번 더 부른다. 던지지 않는다(실패면 null).
+ *  주말 주문 배율 보정 비교 기록(앱\주말보정기록)이 읽는다 — 화면·슬랙은 이 칸을 쓰지 않는다(2026-12-07). */
+const domesticPartsOf = (dateStr, tasks) => {
+    try {
+        const t = SIM_TASKS.find(x => isT(x.key, TASK.domestic));
+        if (!t) return null;
+        const p = 오늘실적_없이(() => autoValueFor(dateStr, t, 이력()))?.parts;
+        const v = Number(tasks?.[t.key]);
+        const ai = Number(p?.ai), mibal = Number(p?.mibal);
+        if (!p || !Number.isFinite(v) || !Number.isFinite(ai) || !Number.isFinite(mibal) || ai + mibal !== v) return null;
+        const cf = Number(p.carryFactor);
+        return { ai, mibal,
+                 source: DOMESTIC_PART_SOURCES.has(p.source) ? p.source : null,
+                 carryFactor: Number.isFinite(cf) && cf > 0 ? Math.round(cf * 10000) / 10000 : 1 };
+    } catch (e) {
+        return null;
+    }
+};
+
 /** 자동 스냅샷용 계획값 — DOM 을 보지 않고, 오늘 실측도 계획으로 쓰지 않는다. */
 const buildAutoForecastSnapshot = (dateStr) => {
     const inputs = computeAutoInputsForDate(dateStr, 0, { ignoreActual: true });
@@ -5740,6 +5766,8 @@ const buildAutoForecastSnapshot = (dateStr) => {
         timeHours: Number(r.timeHours.toFixed(3)),
         elapsedHours: Number(r.elapsedHours.toFixed(3)),
         dailyHours: r.dailyHours,
+        // 늘 칸으로 쓴다(null 이어도) — 저장이 merge 라 빼면 옛 값이 남는다
+        domesticParts: domesticPartsOf(dateStr, inputs.tasks),
         auto: true,
         autoAt: nowTimeString()
     };
@@ -5992,7 +6020,9 @@ const buildForecastSnapshot = (dateStr) => {
         //    예전 auto:true·autoAt 이 그대로 남아 정확도 화면이 🤖 자동으로 거짓 표시했다
         //    (에뮬레이터에서 실제로 재현했다 — 수동 확정인데 auto:true 였다).
         auto: false,
-        autoAt: null
+        autoAt: null,
+        // 수동 확정은 화면 값이라 AI·미발 몫을 모른다 — null 로 명시(merge 라 빼면 자동 스냅샷의 옛 domesticParts 가 남는다)
+        domesticParts: null
     };
 };
 
