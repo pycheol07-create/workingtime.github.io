@@ -81,9 +81,9 @@ async function mountFragment() {
 async function openLeave(name) {
     const modal = await mountFragment();
     // 이 창에서는 진행 중 업무의 잠금 전체를 맞추지 않는다(내 기록만 읽었다 — app-sync.js 머리말)
-    (await import('./app-sync.js?v=78101bd29339-2b6d8a03')).disableLockReconcile();
-    const { setupFormAttendanceListeners } = await import('./listeners-form-attendance.js?v=c82d8d623f25-36cbd1f9');
-    const { renderLeaveTypeModalOptions } = await import('./ui-modals.js?v=7cee1aac595c-57f42e5c');
+    (await import('./app-sync.js?v=f4510a2beaa7-2b6d8a03')).disableLockReconcile();
+    const { setupFormAttendanceListeners } = await import('./listeners-form-attendance.js?v=cccc79b61540-36cbd1f9');
+    const { renderLeaveTypeModalOptions } = await import('./ui-modals.js?v=0b8e3be6dc4a-57f42e5c');
     setupFormAttendanceListeners();
 
     // 닫기 — X·[닫기](.modal-close-btn, 대시보드는 listeners-modals.js 공통 닫기)·바깥 누르기. Esc 는 js/modal-esc.js 가 [닫기]를 누른다

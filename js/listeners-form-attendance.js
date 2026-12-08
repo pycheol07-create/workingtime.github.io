@@ -9,7 +9,7 @@ import { showToast, getTodayDateString, toDateString, getCurrentTime, calculateW
 import { saveStateToFirestore } from './app-data.js?v=9a8d4e266c76-c4996a74';
 import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { removeByIds, removeRecord } from './lib/leave-ops.js?v=00d03912bc0d-1176096f';
-import { renderLeaveTypeModalOptions } from './ui-modals.js?v=7cee1aac595c-57f42e5c';
+import { renderLeaveTypeModalOptions } from './ui-modals.js?v=0b8e3be6dc4a-57f42e5c';
 import { findDailyLeaveDup } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { normalizeClock } from './lib/clock-in-out.js?v=2b0fa162a240-d1eeb61e';
 import { doc, setDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -362,7 +362,7 @@ ${startTime} 이후에 시작한 업무는 그대로 두고, 그 전부터 진�
                     // 지난 시각으로 끊을 때는 그 시각 이후에 시작한 기록을 건드리지 않는다(onlyStartedBefore).
                     if ((type === '외출' || type === '조퇴') && !isScheduled) {
                         try {
-                            const { forceEndMemberWork } = await import('./app-sync.js?v=78101bd29339-2b6d8a03');
+                            const { forceEndMemberWork } = await import('./app-sync.js?v=f4510a2beaa7-2b6d8a03');
                             const r = await forceEndMemberWork(memberName, newDailyEntry.startTime, { onlyStartedBefore: true });
                             if (r.ended > 0) {
                                 console.warn(`[외출/조퇴 자동 종료] ${memberName}: ${r.ended}건`, r.summaries);

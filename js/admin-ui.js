@@ -7,7 +7,7 @@ import { menuLabel } from './app-shell-data.js?v=b381a6592005-3d82b2ee';   // �
 import { renderPermissionPanel } from './admin-perm.js?v=dc6c68133a73-19b592cb';
 import { taskIdOf, isSystemTaskId } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { duplicateTasks, taskWidgetDefs, taskIdOfWidget, taskWidgetId } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';
-import { isAutoLeave, isYmd, leaveEntitlement, cleanPeriods, setManualPeriod, roundHalf, manualRangeFor, BASIS_LABEL } from './lib/leave-entitle.js?v=6c068e565bbc-e8da5e9a';
+import { isAutoLeave, isYmd, leaveEntitlement, cleanPeriods, setManualPeriod, roundHalf, manualRangeFor, BASIS_LABEL, nextLeaveText } from './lib/leave-entitle.js?v=65b1754a7140-7afd3716';
 
 // 📱 순서 바꾸기 ▲▼ — HTML5 끌어 옮기기는 터치에서 안 되므로, 터치 화면(hover 없음)에서만 보인다(admin.html .move-btns).
 //    누르면 같은 종류의 앞/뒤 줄과 자리를 바꾼다(admin.js handleMoveClick). 마우스 환경은 ☰ 끌기 그대로.
@@ -240,7 +240,10 @@ function autoLeaveFieldsHtml(settings, legacy) {
                 <label class="text-[11px] text-gray-500 dark:text-gray-400 mb-1">이번 기간 직접값</label>
                 <input type="number" value="${escAttr(manualVal)}" min="0" step="0.5" placeholder="자동" data-init="${escAttr(manualVal)}" data-s="${escAttr(range.s)}" data-e="${escAttr(range.e)}" class="member-period-total w-16 p-1.5 border border-amber-200 dark:border-amber-800 bg-white dark:bg-gray-800 rounded text-xs text-center dark:text-gray-200 outline-none focus:border-blue-500" title="이번 기간 총연차를 직접 정합니다. 비우면 자동 계산. 기간이 지나면 저절로 자동">
             </div>
-            <span class="member-leave-summary text-[11px] text-gray-600 dark:text-gray-300 self-end pb-1.5">${escAttr(leaveSummaryText(settings, asOf))}</span>
+            <div class="flex flex-col self-end pb-1.5">
+                <span class="member-leave-summary text-[11px] text-gray-600 dark:text-gray-300">${escAttr(leaveSummaryText(settings, asOf))}</span>
+                <span class="member-leave-next text-[11px] text-blue-700 dark:text-blue-300" title="지금 설정(입사일·기준·회사 추가)이 그대로일 때 다음 기간에 생길 연차입니다. 사용·소멸은 빼지 않은 숫자">${escAttr(nextLeaveText(settings, asOf))}</span>
+            </div>
             <input type="hidden" class="member-total-leave" value="${escAttr(legacy.totalLeave)}">
             <input type="hidden" class="member-leave-reset-date" value="${escAttr(legacy.leaveResetDate)}">
             <input type="hidden" class="member-leave-expiration-date" value="${escAttr(legacy.expirationDate)}">`;
@@ -297,7 +300,10 @@ export function refreshMemberLeaveSummary(item) {
     const exRaw = exEl ? String(exEl.value || '').trim() : '';
     if (exRaw !== '' && Number(exRaw) !== roundHalf(exRaw)) notes.push(`회사 추가 ${exRaw} → ${roundHalf(exRaw)}(0.5 단위 내림)`);
     const out = item.querySelector('.member-leave-summary');
-    if (out) out.textContent = [leaveSummaryText(readMemberLeaveSettings(item, asOf), asOf), ...notes].join(' · ');
+    const cur = readMemberLeaveSettings(item, asOf);
+    if (out) out.textContent = [leaveSummaryText(cur, asOf), ...notes].join(' · ');
+    const nextEl = item.querySelector('.member-leave-next');
+    if (nextEl) nextEl.textContent = nextLeaveText(cur, asOf);
 }
 
 /** [연차 자동 계산으로 옮기기] 줄 — 재직자 중 자동이 아닌 사람이 있을 때만 보인다(화면 행 기준). */

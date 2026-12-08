@@ -12,7 +12,7 @@ import { getPermModel } from './admin-perm.js?v=dc6c68133a73-19b592cb';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { ensureTaskIds, newTaskId, isSystemTaskId, SYSTEM_TASKS, taskIdOf } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { planTaskWidget, widgetTaskChoices, duplicateTasks, migrateDashboardTaskItems, taskWidgetId } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';
-import { isAutoLeave, planLeaveMigration, BASIS_LABEL } from './lib/leave-entitle.js?v=6c068e565bbc-e8da5e9a';
+import { isAutoLeave, planLeaveMigration, BASIS_LABEL } from './lib/leave-entitle.js?v=65b1754a7140-7afd3716';
 
 import {
     renderAdminUI,
@@ -38,13 +38,13 @@ import {
     refreshMemberLeaveSummary,
     updateLeaveMigrateBar,
     localToday
-} from './admin-ui.js?v=6d8556ed96d9-2558d4d1';
+} from './admin-ui.js?v=655c8524b041-5dbd31f2';
 
 import {
     collectConfigFromDOM,
     validateConfig,
     detectEmailRenames
-} from './admin-logic.js?v=9f28e8ea5cd0-c614bb52';
+} from './admin-logic.js?v=ea99163ae4f6-c614bb52';
 
 let db, auth;
 let appConfig = {};

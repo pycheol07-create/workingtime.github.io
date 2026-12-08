@@ -411,3 +411,68 @@ export function planLeaveMigration(settings, rank, asOf) {
     const ent = leaveEntitlement(next, asOf);
     return { ok: true, attention, note: notes.join(' · '), before, basis, extra, legal: ent.legal, total: ent.total, source: ent.source, settings: next };
 }
+
+// 기간 시작일 start 의 연차(월차 묶음은 숫자에서 빼고 start 이후 1주년 전까지 새로 생길 월차 수만).
+function periodFrom(settings, start, joinDate) {
+    const nx = leaveEntitlement(settings, start);
+    if (nx.source === 'legacy') return null;
+    const monthly = nx.source === 'auto' ? nx.buckets.find(b => b.kind === 'monthly') : null;
+    const monthlyMore = monthly && monthly.end >= start
+        ? Math.max(0, monthlyAccrued(joinDate, monthly.end) - monthlyAccrued(joinDate, addDays(start, -1)))
+        : 0;
+    const main = nx.buckets.filter(b => b.kind !== 'monthly');
+    if (!main.length) {
+        // 월차만 남은 구간(직접값이 1주년 전에 끝난 경우 등) — 정기 연차는 1주년부터
+        return { start, end: monthly ? monthly.end : start, legal: 0, extra: 0, total: 0, source: nx.source,
+            clipped: false, monthlyOnly: true, monthlyMore, monthlyEnd: monthlyMore ? monthly.end : '' };
+    }
+    const sum = (k) => main.reduce((a, b) => a + (b[k] || 0), 0);
+    return {
+        start: main.reduce((m, b) => (b.start < m ? b.start : m), main[0].start),
+        end: main.reduce((m, b) => (b.end > m ? b.end : m), main[0].end),
+        legal: sum('legal'), extra: sum('extra'), total: sum('total'),
+        source: nx.source, clipped: main.some(b => b.clipped), monthlyOnly: false,
+        monthlyMore, monthlyEnd: monthlyMore ? monthly.end : ''
+    };
+}
+
+/**
+ * 다음 기간 예상 연차 — 지금 기간이 끝난 다음 날(회계연도 자동은 내년 1/1)의 연차.
+ *  legacy(예전 방식)·입사일 없음·아직 입사 전이면 null.
+ *  월차 묶음(1년 미만)은 숫자에 넣지 않고, 1주년 전까지 새로 생길 월차 수를 monthlyMore 로 따로 준다.
+ *  다음 기간이 짧은 구간(월차만 · 직접값 경계가 달라 비례로 잘림)이면 그다음 1년 기간을 after 로 같이 준다.
+ * → { start, end, legal, extra, total, source:'auto'|'manual', clipped, monthlyOnly, monthlyMore, monthlyEnd, after? }
+ */
+export function nextLeaveEntitlement(settings, asOf) {
+    const ent = leaveEntitlement(settings, asOf);
+    if (ent.source === 'legacy' || !isYmd(ent.joinDate) || !isYmd(ent.end) || ent.joinDate > asOf) return null;
+    const nextStart = ent.source === 'auto' && ent.basis === 'fiscal'
+        ? `${parse(asOf).y + 1}-01-01`
+        : addDays(ent.end, 1);
+    const n = periodFrom(settings, nextStart, ent.joinDate);
+    if (!n) return null;
+    if ((n.monthlyOnly || n.clipped) && isYmd(n.end)) {
+        const after = periodFrom(settings, addDays(n.end, 1), ent.joinDate);
+        if (after && !after.monthlyOnly) n.after = after;
+    }
+    return n;
+}
+
+const periodText = (n) => n.source === 'manual'
+    ? `${n.start}~${n.end} 총 ${n.total} [직접]`
+    : `${n.start}~${n.end} 법정 ${n.legal} + 추가 ${n.extra} = 총 ${n.total}`;
+
+/** 다음 기간 예상 문구. 없으면 ''. */
+export function nextLeaveText(settings, asOf) {
+    const n = nextLeaveEntitlement(settings, asOf);
+    if (!n) return '';
+    let t;
+    if (n.monthlyOnly) t = `다음 기간 예상 · ${n.start}~${n.end} 1년 미만 월차 ${n.monthlyMore}개`;
+    else {
+        t = `다음 기간 예상 · ${periodText(n)}`;
+        if (n.clipped) t += ' (기간 경계가 달라 남은 날만큼 비례)';
+        if (n.monthlyMore) t += ` · 1주년(${addDays(n.monthlyEnd, 1)}) 전까지 월차 ${n.monthlyMore}개 더`;
+    }
+    if (n.after) t += ` · 이어서 ${periodText(n.after)}`;
+    return t;
+}

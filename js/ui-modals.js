@@ -5,7 +5,7 @@ import { appState, appConfig, persistentLeaveSchedule, OTHER_LEAVE_TYPE, TIME_BA
 import { calculateDateDifference, getTodayDateString, calculateWorkingDays, getCurrentTime, isMemberActiveOn, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { leaveSummary, leaveNthOf, legacyOptsFor, BASIS_LABEL } from './lib/leave-entitle.js?v=6c068e565bbc-e8da5e9a';
+import { leaveSummary, leaveNthOf, legacyOptsFor, BASIS_LABEL } from './lib/leave-entitle.js?v=65b1754a7140-7afd3716';
 
 // 근속연수 계산 헬퍼 함수 (#년 #개월 #일째)
 const calculateTenure = (joinDateStr) => {
