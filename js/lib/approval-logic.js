@@ -338,6 +338,13 @@ export function actionsFor(d, email, isAdmin) {
     if (d.status === 'submitted' && currentApprover(d) && ((isAdmin && !mine) || isTurn(d, email))) out.push('approve', 'reject');
     else if (d.status === 'submitted' && !approversOf(d).length && isAdmin && !mine) out.push('approve', 'reject');   // 결재자 지정이 없던 첫 판 문서 — 관리자만
     if (d.status === 'approved' && (mine || isAdmin || assigned)) out.push('addAfter');
+    // 결재 대기 중 결재자·참조 추가(2026-12-08) — 관리자·결재선 전원(차례 무관). 새 문서(approvers 칸)만. 규칙 apAddLineOk·apAddCcOk 와 같음
+    if (d.status === 'submitted' && Array.isArray(d.approvers) && (isAdmin || assigned)) {
+        if (approversOf(d).length < APPROVERS_MAX) out.push('addLine');
+        if (ccsOf(d).length < CC_MAX) out.push('addCc');
+    }
+    // 위하고 기안 완료 체크(2026-12-08) — 승인 문서, 관리자·결재선·참조자. 규칙 apWehagoOk 와 같음
+    if (d.status === 'approved' && (isAdmin || assigned || inCc(d, email))) out.push('wehago');
     // 관리자는 누구 문서든 상태와 상관없이 삭제(규칙과 같음, 2026-11-10 사용자 결정 — 이력·의견·첨부도 같이 사라짐)
     if (isAdmin && !ownDraft) out.push('delete');
     if (mine || isAdmin || (assigned && d.status !== 'draft')) out.push('print');
@@ -504,8 +511,15 @@ export function buildEditSubmit(d, me, values, { ts, at, approvers, ccs } = {}) 
 }
 /** 수정 제출하면 지워지는 도장 수(확인창 문구용) */
 export const stampsToClear = (d) => (d && d.status === 'submitted' ? stampsOf(d).length : 0);
-/** 마지막 처리가 '수정 제출'인가(보기 화면의 '수정 전 결재 의견' 제목) */
-export const lastActIsEdit = (d) => !!d && Array.isArray(d.history) && d.history.length > 0 && (d.history[d.history.length - 1] || {}).act === 'edit';
+const ADD_ACTS = ['addline', 'addcc'];   // 결재 대기 중 결재자·참조 추가(2026-12-08) — 결재 흐름의 '처리'로 치지 않는다
+/** 결재자·참조 추가를 건너뛴 마지막 처리 act('' = 없음) */
+const lastMainAct = (d) => {
+    const h = d && Array.isArray(d.history) ? d.history : [];
+    for (let i = h.length - 1; i >= 0; i--) { const a = (h[i] || {}).act; if (!ADD_ACTS.includes(a)) return a || ''; }
+    return '';
+};
+/** 마지막 처리가 '수정 제출'인가(보기 화면의 '수정 전 결재 의견' 제목) — 그 뒤 결재자·참조 추가는 건너뛴다 */
+export const lastActIsEdit = (d) => lastMainAct(d) === 'edit';
 
 /** 회수(submitted → draft). 아무도 승인 안 했을 때만. 내용·결재선은 그대로, 기안 도장은 지운다. */
 export function buildWithdraw(d, me, { ts, at } = {}) {
@@ -562,12 +576,24 @@ export function decideGuard(seen, cur, msOf) {
     if (!seen || !cur || cur.status !== 'submitted' || stepOf(cur) !== stepOf(seen)) return 'refresh';
     if (cur.updatedAt == null) return '';
     const s = seen.updatedAt == null ? 0 : msOf(seen.updatedAt);
-    if (!s || s !== msOf(cur.updatedAt)) return lastActIsEdit(cur) ? 'edited' : 'refresh';
+    if (!s || s !== msOf(cur.updatedAt)) {
+        // 본 뒤 새로 붙은 이력으로 가른다 — 수정 제출이 있으면 '고침'이 먼저, 추가뿐이면 'line'(2026-12-08 리뷰)
+        const sh = Array.isArray(seen.history) ? seen.history.length : -1;
+        const ch = Array.isArray(cur.history) ? cur.history : [];
+        if (sh >= 0 && sh <= ch.length) {
+            const acts = ch.slice(sh).map(x => (x || {}).act);
+            if (acts.includes('edit')) return 'edited';
+            if (acts.length && acts.every(a => ADD_ACTS.includes(a))) return 'line';
+            return 'refresh';
+        }
+        return lastActIsEdit(cur) ? 'edited' : 'refresh';
+    }
     return '';
 }
 export const DECIDE_GUARD_TEXT = {
     edited: '그사이 작성자가 내용을 고쳤습니다. 새로고침해 바뀐 내용을 확인한 뒤 결재하세요.',
-    refresh: '그사이 기안서가 바뀌었습니다(회수·다른 결재 등). 새로고침해 주세요.'
+    refresh: '그사이 기안서가 바뀌었습니다(회수·다른 결재 등). 새로고침해 주세요.',
+    line: '그사이 결재자나 참조가 추가되었습니다. 새로고침해 바뀐 결재선을 확인한 뒤 결재하세요.'
 };
 /** 결재 칸에 넣을 본 버전 — 서버 문서에 updatedAt 이 있을 때만(옛 문서는 칸 없음) */
 export const seenAtFor = (seen, cur) => (cur && cur.updatedAt != null ? seen.updatedAt : undefined);
@@ -840,3 +866,82 @@ export function afterPrintText(after, limit = AFTER_PRINT_MAX) {
     return i < items.length ? `${text}${text ? ' ' : ''}외 ${items.length - i}건` : text;
 }
 export const fmtBytes = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round((n || 0) / 1024)) + 'KB');
+
+// ── 결재 대기 중 결재자·참조 추가 · 위하고 기안 완료(2026-12-08) ──
+//   규칙 apAddLineOk·apAddCcOk·apWehagoOk(firestore.rules) 와 같은 조건. 할 수 있는 사람은 actionsFor('addLine'·'addCc'·'wehago').
+export const ADDLINE_KEYS = ['approvers', 'approverEmails', 'history', 'updatedAt'];
+export const ADDCC_KEYS = ['ccs', 'ccEmails', 'history', 'updatedAt'];
+export const WEHAGO_KEYS = ['wehago'];
+
+/** 결재자로 더 넣을 수 있는 사람 — 결재자 후보(작성자 기준) 중 결재선·참조에 없는 사람. 나(관리자)도 들 수 있다. */
+export function addLineCandidates(d, cfg) {
+    const used = new Set([...approversOf(d), ...ccsOf(d)].map(a => a.email));
+    return approverCandidates(cfg, d && d.authorName, d && d.authorEmail).filter(c => !used.has(c.email));
+}
+/** 참조로 더 넣을 수 있는 사람 — 참조 후보(재직 관리자, 작성자 기준) 중 결재선·참조에 없는 사람. */
+export function addCcCandidates(d, cfg) {
+    const used = new Set([...approversOf(d), ...ccsOf(d)].map(a => a.email));
+    return ccCandidates(cfg, d && d.authorName, d && d.authorEmail).filter(c => !used.has(c.email));
+}
+/** 새 결재자를 넣을 수 있는 자리 — 지금 차례(step)부터 맨 뒤(n)까지. [{pos, label}] */
+export function addLinePositions(d) {
+    const line = approversOf(d), step = stepOf(d), n = line.length;
+    const out = [];
+    for (let pos = step; pos <= n; pos++) {
+        const label = pos === n ? `맨 뒤 (${pos + 1}차${n ? ` — ${line[n - 1].name} 다음` : ''})`
+            : `${pos + 1}차 — ${line[pos].name} 앞${pos === step ? ' (지금 차례가 새 사람으로 바뀜)' : ''}`;
+        out.push({ pos, label });
+    }
+    return out;
+}
+const needSubmittedLine = (d) => {
+    if (!d || d.status !== 'submitted' || !Array.isArray(d.approvers)) throw new Error('결재 대기 중인 기안서에만 추가할 수 있습니다.');
+};
+/** 결재자 한 명 끼워 넣기 — pos ∈ [step, n]. 도장·차례 번호는 그대로(pos == step 이면 새 사람이 지금 차례). */
+export function buildAddApprover(d, me, person, pos, { ts, at } = {}) {
+    needSubmittedLine(d);
+    const m = ME(me);
+    const p = cleanApprovers([person])[0];
+    if (!p) throw new Error('추가할 결재자를 고르세요.');
+    const line = approversOf(d), step = stepOf(d);
+    if (line.length >= APPROVERS_MAX) throw new Error(`결재자는 ${APPROVERS_MAX}명까지입니다.`);
+    if (!Number.isInteger(pos) || pos < step || pos > line.length) throw new Error('이미 결재한 단계 앞에는 넣을 수 없습니다.');
+    if (p.email === lower(d.authorEmail)) throw new Error('작성자를 결재자로 넣을 수 없습니다.');
+    if (line.some(a => a.email === p.email)) throw new Error('이미 결재선에 있는 사람입니다.');
+    if (ccsOf(d).some(a => a.email === p.email)) throw new Error('참조자는 결재자로 함께 넣을 수 없습니다.');
+    const ap = cleanApprovers(d.approvers);
+    ap.splice(pos, 0, p);
+    return { approvers: ap, approverEmails: ap.map(a => a.email), updatedAt: ts,
+        history: nextHistory(d.history, { act: 'addline', at, by: m.email, pos, who: p.name }) };
+}
+/** 참조자 한 명 덧붙이기(끝에). 규칙이 한 번에 한 명만 받는다(식 한도) — 여러 명은 화면이 한 명씩 부른다. */
+export function buildAddCc(d, me, person, { ts, at } = {}) {
+    needSubmittedLine(d);
+    const m = ME(me);
+    const old = cleanCcs(d.ccs);
+    const add = cleanCcs([person]);
+    if (!add.length) throw new Error('추가할 참조자를 고르세요.');
+    if (old.some(o => o.email === add[0].email)) throw new Error('이미 참조자입니다.');
+    const cc = [...old, ...add];
+    const err = checkCcs(cc, d.authorEmail, approversOf(d));
+    if (err.length) throw new Error(err[0].replace('본인을', '작성자를'));
+    return { ...CC_LINE(cc), updatedAt: ts,
+        history: nextHistory(d.history, { act: 'addcc', at, by: m.email, who: add.map(a => a.name) }) };
+}
+/** 결재자 추가 직전 확인 — 본 문서와 서버 문서의 상태·차례·결재선·updatedAt 이 같아야(자리 뜻이 본 결재선에 묶여 있다). '' | 'refresh' */
+export function addLineGuard(seen, cur, msOf) {
+    if (!seen || !cur || cur.status !== 'submitted' || stepOf(cur) !== stepOf(seen)) return 'refresh';
+    if (approversOf(cur).map(a => a.email).join() !== approversOf(seen).map(a => a.email).join()) return 'refresh';
+    if (cur.updatedAt != null && seen.updatedAt != null && msOf(cur.updatedAt) !== msOf(seen.updatedAt)) return 'refresh';
+    return '';
+}
+/** 위하고 기안 완료 체크·해제 — 승인 문서만. 체크는 {at, by, byName}, 해제는 null. updatedAt 은 바꾸지 않는다(목록 순서·결재 버전 그대로). */
+export function buildWehago(d, me, on, { ts } = {}) {
+    if (!d || d.status !== 'approved') throw new Error('승인된 기안서만 체크할 수 있습니다.');
+    const m = ME(me);
+    if (!on) return { wehago: null };
+    needName(m);
+    return { wehago: { at: ts, by: m.email, byName: m.name } };
+}
+/** 위하고 기안 완료인가 */
+export const wehagoDone = (d) => !!(d && d.wehago && typeof d.wehago === 'object' && d.wehago.by);

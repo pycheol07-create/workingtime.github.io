@@ -26,7 +26,7 @@ import { doc, getDoc, getDocs, getDocFromServer, collection, query, where, order
 import { initializeFirebase, updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { isPersistentLeaveType, OTHER_LEAVE_TYPE } from './state.js?v=c7f5fc984ef9-a2ce38c0';   // state.js 는 import 가 없어 이 화면에서 써도 앱 전체를 끌어오지 않는다
-import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=ba90ac6102a8-6bfd2204';
+import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=02d906885e04-6bfd2204';
 import { getStorage, ref as sRef, uploadBytes, getBlob, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
@@ -40,7 +40,8 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     CC_MAX, ccsOf, inCc, checkCcs, ccCandidates,
     approversOf, stepOf, stampsOf, currentApprover, inLine, isTurn, checkApprovers, APPROVERS_MAX, buildDecisionStep, decisionNoti, sheetBoxes,
     inTodoList, waitingForMe, buildEditSubmit, stampsToClear, lastActIsEdit, decideGuard, DECIDE_GUARD_TEXT, seenAtFor,
-    autoLine, isDefaultShape, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, matchesSearch } from './lib/approval-logic.js?v=db43a82d0396-d6ff9177';
+    autoLine, isDefaultShape, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, matchesSearch,
+    addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone } from './lib/approval-logic.js?v=7caa0e9b5130-e35e3ba5';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
 import { resolve as resolvePerm, can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
 
@@ -503,17 +504,19 @@ function renderList(main) {
     const body = main.querySelector('#ap-list-body');
     const paint = () => {
         const hit = S.q.trim() ? base.filter(d => matchesSearch(d, S.q)) : base;
-        const count = (st) => hit.filter(d => st === 'all' || d.status === st).length;
-        const rows = hit.filter(d => S.filter === 'all' || d.status === S.filter);
+        // 'nowehago' = 승인됐는데 위하고 기안 완료 체크가 아직 없는 것(2026-12-08)
+        const fit = (d, st) => st === 'all' || (st === 'nowehago' ? d.status === 'approved' && !wehagoDone(d) : d.status === st);
+        const count = (st) => hit.filter(d => fit(d, st)).length;
+        const rows = hit.filter(d => fit(d, S.filter));
         const chip = (st, label) => `<button class="pd-chip${S.filter === st ? ' is-on' : ''}" data-filter="${st}">${esc(label)}<span class="num">${count(st)}</span></button>`;
         const empty = S.q.trim() && !hit.length ? `'${esc(S.q.trim())}' 에 맞는 기안서가 없습니다.`
             : base.length ? '이 상태의 기안서가 없습니다.' : S.scope === 'todo' ? '결재할 기안서가 없습니다.' : '아직 작성한 기안서가 없습니다.<br>위의 [새 기안] 으로 시작하세요.';
         body.innerHTML = `
-            <div class="ap-pills ap-chips">${chip('all', '전체')}${chip('submitted', '결재 대기')}${S.scope === 'mine' || S.scope === 'all' ? chip('draft', '임시저장') : ''}${chip('rejected', '반려')}${chip('approved', '승인')}</div>
+            <div class="ap-pills ap-chips">${chip('all', '전체')}${chip('submitted', '결재 대기')}${S.scope === 'mine' || S.scope === 'all' ? chip('draft', '임시저장') : ''}${chip('rejected', '반려')}${chip('approved', '승인')}${chip('nowehago', '위하고 미완료')}</div>
             ${rows.length ? `<div class="pd-scroll"><table class="pd-t ap-t">
                 <thead><tr><th>상태</th><th>종류·제목</th>${showAuthor ? '<th>작성자</th>' : ''}<th>결재자</th><th>제출</th><th>최근 변경</th><th></th></tr></thead>
                 <tbody>${rows.map(d => `<tr class="pd-click" data-id="${esc(d.id)}">
-                    <td>${pill(d.status)}</td>
+                    <td>${pill(d.status)}${d.status === 'approved' && wehagoDone(d) ? ` <span class="d-pill-ok" title="위하고 기안 완료 — ${esc(d.wehago.byName || '')}">위하고</span>` : ''}</td>
                     <td class="ap-title-cell">${esc(docTitle(d))}${(d.attachments || []).length ? ` <span class="pd-mute" title="첨부 ${d.attachments.length}개">📎${d.attachments.length}</span>` : ''}</td>
                     ${showAuthor ? `<td data-label="작성자">${esc(d.authorName)}${d.authorEmail === S.email ? '<span class="d-pill-accent ap-self">본인 기안</span>' : ''}</td>` : ''}
                     <td data-label="결재자">${lineHtml(d)}${myTurn(d) ? '<span class="d-pill-warn ap-self">내 차례</span>' : isAssigned(d) ? '<span class="d-pill-accent ap-self">나</span>' : ''}</td>
@@ -521,7 +524,7 @@ function renderList(main) {
                     <td class="num" data-label="최근 변경">${esc(stampTime(d._ms))}</td>
                     <td class="ap-row-btns"><button class="d-btn d-btn-sm" data-row-act="view" data-id="${esc(d.id)}">보기</button>${ownBtns(d)}${actsFor(d).includes('approve') ? `<button class="d-btn d-btn-sm d-btn-primary" data-row-act="view" data-id="${esc(d.id)}">${myTurn(d) || !currentApprover(d) ? '결재' : '대결'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
             : `<div class="ap-list-empty">${empty}</div>`}
-            ${S.isAdmin && S.docs.length >= ADMIN_LIST_LIMIT ? `<div class="pd-note" style="padding:0 24px 16px;">최근 ${esc(ADMIN_LIST_LIMIT)}건과 결재 대기 전부가 보입니다(검색도 이 안에서).</div>` : ''}`;
+            ${S.isAdmin && S.docs.length >= ADMIN_LIST_LIMIT ? `<div class="pd-note" style="padding:0 24px 16px;">최근 ${esc(ADMIN_LIST_LIMIT)}건과 결재 대기 전부가 보입니다(검색·'위하고 미완료'도 이 안에서 — 더 오래된 승인 건은 빠집니다).</div>` : ''}`;
         body.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { S.filter = b.dataset.filter; paint(); }));
         body.querySelectorAll('tr[data-id]').forEach(tr => tr.addEventListener('click', () => { location.hash = 'd=' + encodeURIComponent(tr.dataset.id); }));
         bindRowActs(body);
@@ -607,7 +610,7 @@ window.addEventListener('beforeprint', () => { if (!document.body.classList.cont
 window.addEventListener('afterprint', () => fillPrintRoot(''));
 
 // ── 보기 ─────────────────────────────────────────────────
-const ACT_LABEL = { submit: '제출', resubmit: '재제출', edit: '수정 제출', withdraw: '회수', approve: '승인', reject: '반려' };
+const ACT_LABEL = { submit: '제출', resubmit: '재제출', edit: '수정 제출', withdraw: '회수', approve: '승인', reject: '반려', addline: '결재자 추가', addcc: '참조 추가' };
 async function renderView(main, id) {
     let d = findDoc(id);
     if (!d) {
@@ -635,11 +638,17 @@ async function renderView(main, id) {
             : d.status === 'draft' ? '' : '<span class="pd-mute">대기</span>';
         const said = s && s.comment ? `<div class="ap-decision">${esc(s.comment)}</div>` : '';
         return `<li class="${d.status === 'submitted' && i === step ? 'is-now' : ''}"><span class="ap-prog-n">${i + 1}차</span><span class="ap-prog-who">${esc(a.name)}${a.email === S.email ? ' <span class="d-pill-accent ap-self">나</span>' : ''}</span><span class="ap-prog-st">${state}</span>${said}</li>`;
-    }).join('')}</ol></section>` : '';
-    // 참조자 — 이메일은 보이지 않게 이름만
+    }).join('')}</ol>${addLineHtml(d, acts)}</section>` : '';
+    // 참조자 — 이메일은 보이지 않게 이름만. 결재 대기 중 추가할 수 있으면 0명이어도 그린다(2026-12-08)
     const ccs = ccsOf(d);
-    const ccHtml = ccs.length ? `<section class="pd-card pd-card-pad"><h3 class="pd-h3">참조 ${ccs.length}명</h3><ul class="ap-hist">${ccs.map(c => `<li><span>${esc(c.name)}${c.email === S.email ? ' <span class="d-pill-accent ap-self">나</span>' : ''}</span></li>`).join('')}</ul>
-        ${inCc(d, S.email) ? '<div class="pd-note" style="margin-top:8px;">참조로 지정된 기안서입니다. 결재 순서와는 별개로 내용과 첨부를 읽고 인쇄할 수 있습니다.</div>' : ''}</section>` : '';
+    const ccHtml = ccs.length || acts.includes('addCc') ? `<section class="pd-card pd-card-pad"><h3 class="pd-h3">참조 ${ccs.length}명</h3>${ccs.length ? `<ul class="ap-hist">${ccs.map(c => `<li><span>${esc(c.name)}${c.email === S.email ? ' <span class="d-pill-accent ap-self">나</span>' : ''}</span></li>`).join('')}</ul>` : ''}
+        ${inCc(d, S.email) ? '<div class="pd-note" style="margin-top:8px;">참조로 지정된 기안서입니다. 결재 순서와는 별개로 내용과 첨부를 읽고 인쇄할 수 있습니다.</div>' : ''}${addCcHtml(d, acts)}</section>` : '';
+    // 위하고 기안 완료(2026-12-08) — 승인 문서만. 체크는 관리자·결재선·참조자, 나머지는 보기만
+    const whOn = wehagoDone(d);
+    const whHtml = d.status === 'approved' ? `<section class="pd-card pd-card-pad"><h3 class="pd-h3">위하고 기안</h3>
+        ${acts.includes('wehago') ? `<label class="ap-wehago" style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer;"><input type="checkbox" id="ap-wehago" ${whOn ? 'checked' : ''} ${S.name ? '' : 'disabled'}> <b>위하고 기안 완료</b></label>`
+            : `<div style="margin-top:8px;">${whOn ? '<span class="d-pill-ok">완료</span>' : '<span class="pd-mute">아직 체크 안 함</span>'}</div>`}
+        ${whOn ? `<div class="pd-note" style="margin-top:6px;">${esc(d.wehago.byName || '')} · ${esc(stampTime(tsMs(d.wehago.at)))}</div>` : ''}</section>` : '';
     main.innerHTML = `
         <section class="pd-card ap-toolbar">
             <div class="pd-row ap-toolrow">${pill(d.status)}${selfDoc && (S.isAdmin || isAssigned(d)) ? '<span class="d-pill-accent">본인 기안</span>' : ''}
@@ -668,6 +677,7 @@ async function renderView(main, id) {
                     <button class="d-btn d-btn-risk" data-decide="reject" ${S.name ? '' : 'disabled'}>${proxyNow ? '대결 반려' : '반려'}</button>
                 </div>
             </section>` : ''}
+            ${whHtml}
             ${progHtml}
             ${ccHtml}
             ${attBefore.length ? `<section class="pd-card pd-card-pad"><h3 class="pd-h3">${d.status === 'approved' ? '결재 때 첨부' : '첨부'} ${attBefore.length}개</h3>${attachListHtml(attBefore, false)}</section>` : ''}
@@ -716,6 +726,122 @@ async function renderView(main, id) {
         if (newLine) authorWrite(d.id, 'submit', undefined, ln, ccNow); else authorWrite(d.id, 'submit');
     });
     main.querySelectorAll('[data-decide]').forEach(b => b.addEventListener('click', () => decide(d.id, b.dataset.decide, $('ap-comment').value)));
+    bindAddLine(main, d);
+    $('ap-wehago')?.addEventListener('change', async (e) => {
+        const on = e.target.checked;
+        if (!on && !(await showConfirm('위하고 기안 완료 표시를 풀까요?'))) { e.target.checked = true; return; }
+        setWehago(d.id, on);
+    });
+}
+
+// ── 결재 대기 중 결재자·참조 추가(2026-12-08) — 관리자·결재선 전원. 결재자는 넣을 자리를 고른다(지금 차례부터 맨 뒤) ──
+function addLineHtml(d, acts) {
+    if (!acts.includes('addLine')) return '';
+    const cands = addLineCandidates(d, S.cfg);
+    if (!cands.length) return '<div class="pd-note" style="margin-top:10px;">결재자로 더 넣을 수 있는 사람이 없습니다.</div>';
+    return `<div style="margin-top:10px;"><button type="button" class="d-btn d-btn-sm" data-add-open="line">결재자 추가</button>
+        <div data-add-form="line" hidden style="margin-top:10px;">
+            <label class="pd-field"><span>결재자</span><select id="ap-add-line-who" class="pd-in">${cands.map(c => `<option value="${esc(c.email)}">${esc(c.label)}</option>`).join('')}</select></label>
+            <label class="pd-field" style="margin-top:8px;"><span>넣을 자리</span><select id="ap-add-line-pos" class="pd-in">${addLinePositions(d).map(p => `<option value="${p.pos}">${esc(p.label)}</option>`).join('')}</select></label>
+            <div class="pd-note" style="margin-top:6px;">이미 결재한 단계 앞에는 넣을 수 없습니다. 결재선은 ${esc(APPROVERS_MAX)}명까지입니다.</div>
+            <button type="button" class="d-btn d-btn-sm d-btn-primary" data-add-go="line" style="margin-top:8px;">추가</button></div></div>`;
+}
+function addCcHtml(d, acts) {
+    if (!acts.includes('addCc')) return '';
+    const cands = addCcCandidates(d, S.cfg);
+    if (!cands.length) return '<div class="pd-note" style="margin-top:10px;">참조로 더 넣을 수 있는 사람이 없습니다(참조는 재직 관리자만).</div>';
+    return `<div style="margin-top:10px;"><button type="button" class="d-btn d-btn-sm" data-add-open="cc">참조 추가</button>
+        <div data-add-form="cc" hidden style="margin-top:10px;">
+            <label class="pd-field"><span>참조자</span><select id="ap-add-cc-who" class="pd-in">${cands.map(c => `<option value="${esc(c.email)}">${esc(c.label)}</option>`).join('')}</select></label>
+            <div class="pd-note" style="margin-top:6px;">한 번에 한 명씩, 참조는 ${esc(CC_MAX)}명까지입니다.</div>
+            <button type="button" class="d-btn d-btn-sm d-btn-primary" data-add-go="cc" style="margin-top:8px;">추가</button></div></div>`;
+}
+function bindAddLine(main, d) {
+    main.querySelectorAll('[data-add-open]').forEach(b => b.addEventListener('click', () => {
+        const f = main.querySelector(`[data-add-form="${b.dataset.addOpen}"]`);
+        if (f) f.hidden = !f.hidden;
+    }));
+    main.querySelector('[data-add-go="line"]')?.addEventListener('click', async () => {
+        const who = addLineCandidates(d, S.cfg).find(c => c.email === $('ap-add-line-who').value);
+        const pos = Number($('ap-add-line-pos').value);
+        if (!who) return;
+        const step = stepOf(d);
+        const msg = `${who.name} 님을 결재선 ${pos + 1}차에 넣을까요?${pos === step ? `\n지금 차례가 ${who.name} 님으로 바뀌고 바로 알림이 갑니다.` : ''}\n결재선: ${(() => { const l = approversOf(d).map(a => a.name); l.splice(pos, 0, who.name); return l.join(' → '); })()}`;
+        if (!(await showConfirm(msg))) return;
+        addToLine(d.id, 'line', { name: who.name, email: who.email }, pos);
+    });
+    main.querySelector('[data-add-go="cc"]')?.addEventListener('click', async () => {
+        const who = addCcCandidates(d, S.cfg).find(c => c.email === $('ap-add-cc-who').value);
+        if (!who) return;
+        if (!(await showConfirm(`${who.name} 님을 참조로 넣을까요? 참조 알림이 갑니다.`))) return;
+        addToLine(d.id, 'cc', { name: who.name, email: who.email });
+    });
+}
+// 서버 문서를 다시 읽어 추가한다. 결재자는 본 결재선·차례·버전이 그대로일 때만(자리 뜻이 본 결재선에 묶여 있다)
+async function addToLine(id, kind, person, pos) {
+    const seen = findDoc(id);
+    const me = { email: S.email, name: S.name };
+    let before = null, after = null;
+    setLoading(true, '추가하는 중…');
+    try {
+        await runTransaction(S.db, async (tx) => {
+            const ref = doc(S.db, DOCS, id);
+            const snap = await tx.get(ref);
+            if (!snap.exists()) throw new Error('기안서가 없습니다.');
+            const cur = snap.data();
+            if (!actionsFor(cur, S.email, S.isAdmin).includes(kind === 'line' ? 'addLine' : 'addCc')) throw new Error('지금은 추가할 수 없습니다(결재가 끝났거나 인원이 찼습니다) — 새로고침해 주세요.');
+            const opt = { ts: serverTimestamp(), at: new Date() };
+            let patch;
+            if (kind === 'line') {
+                if (addLineGuard(seen, cur, tsMs)) throw new Error('그사이 결재가 진행됐거나 결재선이 바뀌었습니다 — 새로고침한 뒤 다시 고르세요.');
+                patch = buildAddApprover(cur, me, person, pos, opt);
+                before = currentApprover(cur);
+                after = currentApprover({ ...cur, ...patch });
+            } else patch = buildAddCc(cur, me, person, opt);
+            tx.update(ref, patch);
+        });
+        toast(kind === 'line' ? `${person.name} 님을 결재선에 넣었습니다` : `${person.name} 님을 참조로 넣었습니다`);
+        // 알림 — 지금 차례가 새 사람으로 바뀌면 그 사람에게, 참조면 참조자에게(본인 제외)
+        const to = kind === 'line' ? (after && (!before || after.email !== before.email) && after.email !== S.email ? after.name : '')
+            : (person.email !== S.email ? person.name : '');
+        if (to) {
+            const r = await sendApprovalNoti(S.db, { collection, addDoc }, [to], kind === 'line' ? MSG_TO_APPROVER : MSG_TO_CC);
+            if (r.failed) toast(`추가는 됐지만 ${to} 님에게 알림을 못 보냈습니다`, 5000);
+        }
+    } catch (e) {
+        console.error('[approval] 결재선·참조 추가 실패:', e && e.code);
+        toast('추가하지 못했습니다 — ' + errText(e), 6000);
+    } finally {
+        await fetchDoc(id).catch(() => null);
+        setLoading(false);
+        route();
+    }
+}
+// 위하고 기안 완료 체크·해제 — wehago 칸만(updatedAt 그대로). 체크하려는데 이미 다른 사람이 체크했으면 덮지 않는다
+async function setWehago(id, on) {
+    const me = { email: S.email, name: S.name };
+    let already = '';
+    setLoading(true, '저장 중…');
+    try {
+        await runTransaction(S.db, async (tx) => {
+            const ref = doc(S.db, DOCS, id);
+            const snap = await tx.get(ref);
+            if (!snap.exists()) throw new Error('기안서가 없습니다.');
+            const cur = snap.data();
+            if (on && wehagoDone(cur)) { already = cur.wehago.byName || '다른 사람'; return; }
+            if (!on && !wehagoDone(cur)) return;
+            if (!actionsFor(cur, S.email, S.isAdmin).includes('wehago')) throw new Error('체크할 권한이 없습니다.');
+            tx.update(ref, buildWehago(cur, me, on, { ts: serverTimestamp() }));
+        });
+        toast(already ? `이미 ${already} 님이 체크했습니다` : on ? '위하고 기안 완료로 표시했습니다' : '위하고 기안 완료 표시를 풀었습니다');
+    } catch (e) {
+        console.error('[approval] 위하고 체크 실패:', e && e.code);
+        toast('저장하지 못했습니다 — ' + errText(e), 6000);
+    } finally {
+        await fetchDoc(id).catch(() => null);
+        setLoading(false);
+        route();
+    }
 }
 
 // 기안서 삭제 — 작성자의 임시저장, 또는 관리자(누구 문서든 모든 상태, 2026-11-10).
