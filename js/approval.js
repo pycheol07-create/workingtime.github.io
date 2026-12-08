@@ -26,7 +26,7 @@ import { doc, getDoc, getDocs, getDocFromServer, collection, query, where, order
 import { initializeFirebase, updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { isPersistentLeaveType, OTHER_LEAVE_TYPE } from './state.js?v=c7f5fc984ef9-a2ce38c0';   // state.js 는 import 가 없어 이 화면에서 써도 앱 전체를 끌어오지 않는다
-import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=02d906885e04-6bfd2204';
+import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=73555c6e9738-6bfd2204';
 import { getStorage, ref as sRef, uploadBytes, getBlob, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
@@ -41,7 +41,7 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     approversOf, stepOf, stampsOf, currentApprover, inLine, isTurn, checkApprovers, APPROVERS_MAX, buildDecisionStep, decisionNoti, sheetBoxes,
     inTodoList, waitingForMe, buildEditSubmit, stampsToClear, lastActIsEdit, decideGuard, DECIDE_GUARD_TEXT, seenAtFor,
     autoLine, isDefaultShape, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, matchesSearch,
-    addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone } from './lib/approval-logic.js?v=7caa0e9b5130-e35e3ba5';
+    addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone } from './lib/approval-logic.js?v=de3d61e9b68b-f977bf51';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
 import { resolve as resolvePerm, can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
 
@@ -347,18 +347,21 @@ async function loadDocs() {
     const col = collection(S.db, DOCS);
     if (!S.isAdmin) {
         // 내 기안 + 결재선에 내가 있는 문서(규칙: 결재선 전원은 제출 뒤 읽기 가능) — id 로 합친다
-        const [mine, todo] = await Promise.all([
+        const [mine, todo, ccs] = await Promise.all([
             getDocs(query(col, where('authorEmail', '==', S.email))),
             // 결재자는 제출 이후 문서만 읽는다(규칙) — 상태 조건이 없으면 쿼리 전체가 거부된다. array-contains + in(정렬 없음)
             // 옛 단일 결재자 칸(approverEmail)만 있는 문서는 이 목록에 안 나온다 — 그 모양은 운영 규칙 게시 전이라 운영에 없다
-            getDocs(query(col, where('approverEmails', 'array-contains', S.email), where('status', 'in', ['submitted', 'approved', 'rejected'])))
+            getDocs(query(col, where('approverEmails', 'array-contains', S.email), where('status', 'in', ['submitted', 'approved', 'rejected']))),
+            // 참조 문서(2026-12-08 — 참조자가 파트장 이상 직원까지). 실패해도 다른 목록은 그대로(규칙 게시 전 등)
+            getDocs(query(col, where('ccEmails', 'array-contains', S.email), where('status', 'in', ['submitted', 'approved', 'rejected'])))
+                .catch(e => { console.error('[approval] 참조 목록 읽기 실패:', e && e.code); return { docs: [] }; })
         ]);
         const m = new Map();
-        [...mine.docs, ...todo.docs].forEach(sn => m.set(sn.id, toDoc(sn)));
+        [...mine.docs, ...todo.docs, ...ccs.docs].forEach(sn => m.set(sn.id, toDoc(sn)));
         S.docs = sortDocs([...m.values()]);
         return;
     }
-    // 참조 문서 — 참조자는 관리자만이라 이 분기에서만 읽는다. 실패해도 다른 목록은 그대로(규칙 게시 전·색인 문제 등)
+    // 참조 문서 — 관리자도 참조 탭용으로 따로 읽는다. 실패해도 다른 목록은 그대로(규칙 게시 전·색인 문제 등)
     const ccLoad = getDocs(query(col, where('ccEmails', 'array-contains', S.email), where('status', 'in', ['submitted', 'approved', 'rejected'])))
         .catch(e => { console.error('[approval] 참조 목록 읽기 실패:', e && e.code); return { docs: [] }; });
     // 관리자: 최근 바뀐 200건 + 결재 대기 전부(오래 묵은 결재 대기가 200건 밖으로 밀려 빠지지 않게) — id 로 합친다
@@ -516,7 +519,7 @@ function renderList(main) {
             ${rows.length ? `<div class="pd-scroll"><table class="pd-t ap-t">
                 <thead><tr><th>상태</th><th>종류·제목</th>${showAuthor ? '<th>작성자</th>' : ''}<th>결재자</th><th>제출</th><th>최근 변경</th><th></th></tr></thead>
                 <tbody>${rows.map(d => `<tr class="pd-click" data-id="${esc(d.id)}">
-                    <td>${pill(d.status)}${d.status === 'approved' && wehagoDone(d) ? ` <span class="d-pill-ok" title="위하고 기안 완료 — ${esc(d.wehago.byName || '')}">위하고</span>` : ''}</td>
+                    <td>${pill(d.status)}${wehagoCell(d)}</td>
                     <td class="ap-title-cell">${esc(docTitle(d))}${(d.attachments || []).length ? ` <span class="pd-mute" title="첨부 ${d.attachments.length}개">📎${d.attachments.length}</span>` : ''}</td>
                     ${showAuthor ? `<td data-label="작성자">${esc(d.authorName)}${d.authorEmail === S.email ? '<span class="d-pill-accent ap-self">본인 기안</span>' : ''}</td>` : ''}
                     <td data-label="결재자">${lineHtml(d)}${myTurn(d) ? '<span class="d-pill-warn ap-self">내 차례</span>' : isAssigned(d) ? '<span class="d-pill-accent ap-self">나</span>' : ''}</td>
@@ -528,6 +531,16 @@ function renderList(main) {
         body.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { S.filter = b.dataset.filter; paint(); }));
         body.querySelectorAll('tr[data-id]').forEach(tr => tr.addEventListener('click', () => { location.hash = 'd=' + encodeURIComponent(tr.dataset.id); }));
         bindRowActs(body);
+        // 목록에서 바로 위하고 체크(2026-12-08) — 줄 클릭(상세 열기)으로 번지지 않게
+        body.querySelectorAll('[data-wehago-id]').forEach(cb => {
+            cb.addEventListener('click', (e) => e.stopPropagation());
+            cb.closest('label')?.addEventListener('click', (e) => e.stopPropagation());
+            cb.addEventListener('change', async (e) => {
+                const on = e.target.checked;
+                if (!on && !(await showConfirm('위하고 기안 완료 표시를 풀까요?'))) { e.target.checked = true; return; }
+                setWehago(cb.dataset.wehagoId, on);
+            });
+        });
     };
     paint();
     const qIn = main.querySelector('#ap-q');
@@ -749,7 +762,7 @@ function addLineHtml(d, acts) {
 function addCcHtml(d, acts) {
     if (!acts.includes('addCc')) return '';
     const cands = addCcCandidates(d, S.cfg);
-    if (!cands.length) return '<div class="pd-note" style="margin-top:10px;">참조로 더 넣을 수 있는 사람이 없습니다(참조는 재직 관리자만).</div>';
+    if (!cands.length) return '<div class="pd-note" style="margin-top:10px;">참조로 더 넣을 수 있는 사람이 없습니다(참조는 재직 중인 관리자·파트장 이상).</div>';
     return `<div style="margin-top:10px;"><button type="button" class="d-btn d-btn-sm" data-add-open="cc">참조 추가</button>
         <div data-add-form="cc" hidden style="margin-top:10px;">
             <label class="pd-field"><span>참조자</span><select id="ap-add-cc-who" class="pd-in">${cands.map(c => `<option value="${esc(c.email)}">${esc(c.label)}</option>`).join('')}</select></label>
@@ -817,6 +830,18 @@ async function addToLine(id, kind, person, pos) {
         route();
     }
 }
+// 목록 상태 칸의 위하고 표시 — 승인 문서만. 체크할 수 있는 사람(관리자·결재선·참조자)은 체크칸, 나머지는 완료 표시만
+function wehagoCell(d) {
+    if (d.status !== 'approved') return '';
+    const on = wehagoDone(d);
+    const by = on ? `위하고 기안 완료 — ${d.wehago.byName || ''}` : '위하고 기안 완료 체크';
+    if (actsFor(d).includes('wehago') && S.name) {
+        return ` <label class="ap-wehago-mini" title="${esc(by)}" style="display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:12px;cursor:pointer;white-space:nowrap;">`
+            + `<input type="checkbox" data-wehago-id="${esc(d.id)}" ${on ? 'checked' : ''}>위하고</label>`;
+    }
+    return on ? ` <span class="d-pill-ok" title="${esc(by)}">위하고</span>` : '';
+}
+
 // 위하고 기안 완료 체크·해제 — wehago 칸만(updatedAt 그대로). 체크하려는데 이미 다른 사람이 체크했으면 덮지 않는다
 async function setWehago(id, on) {
     const me = { email: S.email, name: S.name };
@@ -1145,7 +1170,7 @@ async function renderEditor(main, { id, formId }) {
     const stored = d ? approversOf(d) : [];
     const apGone = stored.filter(a => !cands.some(c => c.email === a.email));
     let line = stored.filter(a => cands.some(c => c.email === a.email)).map(a => a.email).slice(0, APPROVERS_MAX);
-    // 참조자(선택, 재직 관리자) — 저장된 사람이 지금 후보가 아니면 빼고 안내. 결재자로 고른 사람은 drawCc 가 뺀다
+    // 참조자(선택, 재직 관리자·파트장 이상) — 저장된 사람이 지금 후보가 아니면 빼고 안내. 결재자로 고른 사람은 drawCc 가 뺀다
     const ccCands = ccCandidates(S.cfg, S.name, S.email);
     const storedCc = d ? ccsOf(d) : [];
     const ccGone = storedCc.filter(a => !ccCands.some(c => c.email === a.email));
@@ -1175,7 +1200,7 @@ async function renderEditor(main, { id, formId }) {
                 ${autoNotes.length ? `<span class="ap-hint" id="ap-auto-hint">${esc(autoNotes.join(' '))}</span>` : ''}
                 ${apGone.length ? `<span class="ap-hint pd-warn">저장된 결재자(${esc(apGone.map(a => a.name).join(', '))})는 지금 결재할 수 없는 사람이라 뺐습니다 — 다시 고르세요.</span>` : ''}
                 ${!cands.length ? '<span class="ap-hint pd-warn">고를 수 있는 결재자가 없습니다(관리자·파트장·부팀장·팀장). 관리자에게 문의하세요.</span>' : ''}</div>
-            <div class="pd-field"><span>참조자 <small>(선택, 관리자 중 ${esc(CC_MAX)}명까지 — 지정한 참조자는 제출 후 내용을 읽습니다)</small></span>
+            <div class="pd-field"><span>참조자 <small>(선택, 관리자·파트장 이상 중 ${esc(CC_MAX)}명까지 — 지정한 참조자는 제출 후 내용을 읽습니다)</small></span>
                 <div id="ap-cc" class="ap-line"></div>
                 ${ccGone.length ? `<span class="ap-hint pd-warn">저장된 참조자(${esc(ccGone.map(a => a.name).join(', '))})는 지금 지정할 수 없는 사람이라 뺐습니다.</span>` : ''}
                 <span class="ap-hint pd-warn" id="ap-cc-hint"></span></div>
@@ -1219,7 +1244,7 @@ async function renderEditor(main, { id, formId }) {
             const opts = free.filter(c => !others.has(c.email)).map(c => `<option value="${esc(c.email)}"${c.email === em ? ' selected' : ''}>${esc(c.label)}</option>`).join('');
             return `<div class="ap-line-row" data-cc-i="${i}"><select class="pd-in" data-cc-sel aria-label="참조자 ${i + 1}"><option value="">(참조자를 고르세요)</option>${opts}</select>
                 <span class="ap-fe-btns"><button type="button" class="d-btn d-btn-sm d-btn-risk" data-cc-del aria-label="이 참조자 빼기">✕</button></span></div>`;
-        }).join('') + `<div><button type="button" class="d-btn d-btn-sm" id="ap-cc-add" ${cc.length >= CC_MAX || cc.length >= free.length ? 'disabled' : ''}>참조자 추가</button>${free.length ? '' : ' <span class="pd-note">고를 수 있는 관리자가 없습니다.</span>'}</div>`;
+        }).join('') + `<div><button type="button" class="d-btn d-btn-sm" id="ap-cc-add" ${cc.length >= CC_MAX || cc.length >= free.length ? 'disabled' : ''}>참조자 추가</button>${free.length ? '' : ' <span class="pd-note">고를 수 있는 사람이 없습니다.</span>'}</div>`;
         const idx = (el) => Number(el.closest('[data-cc-i]').dataset.ccI);
         box.querySelectorAll('[data-cc-sel]').forEach(sel => sel.addEventListener('change', () => { cc[idx(sel)] = sel.value; S.dirty = true; hint.textContent = ''; drawCc(); }));
         box.querySelectorAll('[data-cc-del]').forEach(b => b.addEventListener('click', () => { cc.splice(idx(b), 1); S.dirty = true; hint.textContent = ''; drawCc(); }));
@@ -1487,7 +1512,7 @@ function renderDefaultLineCard(box) {
     const draw = () => {
         const gone = names.filter(n => n && !cands.some(c => c.name === n));
         box.innerHTML = `<div class="pd-row"><h2 class="pd-h2">기본 결재선</h2><span class="pd-grow"></span></div>
-            <div class="pd-note" style="margin-top:6px;">새 기안을 열면 이 순서로 결재자가 들어갑니다(작성자가 바꿀 수 있음). 기안하는 날 날짜 근태(연차·출장·재택 등)가 있는 사람은 참조로 옮기고 나머지만 결재합니다 — 참조는 관리자만 될 수 있습니다. 모두 근태면 그대로 두고 안내만 합니다. 비워 두면 지금처럼 직접 고릅니다.</div>
+            <div class="pd-note" style="margin-top:6px;">새 기안을 열면 이 순서로 결재자가 들어갑니다(작성자가 바꿀 수 있음). 기안하는 날 날짜 근태(연차·출장·재택 등)가 있는 사람은 참조로 옮기고 나머지만 결재합니다 — 참조는 관리자·파트장 이상만 될 수 있습니다. 모두 근태면 그대로 두고 안내만 합니다. 비워 두면 지금처럼 직접 고릅니다.</div>
             ${S.apDefaultsDenied ? '<div class="pd-alert warn" style="margin-top:10px;">저장된 기본 결재선을 읽지 못했습니다(규칙 게시 전일 수 있음).</div>' : ''}
             <div class="ap-line" style="margin-top:12px;">${names.map((n, i) => {
                 const taken = new Set(names.filter((x, j) => j !== i && x));

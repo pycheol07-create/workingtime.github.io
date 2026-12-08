@@ -16,13 +16,13 @@
 //   재제출하면 step 0·stamps 비움(이력엔 남음). 회수는 아무도 승인 안 했을 때만.
 //   옛 문서(approverName·approverEmail 한 명, approverStamp)는 approversOf·stampsOf 로 1명 결재선처럼 읽는다.
 //   옛 문서의 결재는 옛 모양(approverStamp)으로 쓰고, 작성자가 고치거나 다시 내면 새 모양(approvers…)으로 바뀐다.
-// 2026-11-09 참조자: ccs [{name, email}] 0~5명 + ccEmails(쿼리용). 후보는 재직 관리자(작성자·결재자 제외), 제출 뒤 읽기·인쇄만.
-//   임시저장·반려 재작성 때만 바꾼다. 관리자라 읽을 수 있으므로 읽기 규칙은 그대로이고, actionsFor 도 참조 여부를 보지 않는다(관리자 권한을 줄이지 않는다).
+// 2026-11-09 참조자: ccs [{name, email}] 0~5명 + ccEmails(쿼리용). 후보는 재직 관리자(2026-12-08~ 관리자·파트장 이상, 작성자·결재자 제외), 제출 뒤 읽기·인쇄만.
+//   임시저장·반려 재작성 때만 바꾼다. 2026-12-08 부터 참조자는 관리자가 아닐 수 있어 읽기 규칙(제출 뒤)·actionsFor(print·wehago)가 참조 여부를 본다.
 // 2026-11-12 제출 후 수정: 결재 대기(submitted) 문서를 작성자가 회수 없이 고친다(buildEditSubmit — 이력 act 'edit').
 //   승인한 사람이 있어도 되고, 그때는 도장을 지우고 1차부터 다시(step 0·stamps 비움, 기안 도장·submittedAt 새로). 첨부는 못 바꾼다(규칙·Storage).
 //   결재 의견(decision)은 기록이라 남긴다. 회수는 지금처럼 아무도 승인 안 했을 때만.
 // 2026-11-12 기본 결재선: ApprovalSettings/defaults.line(명단 이름 1~3명, 관리자가 양식 관리에서 정함) → autoLine 이
-//   결재자 후보로 바꾸고, 기안하는 날 날짜 근태가 있는 사람은 참조로 옮긴다(참조 후보 = 관리자만). 결재선이 비게 되면 옮기지 않고 안내만.
+//   결재자 후보로 바꾸고, 기안하는 날 날짜 근태가 있는 사람은 참조로 옮긴다(참조 후보 = 결재자 후보와 같음, 2026-12-08). 결재선이 비게 되면 옮기지 않고 안내만.
 
 import { positionOf } from './member-title.js?v=9a5f2a824905-0bafbd16';
 
@@ -347,7 +347,7 @@ export function actionsFor(d, email, isAdmin) {
     if (d.status === 'approved' && (isAdmin || assigned || inCc(d, email))) out.push('wehago');
     // 관리자는 누구 문서든 상태와 상관없이 삭제(규칙과 같음, 2026-11-10 사용자 결정 — 이력·의견·첨부도 같이 사라짐)
     if (isAdmin && !ownDraft) out.push('delete');
-    if (mine || isAdmin || (assigned && d.status !== 'draft')) out.push('print');
+    if (mine || isAdmin || ((assigned || inCc(d, email)) && d.status !== 'draft')) out.push('print');   // 참조자 인쇄(2026-12-08 — 참조가 관리자 밖으로)
     return out;
 }
 
@@ -410,7 +410,8 @@ export function checkApprovers(list, selfEmail) {
 const needApprovers = (ap, m) => { const e = checkApprovers(ap, m.email); if (e.length) throw new Error(e[0]); };
 // 참조자 정리 — 결재선과 같은 모양
 export const cleanCcs = (list) => cleanApprovers(list);
-/** 참조자 검사 — 오류 문장 목록(비어도 된다, 선택 사항). 5명까지, 본인·결재자 아님, 같은 사람 두 번 안 됨. cfg 를 주면 지금 후보(재직 관리자)인지도 본다. */
+export const CC_PLAIN_BUDGET = 6;   // 결재선 인원 + 관리자 아닌 참조자 수 상한(규칙 식 한도, checkCcs)
+/** 참조자 검사 — 오류 문장 목록(비어도 된다, 선택 사항). 5명까지, 본인·결재자 아님, 같은 사람 두 번 안 됨. cfg 를 주면 지금 후보(재직 관리자·파트장 이상)인지도 본다. */
 export function checkCcs(list, selfEmail, approvers = [], cfg = null) {
     const cc = cleanCcs(list);
     const self = lower(selfEmail);
@@ -422,7 +423,11 @@ export function checkCcs(list, selfEmail, approvers = [], cfg = null) {
     if (cc.some(a => line.has(a.email))) err.push('결재자는 참조자로 함께 지정할 수 없습니다.');
     if (cfg) {
         const ok = new Set(ccCandidates(cfg, '', self).map(c => c.email));
-        if (cc.some(a => a.email !== self && !ok.has(a.email))) err.push('재직 중인 관리자만 참조자로 지정할 수 있습니다.');
+        if (cc.some(a => a.email !== self && !ok.has(a.email))) err.push('재직 중인 관리자·파트장 이상만 참조자로 지정할 수 있습니다.');
+        // 규칙 식 한도(1000) — 관리자가 아닌 참조자는 사람마다 직책까지 봐서 비싸다. 결재선 + 관리자 아닌 참조 ≤ 6 (2026-12-08 측정: 결재선 3 + 직책 4 + 관리자 1 거부 — 규칙테스트.js 경계 조합)
+        const roles = cfg.memberRoles || {};
+        const plain = cc.filter(a => roles[a.email] !== 'admin').length;
+        if (plain && line.size + plain > CC_PLAIN_BUDGET) err.push(`결재자가 ${line.size}명이면 관리자가 아닌 참조자는 ${Math.max(0, CC_PLAIN_BUDGET - line.size)}명까지입니다.`);
     }
     return err;
 }
@@ -739,10 +744,10 @@ export function approverCandidates(cfg, selfName, selfEmail) {
     return out.sort((a, b) => (b._r - a._r) || a.name.localeCompare(b.name, 'ko')).map(({ _r, ...x }) => x);
 }
 
-/** 참조자 후보 — 결재자 후보 중 관리자(memberRoles admin)만. 재직·본인 제외·이메일 칸 빈칸 없음 조건은 결재자 후보와 같다(규칙 apCcAt 과 같은 뜻). */
+/** 참조자 후보 — 결재자 후보와 같다(관리자 또는 직책 파트장·부팀장·팀장, 재직, 본인 아님). 2026-12-08 관리자만 → 결재자 후보와 같게(사용자 결정).
+ *  규칙 apCcOne 과 같은 조건. */
 export function ccCandidates(cfg, selfName, selfEmail) {
-    const roles = (cfg && cfg.memberRoles) || {};
-    return approverCandidates(cfg, selfName, selfEmail).filter(c => roles[c.email] === 'admin');
+    return approverCandidates(cfg, selfName, selfEmail);
 }
 
 // ── 기본 결재선(2026-11-12) ──
@@ -878,7 +883,7 @@ export function addLineCandidates(d, cfg) {
     const used = new Set([...approversOf(d), ...ccsOf(d)].map(a => a.email));
     return approverCandidates(cfg, d && d.authorName, d && d.authorEmail).filter(c => !used.has(c.email));
 }
-/** 참조로 더 넣을 수 있는 사람 — 참조 후보(재직 관리자, 작성자 기준) 중 결재선·참조에 없는 사람. */
+/** 참조로 더 넣을 수 있는 사람 — 참조 후보(재직 관리자·파트장 이상, 작성자 기준) 중 결재선·참조에 없는 사람. */
 export function addCcCandidates(d, cfg) {
     const used = new Set([...approversOf(d), ...ccsOf(d)].map(a => a.email));
     return ccCandidates(cfg, d && d.authorName, d && d.authorEmail).filter(c => !used.has(c.email));
