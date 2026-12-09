@@ -3,12 +3,12 @@
 //  - renderPredictionTab: 실적 예측 탭 (차트/KPI)
 //  - renderForecastTab: 업무 예상 탭 (시뮬레이션·요약 카드)
 
-import { predictFutureTrends } from './analysis-logic.js?v=ad17bad984b3-0bfe0ae3';
+import { predictFutureTrends } from './analysis-logic.js?v=57ac82db966c-7bdf1161';
 import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=f4510a2beaa7-2b6d8a03';
+import { getSubscribedDate } from './app-sync.js?v=b96ed2097f3d-2b6d8a03';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=0469e72b3b04-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=f263dad34240-f7bc18da';
@@ -40,7 +40,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=f4510a2beaa7-05c81804';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=b96ed2097f3d-05c81804';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -6590,7 +6590,12 @@ const updateKPICards = (prediction, trend, daysToPredict) => {
             const revColor = revFactorPct >= 0 ? 'text-red-500' : 'text-blue-500';
             const delColor = delFactorPct >= 0 ? 'text-red-500' : 'text-blue-500';
             
-            elErrorText.innerHTML = `최근 14일 오차율을 분석하여 예측치에 <br/>매출 <strong class="${escapeHtml(revColor)}">${escapeHtml(revFactorPct > 0 ? '+'+revFactorPct : revFactorPct)}%</strong>, 배송 <strong class="${escapeHtml(delColor)}">${escapeHtml(delFactorPct > 0 ? '+'+delFactorPct : delFactorPct)}%</strong> 자동 보정 반영됨.`;
+            const shift = today.levelShiftDel;
+            // 급변 감지(2026-12-10)면 배송은 14일 보정 대신 최근 2근무일 수준으로 예측한다 — 문구도 그걸 말한다
+            const delPart = shift
+                ? `배송은 최근 2근무일이 크게 <strong class="${shift.dir === 'down' ? 'text-blue-500' : 'text-red-500'}">${shift.dir === 'down' ? '줄어' : '늘어'}</strong> 최근 수준(요일 평균의 ${escapeHtml(String(Math.round(shift.factor * 100)))}%)으로 예측함.`
+                : `배송 <strong class="${escapeHtml(delColor)}">${escapeHtml(delFactorPct > 0 ? '+'+delFactorPct : delFactorPct)}%</strong> 자동 보정 반영됨.`;
+            elErrorText.innerHTML = `최근 14일 오차율을 분석하여 예측치에 <br/>매출 <strong class="${escapeHtml(revColor)}">${escapeHtml(revFactorPct > 0 ? '+'+revFactorPct : revFactorPct)}%</strong>${shift ? ' 자동 보정 반영됨.<br/>' : ', '}${delPart}`;
         }
     }
 
@@ -6656,8 +6661,10 @@ const updateKPICards = (prediction, trend, daysToPredict) => {
 
     if (elDelTrend && trend) {
         const factor = trend.deliveryFactor;
+        const shift = trend.deliveryShift;
         let trendText = '보합세 유지 중', color = 'text-blue-500';
-        if (factor > 1.05) { trendText = `최근 배송량 증가 추세`; color = 'text-red-500'; }
+        if (shift) { trendText = shift.dir === 'down' ? '최근 배송량 급감 — 최근 수준으로 예측' : '최근 배송량 급증 — 최근 수준으로 예측'; color = shift.dir === 'down' ? 'text-blue-500' : 'text-red-500'; }
+        else if (factor > 1.05) { trendText = `최근 배송량 증가 추세`; color = 'text-red-500'; }
         else if (factor < 0.95) { trendText = `최근 배송량 감소 추세`; color = 'text-blue-500'; }
         elDelTrend.innerHTML = `<span class="${escapeHtml(color)} font-bold">${escapeHtml(trendText)}</span>`;
     }

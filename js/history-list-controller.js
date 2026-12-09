@@ -6,17 +6,17 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, getWeekOfYear, getAllTaskKeys, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { augmentHistoryWithPersistentLeave } from './history-enricher.js?v=c341849aeebc-c768d8df';
 import { fetchAllHistoryData, refreshRecentHistory, syncTodayToHistory, getDailyDocRef, selfHealRecentHistory, historyLoadFailed,
-         fetchPlannedData, getPlannedQuantitiesForDate, getUpcomingPlannedDateStrings, clearLocalCache, isDayClosedOnServer } from './history-data-manager.js?v=f4510a2beaa7-05c81804';
-import { checkMissingQuantities } from './analysis-logic.js?v=ad17bad984b3-0bfe0ae3';
+         fetchPlannedData, getPlannedQuantitiesForDate, getUpcomingPlannedDateStrings, clearLocalCache, isDayClosedOnServer } from './history-data-manager.js?v=b96ed2097f3d-05c81804';
+import { checkMissingQuantities } from './analysis-logic.js?v=57ac82db966c-7bdf1161';
 import { historyDotState } from './lib/history-dot.js?v=de7b25f4e5a2-7a530696';
-import { startPlannedAutosave, flushPlannedAutosave, startPlannedLive, stopPlannedLive } from './planned-autosave.js?v=b42fa9bf814f-4b829cba';
-import { renderQuantityModalInputs, applyPlannedPrefill } from './ui.js?v=f4510a2beaa7-a84d3554';
+import { startPlannedAutosave, flushPlannedAutosave, startPlannedLive, stopPlannedLive } from './planned-autosave.js?v=0f8c6f9be7d5-4b829cba';
+import { renderQuantityModalInputs, applyPlannedPrefill } from './ui.js?v=b96ed2097f3d-a84d3554';
 import { plannedPrefill, doneTasksOf } from './lib/planned-prefill.js?v=585777796ac6-3504c033';
 import { aliasNameMap, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { changedQuantities, changedZeroList } from './lib/history-merge.js?v=f882da56f066-3d3139d2';
 import { histEditOk } from './history-perm.js?v=a679518a352c-de6b3da0';
 import { getIncomingQtyByDateFromCache } from './widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
-import { getAutoQuantitiesForDate, getTransmitQuantitiesForDate, ensureMibalHistory } from './ui-history-prediction.js?v=f4510a2beaa7-5e233dfe';
+import { getAutoQuantitiesForDate, getTransmitQuantitiesForDate, ensureMibalHistory } from './ui-history-prediction.js?v=b96ed2097f3d-a271b770';
 import { doc, setDoc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 let isRenderingList = false;
@@ -57,7 +57,7 @@ export const retryHistoryLoad = async () => {
         if (historyLoadFailed()) return;   // 또 실패 — 오류 화면은 그대로
         clearPanelLoadErrors();
         const { sectionIdFor } = await import('./history-sections.js?v=253b6cedba06-d3b3a5fd');
-        const { showSection } = await import('./listeners-history-tabs.js?v=fbd3327b5ae2-0260bb9d');
+        const { showSection } = await import('./listeners-history-tabs.js?v=43bab3e25e20-0260bb9d');
         await showSection(sectionIdFor(prevMain, prevSub) || 'insight');
     } catch (e) {
         console.error('이력 다시 시도 실패:', e);

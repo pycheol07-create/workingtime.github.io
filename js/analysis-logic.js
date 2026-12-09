@@ -4,6 +4,7 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { formatDuration, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
 import { channelScope } from './revenue-channels.js?v=553320652df2-c473a26d';
+import { detectLevelShift } from './lib/level-shift.js?v=f6986f954cec-1362e1dc';
 
 /**
  * 누락된 처리량이 있는지 확인하는 함수
@@ -111,7 +112,8 @@ const calcEMA = (dataArray, period) => {
  * @param {Function} valueOf       (dayData) => number
  * @param {number}   margin        예측 구간 폭 (0.10 = ±10%)
  */
-const buildMetricPrediction = (pastData, todayData, todayStr, daysToPredict, valueOf, margin = 0.10) => {
+// 요일 평균(이상치 제거) · 최근 14일 맞춤 배율 · 7/30일 추세 — past 만 보고 만든다
+const baseModel = (pastData, valueOf) => {
     const dowAvg = {};
     for (let dow = 0; dow < 7; dow++) {
         const sameDow = pastData.filter(r => new Date(r.id).getDay() === dow);
@@ -131,9 +133,39 @@ const buildMetricPrediction = (pastData, todayData, todayStr, daysToPredict, val
         if (actual > 0) { sumActual += actual; sumPred += dowAvg[new Date(day.id).getDay()]; }
     });
     const errorFactor = sumPred > 0 ? Math.max(0.85, Math.min(1.15, sumActual / sumPred)) : 1;
+    return { dowAvg, trend, errorFactor };
+};
+
+/**
+ * 급변 감지(2026-12-10, js/lib/level-shift.js) — 최근 2근무일이 같은 쪽으로, 평균 25% 넘게
+ * 예측에서 빗나가면 맞춤 배율 × 추세 대신 쓸 배율을 돌려준다. 아니면 null.
+ * 그날 예측은 그날 이전 기록만으로 다시 계산한다(pastData 가 90일로 잘려 있어 화면과 몇 날 차이 — 판정엔 영향 작음).
+ */
+const levelShiftOf = (pastData, valueOf, dowAvg) => {
+    const recent = [];
+    for (let j = pastData.length - 1; j >= 0 && recent.length < 2; j--) {
+        const actual = valueOf(pastData[j]);
+        if (!(actual > 0)) continue;
+        const m = baseModel(pastData.slice(0, j), valueOf);
+        const dw = new Date(pastData[j].id).getDay();
+        // 앞 근무일과 3일 넘게 떨어졌으면 연휴 뒤 — 밀린 물량이라 판정에서 뺀다
+        let k = j - 1;
+        while (k >= 0 && !(valueOf(pastData[k]) > 0)) k--;
+        const afterBreak = k >= 0 && (new Date(pastData[j].id) - new Date(pastData[k].id)) / 86400000 > 3;
+        recent.push({ actual, predicted: m.dowAvg[dw] * m.errorFactor * m.trend, dowAvg: dowAvg[dw], afterBreak });
+    }
+    return detectLevelShift(recent);
+};
+
+const buildMetricPrediction = (pastData, todayData, todayStr, daysToPredict, valueOf, margin = 0.10, { levelShift = false } = {}) => {
+    const { dowAvg, trend, errorFactor } = baseModel(pastData, valueOf);
+    const shift = levelShift ? levelShiftOf(pastData, valueOf, dowAvg) : null;
+    // 급변이면 모든 날에 같은 배율(바뀐 수준이 이어진다고 본다). 아니면 지금 식 그대로 — 곱하는 순서도 예전과 같게.
+    const predictAt = (avg, i) => shift ? avg * shift.factor
+        : avg * errorFactor * (i === 0 ? trend : 1 + (trend - 1) * Math.max(0.5, (1 - i * 0.05)));
 
     const todayDow = new Date(todayStr).getDay();
-    const todayPredicted = Math.round(Math.max(0, dowAvg[todayDow] * errorFactor * trend));
+    const todayPredicted = Math.round(Math.max(0, predictAt(dowAvg[todayDow], 0)));
     const todayActual = valueOf(todayData);
 
     const labels = [], predicted = [], range = [];
@@ -142,8 +174,7 @@ const buildMetricPrediction = (pastData, todayData, todayStr, daysToPredict, val
 
     for (let i = 1; i <= daysToPredict; i++) {
         const targetDate = new Date(todayDateObj.getTime() + (i * 86400000));
-        const decayTrend = 1 + (trend - 1) * Math.max(0.5, (1 - i * 0.05));
-        const p = Math.round(Math.max(0, dowAvg[targetDate.getDay()] * errorFactor * decayTrend));
+        const p = Math.round(Math.max(0, predictAt(dowAvg[targetDate.getDay()], i)));
 
         labels.push(targetDate.toISOString().slice(5, 10));
         predicted.push(p);
@@ -151,7 +182,7 @@ const buildMetricPrediction = (pastData, todayData, todayStr, daysToPredict, val
         if (i === 1) tomorrow = p;
     }
 
-    return { labels, predicted, range, trend, errorFactor, todayPredicted, todayActual, tomorrow };
+    return { labels, predicted, range, trend, errorFactor, levelShift: shift, todayPredicted, todayActual, tomorrow };
 };
 
 /** 예측에 쓸 과거/오늘 데이터 분리 (최근 90일). 데이터가 7일 미만이면 null. */
@@ -186,7 +217,8 @@ export const predictFutureTrends = (historyData, daysToPredict = 14, scope = nul
     const deliveryOf = sc.deliveryOf;
 
     const rev = buildMetricPrediction(pastData, todayData, todayStr, daysToPredict, revenueOf);
-    const del = buildMetricPrediction(pastData, todayData, todayStr, daysToPredict, deliveryOf);
+    // 급변 감지는 배송 물량에만(과거 기록으로 확인한 것이 국내배송뿐이다)
+    const del = buildMetricPrediction(pastData, todayData, todayStr, daysToPredict, deliveryOf, 0.10, { levelShift: true });
     const ord = buildMetricPrediction(pastData, todayData, todayStr, daysToPredict, orderCountOf);
 
     const displayHist = sortedData.slice(-30);
@@ -215,7 +247,8 @@ export const predictFutureTrends = (historyData, daysToPredict = 14, scope = nul
                 actualDel: del.todayActual,
                 actualOrd: ord.todayActual,
                 errorFactorRev: rev.errorFactor,
-                errorFactorDel: del.errorFactor
+                errorFactorDel: del.errorFactor,
+                levelShiftDel: del.levelShift
             },
             tomorrow: {
                 revenue: rev.tomorrow,
@@ -226,6 +259,7 @@ export const predictFutureTrends = (historyData, daysToPredict = 14, scope = nul
         trend: {
             revenueFactor: rev.trend,
             deliveryFactor: del.trend,
+            deliveryShift: del.levelShift,
             orderCountFactor: ord.trend
         }
     };
