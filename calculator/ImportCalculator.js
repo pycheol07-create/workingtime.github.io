@@ -17,8 +17,11 @@ const ImportToggleFieldset = ({ label, name, value, options, onChange }) => (
     </fieldset>
 );
 
-const ImportCalculator = ({ exchangeRates, onRateChange, customsInfo, onCustomsReset }) => {
+const ImportCalculator = ({ exchangeRates, onRateChange, customsInfo, onCustomsReset, onRateCommit, rateShareInfo }) => {
     const formRef = React.useRef(null);
+    // 고정환율 공용(2026-12-09, app.js) — 칸 아래 한 줄(충돌·저장 실패)과 세 칸 아래 공용 여부 한 줄
+    const rateNote = (k) => (rateShareInfo && rateShareInfo.notes && rateShareInfo.notes[k]
+        ? <p className="mt-1 text-xs font-semibold text-amber-700" data-k="rate-share-note">{rateShareInfo.notes[k]}</p> : null);
     const { settings } = React.useContext(SettingsContext);
     
     const { liveRates, rateStatus } = useLiveRates();     // LiveRateDisplay.js — 탭끼리 한 번만 부른다
@@ -222,9 +225,10 @@ const ImportCalculator = ({ exchangeRates, onRateChange, customsInfo, onCustomsR
                             
                             {exchangeRates.mode === 'fixed' ? (
                                 <>
-                                    <InputControl label="원-달러 환율" id="imp-rate-usdKrw" name="usdKrw" value={exchangeRates.usdKrw} onChange={(e) => onRateChange('usdKrw', e.target.value)} unit="원/달러" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} />
-                                    <InputControl label="원-위안 환율" id="imp-rate-cnyKrw" name="cnyKrw" value={exchangeRates.cnyKrw} onChange={(e) => onRateChange('cnyKrw', e.target.value)} unit="원/위안" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} />
-                                    <InputControl label="위안-달러 환율" id="imp-rate-usdCny" name="usdCny" value={exchangeRates.usdCny} onChange={(e) => onRateChange('usdCny', e.target.value)} unit="달러/위안" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} />
+                                    <InputControl label="원-달러 환율" id="imp-rate-usdKrw" name="usdKrw" value={exchangeRates.usdKrw} onChange={(e) => onRateChange('usdKrw', e.target.value)} onBlur={() => onRateCommit && onRateCommit('usdKrw')} unit="원/달러" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} hint={rateNote('usdKrw')} />
+                                    <InputControl label="원-위안 환율" id="imp-rate-cnyKrw" name="cnyKrw" value={exchangeRates.cnyKrw} onChange={(e) => onRateChange('cnyKrw', e.target.value)} onBlur={() => onRateCommit && onRateCommit('cnyKrw')} unit="원/위안" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} hint={rateNote('cnyKrw')} />
+                                    <InputControl label="위안-달러 환율" id="imp-rate-usdCny" name="usdCny" value={exchangeRates.usdCny} onChange={(e) => onRateChange('usdCny', e.target.value)} onBlur={() => onRateCommit && onRateCommit('usdCny')} unit="달러/위안" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} hint={rateNote('usdCny')} />
+                                    {rateShareInfo && rateShareInfo.text && <p className="text-xs font-semibold text-emerald-700" data-k="rate-share-info">※ {rateShareInfo.text}</p>}
                                     <p className="text-xs text-gray-500">※ 환율 칸은 통관비 탭과 같은 값입니다.</p>
                                     <div>
                                         <label className="block text-xs font-medium text-gray-500 mb-1">현재 실시간 환율 (참고용)</label>

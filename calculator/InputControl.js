@@ -43,11 +43,11 @@ const OptionFixNotice = ({ text }) => (text ? (
 // 숫자 칸: type="text" + inputMode="decimal"(휴대폰 숫자 자판, 마우스 휠로 값이 바뀌지 않음).
 //   포커스가 빠지면 천 단위 쉼표로 보이기만 하고(formatThousands), 입력값(value)은 친 글자 그대로다 → 읽을 때 parseNum.
 // id: 같은 name 이 여러 탭에 있으면 따로 준다(label htmlFor) · ariaLabel: 보이는 label 이 없는 칸
-// disabled · hint(칸 아래 안내 — 예: logis 평균 · [평균으로])
+// disabled · hint(칸 아래 안내 — 예: logis 평균 · [평균으로]) · onBlur(선택 — 칸을 벗어날 때, 예: 고정환율 공용 저장)
 // 잘못된 칸 표시(빨간 테두리) — calc-d.css 의 #calc-root 입력칸 테두리 규칙(ID 명시도)을 이기도록 인라인 스타일. 설정 화면도 같이 쓴다.
 const BAD_INPUT_STYLE = { borderColor: 'var(--c-risk, #C9808A)', boxShadow: '0 0 0 1px var(--c-risk, #C9808A)' };
 
-const InputControl = ({ label, name, value, onChange, unit, placeholder, icon, onKeyDown, type = "text", hint, disabled, ariaLabel, id }) => {
+const InputControl = ({ label, name, value, onChange, unit, placeholder, icon, onKeyDown, type = "text", hint, disabled, ariaLabel, id, onBlur }) => {
   const [focused, setFocused] = React.useState(false);
   const inputId = id || name;
   const isNumText = type === "text";
@@ -88,7 +88,7 @@ const InputControl = ({ label, name, value, onChange, unit, placeholder, icon, o
           onChange={onChange}
           onKeyDown={onKeyDown}
           onFocus={handleFocus}
-          onBlur={() => setFocused(false)}
+          onBlur={(e) => { setFocused(false); if (onBlur) onBlur(e); }}
           placeholder={placeholder || "0"}
           disabled={!!disabled}
           aria-label={ariaLabel || undefined}

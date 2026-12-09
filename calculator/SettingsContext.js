@@ -23,11 +23,16 @@ const backupBeforeShared = () => {
 // 공용 설정에서 빼는 칸(logis 평균 자동값) — js/lib/calc-settings.js AUTO_KEYS 와 같게
 const AUTO_CUSTOMS_KEYS = ['defaultUnitPrice', 'defaultQuantityPerBox', 'defaultWeightPerBox'];
 
+// 공용 설정 중 설정 화면 밖에서 다루는 분류 — 고정환율 3칸(rates, 2026-12-09)은 app.js 가 탭 환율 칸에 얹는다.
+//   appSettings 에 넣지 않는다(중복 저장·설정 화면이 안 고친 칸을 '바뀜' 으로 보는 것 방지).
+const NOT_IN_SETTINGS = ['rates'];
+
 // 지금 설정에 공용 값을 얹는다(js/lib/calc-settings.js applyShared 와 같은 규칙 — Babel 파일이라 import 를 못 해 옮겨 둠)
 const applySharedSettings = (current, shared) => {
     const next = JSON.parse(JSON.stringify(current));
     if (!shared || typeof shared !== 'object') return next;
     for (const cat of Object.keys(shared)) {
+        if (NOT_IN_SETTINGS.includes(cat)) continue;
         const src = shared[cat];
         if (!src || typeof src !== 'object' || Array.isArray(src)) continue;
         if (!next[cat] || typeof next[cat] !== 'object') next[cat] = {};

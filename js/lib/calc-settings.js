@@ -2,7 +2,9 @@
 // 통합계산기 공용 설정 — 순수 함수(브라우저·Firebase 없음). calculator/shared-settings.js 가 쓰고 tests/calc-settings.test.js 가 본다.
 //
 // 공용 문서 artifacts/team-work-logger-v2/persistent_data/calculatorSettings
-//   { settings: {common, import, customs, warehouse, shipping}   ← 통관비 기본값 3개(AUTO_KEYS)는 넣지 않는다(logis 평균 자동값)
+//   { settings: {common, import, customs, warehouse, shipping, rates}   ← 통관비 기본값 3개(AUTO_KEYS)는 넣지 않는다(logis 평균 자동값)
+//       rates = {usdKrw, cnyKrw, usdCny} (number) — 계산기 탭의 고정환율 3칸(2026-12-09 팀 공용). 설정 화면이 아니라 탭 칸에서 고친다.
+//       고정/실시간(mode)·관세청 고시환율(customs)은 공용이 아니다(PC별 localStorage appExchangeRatesData).
 //     meta:     {common: {docsFee: {at, by}}, …}                 ← 칸마다 마지막 변경
 //     history:  [{at, by, key, label, before, after}, …]         ← 최근 순, HISTORY_MAX 건
 //     rev, updatedAt, updatedBy }
@@ -13,6 +15,18 @@
 export const AUTO_KEYS = ['defaultUnitPrice', 'defaultQuantityPerBox', 'defaultWeightPerBox'];   // customs 안
 export const HISTORY_MAX = 300;
 export const INITIAL_KEY = '*';
+
+// 고정환율 공용 칸(settings.rates) — 유한한 양수 number 만 남긴다(문자열·0·음수·NaN 은 버림). 모르는 키도 버린다.
+export const RATE_KEYS = ['usdKrw', 'cnyKrw', 'usdCny'];
+export const cleanRates = (obj) => {
+    const out = {};
+    if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) return out;
+    for (const k of RATE_KEYS) {
+        const v = obj[k];
+        if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[k] = v;
+    }
+    return out;
+};
 
 // 사람이 읽는 이름 — 설정 화면(calculator/AdminPage.js)의 탭·칸 이름과 맞춘다. 없는 키는 키 그대로 보인다.
 export const SETTING_LABELS = {
@@ -37,6 +51,9 @@ export const SETTING_LABELS = {
     'shipping.container20': '선적 옵션 · 20ft 컨테이너',
     'shipping.container40': '선적 옵션 · 40ft 컨테이너',
     'shipping.palletTypes': '선적 옵션 · 파레트 규격',
+    'rates.usdKrw': '고정환율 · 원-달러',
+    'rates.cnyKrw': '고정환율 · 원-위안',
+    'rates.usdCny': '고정환율 · 위안-달러',
 };
 export const labelOf = (key) => (key === INITIAL_KEY ? '처음 이전' : (SETTING_LABELS[key] || key));
 
@@ -156,6 +173,18 @@ export const historyEntries = ({ applied, before, after, at, by, initial }) => {
     return rows.reverse();
 };
 
+// 고정환율(rates.*) 이력은 최근 RATES_HISTORY_MAX 건만 — 칸을 벗어날 때마다 저장되므로 진짜 설정 이력을 밀어내지 않게(2026-12-09)
+export const RATES_HISTORY_MAX = 20;
+/** 최근 순 이력에서 key 가 prefix 로 시작하는 줄은 앞에서 max 건만 남긴다(나머지 줄은 그대로) */
+export const capPrefixHistory = (history, prefix = 'rates.', max = RATES_HISTORY_MAX) => {
+    let n = 0;
+    return (Array.isArray(history) ? history : []).filter(r => {
+        if (!r || typeof r.key !== 'string' || !r.key.startsWith(prefix)) return true;
+        n += 1;
+        return n <= max;
+    });
+};
+
 /** 새 이력(최근 순)을 앞에 붙이고 HISTORY_MAX 건으로 자른다 */
 export const appendHistory = (old, entries, max = HISTORY_MAX) =>
     [...(entries || []), ...(Array.isArray(old) ? old : [])].slice(0, max);
@@ -193,9 +222,9 @@ export const nameForEmail = (cfg, email) => {
 };
 
 /** 공개 사본(calcPublic/settings)에 쓸 내용 — settings(공용 부분 사본)·rev·updatedAt 만. 이름이 든 칸(meta·history·updatedBy)은 버린다. */
-//   허용 목록 — 설정의 상위 분류(calculator/constants.js DEFAULT_SETTINGS 의 5개)만 옮긴다. 그 밖의 키(원본 문서를 통째로
-//   넘기는 실수의 meta·history 등)는 버린다. 통관비 기본값 3개(AUTO_KEYS)는 sharedPart 가 이미 뺀다.
-export const PUBLIC_CATEGORIES = ['common', 'import', 'customs', 'warehouse', 'shipping'];
+//   허용 목록 — 설정의 상위 분류(calculator/constants.js DEFAULT_SETTINGS 의 5개) + 고정환율 rates 만 옮긴다(guest 도 팀 환율을 본다).
+//   그 밖의 키(원본 문서를 통째로 넘기는 실수의 meta·history 등)는 버린다. 통관비 기본값 3개(AUTO_KEYS)는 sharedPart 가 이미 뺀다.
+export const PUBLIC_CATEGORIES = ['common', 'import', 'customs', 'warehouse', 'shipping', 'rates'];
 export const publicMirror = (settings, rev, at) => {
     const part = sharedPart(settings);
     const s = {};

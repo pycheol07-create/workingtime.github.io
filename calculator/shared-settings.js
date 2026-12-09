@@ -11,7 +11,10 @@
 //   모양·저장 규칙: ../js/lib/calc-settings.js
 //
 // 읽기: 로그인하면 한 번 읽어 window.__calcShared 에 두고 'calc-shared-settings' 이벤트로 알린다.
-//   { status: 'loading' | 'ok' | 'empty' | 'signed-out' | 'error', settings, meta, history, error, readOnly }
+//   { status: 'loading' | 'ok' | 'empty' | 'signed-out' | 'error', settings, meta, history, error, readOnly, rates }
+//   rates = cleanRates(settings.rates) — 고정환율 공용 3칸(2026-12-09). 없으면 {}. app.js 가 탭 칸에 얹는다.
+//   다시 읽기: onSnapshot 은 쓰지 않는다 — 탭이 다시 보일 때(visibilitychange) 마지막 읽기에서 60초 지났으면 다시 읽는다
+//     (guest 는 공개 사본만). 받은 값을 고치는 중인 칸에 덮지 않는 것은 app.js 가 맡는다.
 //   'empty' = 공용 문서가 아직 없다(처음 저장하는 사람의 PC 설정으로 시작된다).
 //   readOnly: true = guest(원본 읽기 거부 → 공개 사본). meta·history 는 비어 있다. 사본이 없으면 'empty'.
 //   readOnlyReason: 'guest' | 'perm' | null — 'perm' = 계산기 권한(새 형식은 calculator.view + calculator.edit, 2026-11-30)이 없는 직원(auth-gate.js role 'member-readonly').
@@ -23,7 +26,12 @@
 //     확인 전: { needInitialConfirm: true, applied, settings: null } → 확인받고 confirmedInitial: true 로 다시 부른다
 //   { mode: 'local', reason }   (로그인 안 됨 — 이 PC 에만)
 //   { mode: 'readonly' }        (guest — 쓰기를 시도하지 않는다. 설정 화면이 저장 버튼을 막아 두므로 보통 오지 않는다)
+//   opts.noInitial: 공용 문서 자체가 없으면(처음 이전) 쓰지 않고 { mode: 'local', reason: '공용 설정 없음' } (고정환율 저장용)
 //   실패하면 예외(공용에는 아무것도 안 씀).
+// 고정환율 저장: window.__calcSharedSaveRates(baseRates, localRates) → Promise
+//   save({rates: base}, {rates: local}, {noInitial: true}) 를 감싼다. 공용에 rates 가 아직 없으면 base 를 {} 로 넘겨 3칸이 한 번에 들어간다.
+//   { mode: 'shared', rates, applied: ['usdKrw', …], conflicts: [{field, remote, mine}] } — 충돌(남이 먼저 바꾼 칸)은 남의 값이 rates 에 있다
+//   그 밖은 save 결과 그대로({ mode: 'local' | 'readonly', … }). 실패는 예외.
 //   runTransaction 으로 읽고-비교-쓰기: 그사이 다른 사람이 바꾼 칸은 덮지 않고 conflicts 로 돌려준다.
 //   같은 트랜잭션에서 공개 사본도 쓴다(읽기 둘을 먼저 하고 그다음 쓰기 — Firestore 트랜잭션 규칙).
 //   rev = 원본 문서의 rev(저장마다 +1, 이 파일이 처음부터 써 온 칸). 사본 rev 는 원본 rev 와 같게 둔다.
@@ -32,8 +40,8 @@ import { db, auth } from './firebase-init.js?v=7663f422f4f2-68a37bf2';
 import { doc, getDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-    planSave, historyEntries, appendHistory, updateMeta, nameForEmail, labelOf, formatValue, publicMirror
-} from '../js/lib/calc-settings.js?v=0a122999d7c5-537e6e40';
+    planSave, historyEntries, appendHistory, capPrefixHistory, updateMeta, nameForEmail, labelOf, formatValue, publicMirror, cleanRates
+} from '../js/lib/calc-settings.js?v=1a9286110040-7cc62617';
 
 const DOC_PATH = 'artifacts/team-work-logger-v2/persistent_data/calculatorSettings';
 const CONFIG_PATH = 'artifacts/team-work-logger-v2/config/mainConfig';
@@ -47,7 +55,7 @@ function withReadOnly(state) {
 }
 
 const publish = (raw) => {
-    const state = withReadOnly(raw);
+    const state = withReadOnly({ ...raw, rates: cleanRates(raw && raw.settings ? raw.settings.rates : null) });
     window.__calcShared = state;
     try { window.dispatchEvent(new CustomEvent('calc-shared-settings', { detail: state })); } catch (e) { /* 무시 */ }
 };
@@ -57,6 +65,8 @@ publish({ status: 'loading', settings: null, meta: null, history: [], error: nul
 let seq = 0;
 const nameCache = { uid: null, name: null };
 let guestMode = false;      // 마지막 읽기에서 원본이 거부됐나(guest) — 로그인이 바뀌면 다시 정한다
+let lastLoadAt = 0;         // 마지막 읽기를 시작한 때(ms) — 탭이 다시 보일 때 60초 지났으면 다시 읽는다
+const RELOAD_AFTER_MS = 60 * 1000;
 
 // 로그인 게이트(auth-gate.js)가 guest 로 통과시켰거나, 원본 읽기가 거부됐으면 guest
 const isGuest = () => guestMode || !!(window.__calcAuth && window.__calcAuth.role === 'guest');
@@ -92,7 +102,7 @@ async function syncMirror() {
 }
 
 // guest — 공개 사본을 읽어 보기 전용으로 게시
-async function loadPublic(my) {
+async function loadPublic(my, quiet = false) {
     try {
         const snap = await getDoc(doc(db, PUBLIC_PATH));
         if (my !== seq) return;
@@ -105,12 +115,14 @@ async function loadPublic(my) {
     } catch (e) {
         if (my !== seq) return;
         console.warn('공용 계산기 설정(공개 사본) 읽기 실패:', e && e.code ? e.code : e);
+        if (quiet && window.__calcShared && window.__calcShared.status === 'ok') return;   // 다시 읽기 실패 — 정상 상태 그대로
         publish({ status: 'error', settings: null, meta: null, history: [], error: errText(e), readOnly: true });
     }
 }
 
-async function load(user) {
+async function load(user, quiet = false) {
     const my = ++seq;
+    lastLoadAt = Date.now();
     if (!db || !auth) { publish({ status: 'error', settings: null, meta: null, history: [], error: 'Firebase 초기화 실패', readOnly: false }); return; }
     if (!user) { guestMode = false; publish({ status: 'signed-out', settings: null, meta: null, history: [], error: null, readOnly: false }); return; }
     try {
@@ -133,6 +145,8 @@ async function load(user) {
             return;
         }
         console.warn('공용 계산기 설정 읽기 실패:', e && e.code ? e.code : e);
+        // 탭에 돌아와 다시 읽다(quiet) 실패하면 이미 정상(ok)이던 상태를 그대로 둔다 — 화면이 '읽지 못함'으로 내려가지 않게
+        if (quiet && window.__calcShared && window.__calcShared.status === 'ok') return;
         publish({ status: 'error', settings: null, meta: null, history: [], error: errText(e), readOnly: false });
     }
 }
@@ -162,6 +176,10 @@ async function save(base, local, opts = {}) {
         const d = snap.exists() ? (snap.data() || {}) : {};
         const remote = (d.settings && typeof d.settings === 'object') ? d.settings : null;
         const plan = planSave({ remote, base, local });
+        if (plan.initial && opts.noInitial) {                // 공용 문서 자체가 없다 — 고정환율 저장으로는 처음 이전을 하지 않는다
+            out = { mode: 'local', reason: '공용 설정 없음' };
+            return;
+        }
         const conflicts = plan.conflicts.map(c => ({ ...c, label: labelOf(c.key), remoteText: formatValue(c.remote) }));
         // 처음 이전: 바뀐 칸이 없어도(이 PC 설정 그대로를 팀 기준으로) 만든다 — 단 확인(opts.confirmedInitial)을 받은 뒤에만 쓴다
         if (plan.initial && !opts.confirmedInitial) {
@@ -176,7 +194,7 @@ async function save(base, local, opts = {}) {
         const at = new Date().toISOString();
         const before = remote || plan.next;                   // 처음 이전이면 '이전 값' 은 이 사람의 화면을 열 때 값
         const rows = historyEntries({ applied: plan.applied, before: plan.initial ? base : before, after: plan.next, at, by, initial: plan.initial });
-        const history = appendHistory(d.history, rows);
+        const history = appendHistory(capPrefixHistory([...rows, ...(Array.isArray(d.history) ? d.history : [])]), []);
         const meta = updateMeta(d.meta, plan.applied, at, by);
         const rev = (Number(d.rev) || 0) + 1;
         tx.set(ref, { settings: plan.next, meta, history, rev, updatedAt: at, updatedBy: by });
@@ -193,7 +211,32 @@ async function save(base, local, opts = {}) {
     return out;
 }
 
+// 고정환율 3칸만 저장 — 다른 분류는 base·local 에 없으므로 planSave 가 건드리지 않는다
+async function saveRates(baseRates, localRates) {
+    const res = await save({ rates: cleanRates(baseRates) }, { rates: cleanRates(localRates) }, { noInitial: true });
+    if (!res || res.mode !== 'shared') return res || { mode: 'local', reason: '알 수 없음' };
+    const isRate = (key) => typeof key === 'string' && key.startsWith('rates.');
+    return {
+        mode: 'shared',
+        rates: cleanRates(res.settings && res.settings.rates),
+        applied: (res.applied || []).filter(a => isRate(a.key)).map(a => a.key.slice(6)),
+        conflicts: (res.conflicts || []).filter(c => isRate(c.key)).map(c => ({ field: c.key.slice(6), remote: c.remote, mine: c.mine })),
+    };
+}
+
+// 탭이 다시 보일 때 — 마지막 읽기에서 60초 지났으면 다시 읽는다(guest 는 공개 사본만)
+function reloadIfStale() {
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - lastLoadAt < RELOAD_AFTER_MS) return;
+    const user = auth ? auth.currentUser : null;
+    if (!db || !user) return;
+    if (guestMode) { lastLoadAt = Date.now(); loadPublic(++seq, true); return; }
+    load(user, true);
+}
+document.addEventListener('visibilitychange', reloadIfStale);
+
 window.__calcSharedSave = save;
+window.__calcSharedSaveRates = saveRates;
 window.__reloadCalcShared = () => load(auth ? auth.currentUser : null);
 
 if (auth) onAuthStateChanged(auth, (user) => { nameCache.uid = null; guestMode = false; load(user); });

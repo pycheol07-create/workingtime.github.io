@@ -2,7 +2,10 @@
 // 2026-10-16 UX: 입력 순서(기준 → 수량·단가·입수·무게 → 관세 → 컨테이너 → 수수료 → 환율(접힘)),
 //   결과 대표 숫자 = 개당 최종 원가, 고시환율 빈칸이면 결과 대신 안내, 휴대폰 하단 요약 바. 계산식은 그대로.
 
-const CustomsCalculator = ({ exchangeRates, onRateChange, isActive, customsInfo, onCustomsReset }) => {
+const CustomsCalculator = ({ exchangeRates, onRateChange, isActive, customsInfo, onCustomsReset, onRateCommit, rateShareInfo }) => {
+    // 고정환율 공용(2026-12-09, app.js) — 칸 아래 한 줄(충돌·저장 실패)과 세 칸 아래 공용 여부 한 줄
+    const rateNote = (k) => (rateShareInfo && rateShareInfo.notes && rateShareInfo.notes[k]
+        ? <p className="mt-1 text-xs font-semibold text-amber-700" data-k="rate-share-note">{rateShareInfo.notes[k]}</p> : null);
       const formRef = React.useRef(null);
       const resultRef = React.useRef(null);
       const { settings, defaultsStatus, defaultsMeta } = React.useContext(SettingsContext);
@@ -366,7 +369,6 @@ const CustomsCalculator = ({ exchangeRates, onRateChange, isActive, customsInfo,
         lines.push(`수수료: ${calcCopyNum(formData.commissionValue)} ${formData.commissionType === 'percentage' ? '%' : '원/개'}`);
         lines.push(rateSummaryText(currentRates.customs, currentRates.usdKrw, rateState, customsInfo && customsInfo.source));
         lines.push('');
-        if (results.costPerItem > 0) lines.push(`개당 최종 원가: ${formatCurrency(results.costPerItem)}`);
         lines.push(`통관 부대비용 (상품가 제외): ${formatCurrency(results.totalCost)}`);
         lines.push(`  · 해운비: ${formatCurrency(results.oceanFreightKRW)}`);
         if (results.commissionAmountKRW > 0) lines.push(`  · 수수료: ${formatCurrency(results.commissionAmountKRW)}`);
@@ -376,6 +378,7 @@ const CustomsCalculator = ({ exchangeRates, onRateChange, isActive, customsInfo,
         lines.push(`  · CO발급비: ${formatCurrency(results.coFee)}`);
         lines.push(`총 상품가: ${formatCurrency(results.totalProductPriceKRW)} (${formatCurrency(results.totalProductPriceUSD, 'USD')})`);
         lines.push(`총 비용 (상품가 포함): ${formatCurrency(totalWithGoods)}`);
+        if (results.costPerItem > 0) lines.push(`개당 최종 원가: ${formatCurrency(results.costPerItem)}`);
         lines.push(`박스 ${formatNumber(results.totalBoxes, '박스', 0).trim()} · 총 무게 ${formatNumber(results.totalWeight, 'kg').trim()} · ${formatNumber(results.cbm, 'CBM', 3).trim()}`);
         return lines.join('\n');
       };
@@ -513,9 +516,10 @@ const CustomsCalculator = ({ exchangeRates, onRateChange, isActive, customsInfo,
 
                         {exchangeRates.mode === 'fixed' ? (
                             <>
-                                <InputControl label="원-달러 환율" id="cus-rate-usdKrw" name="usdKrw" value={exchangeRates.usdKrw} onChange={(e) => onRateChange('usdKrw', e.target.value)} unit="원/달러" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} />
-                                <InputControl label="원-위안 환율" id="cus-rate-cnyKrw" name="cnyKrw" value={exchangeRates.cnyKrw} onChange={(e) => onRateChange('cnyKrw', e.target.value)} unit="원/위안" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} />
-                                <InputControl label="위안-달러 환율" id="cus-rate-usdCny" name="usdCny" value={exchangeRates.usdCny} onChange={(e) => onRateChange('usdCny', e.target.value)} unit="달러/위안" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} />
+                                <InputControl label="원-달러 환율" id="cus-rate-usdKrw" name="usdKrw" value={exchangeRates.usdKrw} onChange={(e) => onRateChange('usdKrw', e.target.value)} onBlur={() => onRateCommit && onRateCommit('usdKrw')} unit="원/달러" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} hint={rateNote('usdKrw')} />
+                                <InputControl label="원-위안 환율" id="cus-rate-cnyKrw" name="cnyKrw" value={exchangeRates.cnyKrw} onChange={(e) => onRateChange('cnyKrw', e.target.value)} onBlur={() => onRateCommit && onRateCommit('cnyKrw')} unit="원/위안" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} hint={rateNote('cnyKrw')} />
+                                <InputControl label="위안-달러 환율" id="cus-rate-usdCny" name="usdCny" value={exchangeRates.usdCny} onChange={(e) => onRateChange('usdCny', e.target.value)} onBlur={() => onRateCommit && onRateCommit('usdCny')} unit="달러/위안" icon={<TrendingUpIcon />} onKeyDown={handleKeyDown} hint={rateNote('usdCny')} />
+                                {rateShareInfo && rateShareInfo.text && <p className="text-xs font-semibold text-emerald-700" data-k="rate-share-info">※ {rateShareInfo.text}</p>}
                                 <p className="text-xs text-gray-500">※ 원-달러·원-위안·위안-달러 칸도 수입가 탭과 같은 값입니다.</p>
                                 <div>
                                     <label className="block text-xs font-medium text-gray-500 mb-1">현재 실시간 환율 (참고용)</label>
@@ -547,18 +551,9 @@ const CustomsCalculator = ({ exchangeRates, onRateChange, isActive, customsInfo,
             {results ? (
               <div ref={resultRef} className="bg-white p-6 md:p-8 rounded-2xl border border-slate-200 w-full animate-fade-in-slide-up scroll-mt-28" data-k="customs-result">
                   <div className="text-center mb-4">
-                      {results.costPerItem > 0 ? (
-                        <>
-                          <p className="text-base sm:text-lg text-gray-600">개당 최종 원가</p>
-                          <p className="text-3xl sm:text-5xl font-extrabold text-emerald-600 tracking-tight my-2 break-all" data-k="costPerItem"><AnimatedNumber value={results.costPerItem} formatter={formatCurrency} /></p>
-                        </>
-                      ) : (
-                        <>
-                          {/* 박스기준 메인 = 통관 부대비용(2026-11-17 사용자 요청 — 예전엔 총 비용(상품가 포함)) */}
-                          <p className="text-base sm:text-lg text-gray-600">통관 부대비용 <span className="text-sm text-gray-500">(상품가 제외)</span></p>
-                          <p className="text-3xl sm:text-5xl font-extrabold text-emerald-600 tracking-tight my-2 break-all" data-k="totalCost-main"><AnimatedNumber value={results.totalCost} formatter={formatCurrency} /></p>
-                        </>
-                      )}
+                      {/* 메인 = 통관 부대비용(박스기준 2026-11-17, 상품기준도 2026-12-09 사용자 요청 — 예전 상품기준은 개당 최종 원가) */}
+                      <p className="text-base sm:text-lg text-gray-600">통관 부대비용 <span className="text-sm text-gray-500">(상품가 제외)</span></p>
+                      <p className="text-3xl sm:text-5xl font-extrabold text-emerald-600 tracking-tight my-2 break-all" data-k="totalCost-main"><AnimatedNumber value={results.totalCost} formatter={formatCurrency} /></p>
                   </div>
                   <div className="mb-4">
                       <AppliedRateChip customs={currentRates.customs} usdKrw={currentRates.usdKrw} state={rateState} customsSource={customsInfo && customsInfo.source} />
@@ -568,6 +563,12 @@ const CustomsCalculator = ({ exchangeRates, onRateChange, isActive, customsInfo,
                         <span className="font-semibold text-gray-800">총 비용 <span className="text-xs font-normal text-gray-500">(상품가 포함)</span></span>
                         <span className="font-bold text-gray-900 text-right whitespace-nowrap"><AnimatedNumber value={totalWithGoods} formatter={formatCurrency} /></span>
                     </div>
+                    {results.costPerItem > 0 && (
+                    <div className="flex items-center justify-between gap-2 py-3" data-k="costPerItem">
+                        <span className="font-semibold text-gray-800">개당 최종 원가</span>
+                        <span className="font-bold text-gray-900 text-right whitespace-nowrap"><AnimatedNumber value={results.costPerItem} formatter={formatCurrency} /></span>
+                    </div>
+                    )}
                     <ResultItem label="총 상품가" value={<AnimatedNumber value={results.totalProductPriceKRW} formatter={formatCurrency} />} icon={Icons.Price} />
                     <div className="flex items-center justify-between gap-2 py-3" data-k="totalCost">
                         <span className="font-semibold text-gray-800">통관 부대비용 <span className="text-xs font-normal text-gray-500">(상품가 제외)</span></span>
@@ -616,8 +617,8 @@ const CustomsCalculator = ({ exchangeRates, onRateChange, isActive, customsInfo,
             {isActive && results && !resultInView && ReactDOM.createPortal(
               <button type="button" onClick={scrollToResult} data-k="mobile-summary" aria-label="결과 보기" className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-4 py-3 flex items-center justify-between gap-3 text-left">
                   <span className="min-w-0">
-                      <span className="block text-xs text-gray-500">{results.costPerItem > 0 ? '개당 최종 원가' : '통관 부대비용 (상품가 제외)'}</span>
-                      <span className="block text-lg font-bold text-emerald-600 truncate">{formatCurrency(results.costPerItem > 0 ? results.costPerItem : results.totalCost)}</span>
+                      <span className="block text-xs text-gray-500">통관 부대비용 (상품가 제외)</span>
+                      <span className="block text-lg font-bold text-emerald-600 truncate">{formatCurrency(results.totalCost)}</span>
                   </span>
                   <span className="text-right flex-shrink-0">
                       <span className="block text-xs text-gray-500">총 비용</span>
