@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
     <link rel="stylesheet" href="css/products-d.css?v=98857a18352a-b587a581">
-    <link rel="stylesheet" href="css/ship-d.css?v=c4df2bc460a9-9835a5db">
+    <link rel="stylesheet" href="css/ship-d.css?v=b355841a80b2-2447e4b2">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
 </head>
 <body data-shell="ship">
@@ -54,6 +54,21 @@
                  넓은 화면은 오른쪽 칸(css/ship-d.css .sp-has-side), 좁은 화면은 위쪽 한 줄 요약(누르면 펼침) — 2026-11-25 A안 -->
             <div id="sp-activity" class="pd-alert info sp-activity" role="status" aria-live="polite" hidden></div>
             <div id="sp-quick" class="sp-quick" role="status" hidden></div>
+
+            <!-- 출고요청 초안 만들기(2026-12-10, js/ship-draft-ui.js) — GIP 파일 → 직진배송·에이블리 도착보장 초안 2개. 아래 1·2단계와 따로 돈다 -->
+            <details id="sd-card" class="pd-card pd-card-pad sp-card sd-card" hidden>
+                <summary class="sd-summary"><b>출고요청 초안 만들기</b> <span class="sd-sub">GIP 파일 → 직진배송 · 에이블리 도착보장 초안 2개</span></summary>
+                <div id="sd-drop" class="sp-intake sd-drop">
+                    <div class="sp-intake-title">GIP_통합출고요청_YYYYMMDD.xlsx 를 여기에 놓으세요</div>
+                    <div class="sp-intake-sub">초안 2개를 만들어 고른 폴더에 같이 저장합니다(같은 이름이 있으면 _2). 원본 GIP 파일은 고치지 않습니다.</div>
+                    <div class="sd-btns"><button id="sd-pick" class="d-btn">GIP 파일 고르기</button><button id="sd-save" class="d-btn d-btn-primary" hidden>저장하기</button></div>
+                    <input id="sd-file" type="file" accept=".xlsx" hidden>
+                </div>
+                <div id="sd-status" class="sd-status" aria-live="polite" hidden></div>
+                <ul id="sd-result" class="sd-result"></ul>
+                <ul id="sd-saved" class="sd-saved"></ul>
+                <div class="sd-foot"><span id="sd-folder-name"></span> <button id="sd-folder" class="d-btn d-btn-sm">저장 폴더 바꾸기</button></div>
+            </details>
 
             <section class="pd-card pd-card-pad sp-card sp-main-card">
                 <!-- 2026-11-12 화면 하나로: 파일을 놓으면 직진배송·에이블리와 단계를 알아보고(js/lib/ship-assign.js routeFiles) 칸을 채운 뒤 바로 만든다 -->
@@ -231,7 +246,7 @@
 
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/ship.js?v=ef0d0d48d0b7-b104d17f"></script>
+    <script type="module" src="js/ship.js?v=d9075bc0a393-87955424"></script>
     <script type="module" src="js/page-gate.js?v=a913d5eb35e7-61542127" data-perm-page="ship.platform"></script>
     <script type="module" src="js/app-shell.js?v=adf584420a57-e36ce7bc"></script>
 </body>

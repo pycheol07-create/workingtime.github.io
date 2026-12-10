@@ -41,30 +41,31 @@ import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-she
 import { memberNameFor } from './app-shell-data.js?v=b381a6592005-3d82b2ee';
 import { friendlyFirebaseError, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { resolve, can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';
-import { readBook, headerColumns } from './lib/ship-read.js?v=04fbd537e5b5-8c5bf86d';
-import { zikjinStep1, zikjinStep2, readZikjinMaster, extractZikjinMaster, indexZikjinMaster, MASTER_SHEET } from './lib/ship-zikjin.js?v=04e0b5ccc89f-79e18ba5';
-import { masterPayload, encodeMaster, decodeMaster, chunksToGz, normalizeMeta, planMaster, masterAppText, kstShort, PLAN_TEXT } from './lib/ship-master-app.js?v=cf7a78e81b0f-6523adec';
+import { readBook, headerColumns } from './lib/ship-read.js?v=9772641941be-c8ccce98';
+import { zikjinStep1, zikjinStep2, readZikjinMaster, extractZikjinMaster, indexZikjinMaster, MASTER_SHEET } from './lib/ship-zikjin.js?v=e91f1b7bf357-79e18ba5';
+import { masterPayload, encodeMaster, decodeMaster, chunksToGz, normalizeMeta, planMaster, masterAppText, kstShort, PLAN_TEXT } from './lib/ship-master-app.js?v=90ee884f7363-6523adec';
 import { createMasterFile, MASTER_STATE_TEXT, KEY_MASTER } from './lib/ship-master-file.js?v=35c1dd3425ea-2dfb3377';
-import { ablyStep1, ablyStep2, readAblyRequest } from './lib/ship-ably.js?v=2134773ddee1-1e528704';
-import { zikjinListBytes, ablyBulkBytes, stockXlsBytes, cleanZikjinTemplate, zikjinTemplateProblem, cleanAblyTemplate, ablyTemplateProblem } from './lib/ship-write.js?v=3b3a750a9d4c-433c94e2';
-import { pickingBytes } from './lib/ship-picking.js?v=7fbb85ff9fe6-54495c92';
-import { kstDay, baseDateWarning, targetArea, STOCK_OUT_MSG, PACK_PREFIX, baseDatePart, packageNameBase } from './lib/ship-core.js?v=b3f3a4eb2d9b-669f26a2';
-import { peekBook, classifyPeek, assignFiles, routeFiles, SLOTS, KIND, KIND_LABEL } from './lib/ship-assign.js?v=05d311137089-325cb4df';
+import { ablyStep1, ablyStep2, readAblyRequest } from './lib/ship-ably.js?v=5b8baeff8b73-1e528704';
+import { zikjinListBytes, ablyBulkBytes, stockXlsBytes, cleanZikjinTemplate, zikjinTemplateProblem, cleanAblyTemplate, ablyTemplateProblem } from './lib/ship-write.js?v=d6fca35bc7c9-24966730';
+import { pickingBytes } from './lib/ship-picking.js?v=1903423b1212-54495c92';
+import { kstDay, baseDateWarning, targetArea, STOCK_OUT_MSG, PACK_PREFIX, baseDatePart, packageNameBase } from './lib/ship-core.js?v=3f51c85901fe-2635600f';
+import { peekBook, classifyPeek, assignFiles, routeFiles, SLOTS, KIND, KIND_LABEL } from './lib/ship-assign.js?v=708df4d64cfe-b42e8f10';
 import { openShipStore, isFileRecord, sizeText, savedText, KEY_TEMPLATE, KEY_OUT_DIR, KEY_MASTER_APP, isMasterCache } from './lib/ship-file-store.js?v=991686f633b7-1720d890';
-import { createSaver, mimeOf } from './lib/save-file.js?v=2c1c16b5f8f4-91e54ce4';
+import { createSaver, mimeOf } from './lib/save-file.js?v=bcbfafcc4809-4b712714';
+import { initDraftCard, isGipFile } from './ship-draft-ui.js?v=93917a5d624b-2ad7b5c0';
 import { normalizeSettings, validateEdit, settingsWrite, parseLimit, activeRuleCount, MAX_RULES } from './lib/ship-settings.js?v=b885b4c6fd0c-eec03030';
 import { flowState, foldState, modeView, loadMode, tabForMode, MODE_STORE_KEY, MODE_LABEL } from './lib/ship-flow.js?v=97909419b826-5ee302fe';
-import { summarizeRun, fileSummary, SUMMARY_MAX_BYTES } from './lib/ship-summary.js?v=e897c935b0b1-1fc730e3';
-import { madeKey, loadMade, findMade, recordMade, madeConfirmText, MADE_STORE_KEY } from './lib/ship-made.js?v=0ea82a41a9ac-2e93b69b';
-import { gridOf, comparePairs } from './lib/ship-compare.js?v=8d484ce444b2-05433acc';
-import { batchKeyOf, codeTotals, freshKey, sha256Hex, LEGACY } from './lib/ship-batch.js?v=19e98fbb8b89-d34e4564';
+import { summarizeRun, fileSummary, SUMMARY_MAX_BYTES } from './lib/ship-summary.js?v=3cc7c142974a-1fc730e3';
+import { madeKey, loadMade, findMade, recordMade, madeConfirmText, MADE_STORE_KEY } from './lib/ship-made.js?v=ad25a0838d72-2e93b69b';
+import { gridOf, comparePairs } from './lib/ship-compare.js?v=1e3c0922164b-05433acc';
+import { batchKeyOf, codeTotals, freshKey, sha256Hex, LEGACY } from './lib/ship-batch.js?v=c7b84a4c7a0e-d34e4564';
 import { loadSettings, saveSettings, sendBatch, previewBatches, removeBatch, writeActivity, beatActivity, watchActivity,
-    writeRunLog, loadRunLog, pruneRunLogs, loadMasterMeta, loadMasterVersion, uploadMasterVersion, rollbackMaster, resetMaster, masterChunkTimeout } from './ship-store.js?v=515c45ae015f-9f5ad99d';
+    writeRunLog, loadRunLog, pruneRunLogs, loadMasterMeta, loadMasterVersion, uploadMasterVersion, rollbackMaster, resetMaster, masterChunkTimeout } from './ship-store.js?v=5f0c756d7d67-9f5ad99d';
 import { normalizeActivity, findSharedMade, activityBanner, newRunId, BEAT_MS, slotBoard, runLog, ERR_MAX,
-    cleanLogLines, runLogCutoff } from './lib/ship-activity.js?v=7c08c520e79b-6bccb7ba';
+    cleanLogLines, runLogCutoff } from './lib/ship-activity.js?v=2a71e2a6a199-6bccb7ba';
 import { logHtml, logText, AUTO_MARK } from './lib/ship-log.js?v=2fc765805c7a-137dc579';
-import { autoDecision, autoStartText } from './lib/ship-auto.js?v=f1e661ae0bef-791c088e';
-import { isMixed, planMixed, jobLabel, runJobs, queueCounts, pairWaitPlan } from './lib/ship-mixed.js?v=c1503da7aafe-ea1df240';
+import { autoDecision, autoStartText } from './lib/ship-auto.js?v=47a81c3241d3-791c088e';
+import { isMixed, planMixed, jobLabel, runJobs, queueCounts, pairWaitPlan } from './lib/ship-mixed.js?v=a129b8930223-ea1df240';
 
 const $ = (id) => document.getElementById(id);
 const APP_BASE = 'artifacts/team-work-logger-v2';
@@ -149,7 +150,7 @@ const CMP_WHY = { INT_FLOAT: '정수 표기', HTML_ZERO: '앞자리 0', PACK_PRE
 const emptyFiles = () => ({ 1: { request: null }, 2: { admin: null, template: null, request: null } });
 const emptySession = () => ({ step1Result: null, step1For: null, step1Req: null, step2For: null });
 const S = {
-    app: null, db: null, auth: null, storage: null, user: null, isAdmin: false, canShip: false,
+    app: null, db: null, auth: null, storage: null, user: null, isAdmin: false, canShip: false, draft: null,
     // 직진 출고리스트 양식(앱 Storage) — state: 'loading' | 'ok' | 'none'(아직 안 올림) | 'error'(못 읽음)
     zgTmpl: { state: 'loading', updated: '', size: 0, gen: '', bytes: null, bytesGen: '', err: '' },
     // 에이블리 대량입고 양식(앱 Storage, 2026-11-12) — 같은 state. 'ok' 가 아니면 assets 기본 양식을 쓴다
@@ -1204,6 +1205,7 @@ async function putSlot(tab, step, slot, f) {
 
 /** 칸 하나에 직접 넣기(선택·칸에 놓기) — 모양이 다르면 안내만 하고 넣는다 */
 async function dropOnSlot(slot, fileList) {
+    fileList = takeGip(fileList);
     const tab = S.tab, step = S.step[tab];
     const file = fileList[0];
     if (!file || S.busy || S.queueRunning) return;
@@ -1437,6 +1439,8 @@ function startActivityWatch() {
  * 오늘 이미 만든 묶음이면(ship-made) 묻지 않고 멈춘다(이유 표시).
  */
 async function dropMany(fileList) {
+    fileList = takeGip(fileList);
+    if (!fileList.length) return;
     if (!modeView(S.mode).autoRoute) return dropLegacy(fileList);
     const r = await dropManyFiles(fileList);
     if (!r) return;
@@ -1886,8 +1890,10 @@ function bindDrop() {
         if (!isFiles(e) || area.contains(e.target)) return;
         e.preventDefault();               // 바쁠 때도 브라우저가 파일을 열지 않게 막기는 한다
         if (cmp.contains(e.target)) return;   // 비교 칸이 받는다(bindCompare)
+        const rest = takeGip(e.dataTransfer.files);   // GIP 는 초안 카드로 — 1·2단계가 처리 중이어도(카드는 따로 돈다)
+        if (!rest.length) return;
         if (locked()) { toast('처리 중입니다 — 끝난 뒤 다시 넣어 주세요.'); return; }
-        dropMany(e.dataTransfer.files);
+        dropMany(rest);
     });
     // [파일 고르기](여러 개) — 놓기와 같이 알아보고 진행
     $('sp-pick-many').addEventListener('click', () => {
@@ -2844,6 +2850,14 @@ async function checkPerm(user) {
     return { isAdmin: r.isAdmin && canShip, canShip, memberName: memberName || null };
 }
 
+/** GIP 통합출고요청 파일은 출고 상자가 아니라 '출고요청 초안 만들기' 카드로 보낸다(2026-12-10). 남은 파일 목록을 돌려준다 */
+function takeGip(fileList) {
+    const all = [...(fileList || [])];
+    const gip = all.filter(f => isGipFile(f.name));
+    if (gip.length && S.draft) S.draft.take(gip);
+    return S.draft ? all.filter(f => !isGipFile(f.name)) : all;
+}
+
 async function restoreFromPc() {
     try {
         S.store = await openShipStore();
@@ -2882,6 +2896,7 @@ async function start(user) {
     // 직진 양식 먼저 — restoreFromPc 가 옛 원본 기억을 지울지(앱 양식 있음) 임시 칸에 넣을지 정한다. 에이블리 양식은 정보만(빈 칸 안내·설정 창)
     await Promise.all([refreshZgTemplate(), refreshTemplate('ably')]);
     await restoreFromPc();
+    S.draft = initDraftCard({ loadLibs, store: S.store, toast, canUse: S.canShip });
     // 직진 원본 앱 저장본 상태(2026-11-25) — 기다리지 않는다(원본 줄·설정 창 표시만, 만들 때 다시 읽는다)
     if (MASTER_APP_ON) refreshMasterApp().catch(() => { /* 상태는 S.zga 에 */ }).then(() => { if (!S.busy) render(); });
     else S.zga.st = 'none';

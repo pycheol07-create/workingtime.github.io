@@ -308,3 +308,19 @@
     .sp-result-card { order: -1; }   /* 휴대폰: 결과 카드를 맨 위로(.pd-main 은 flex 세로) */
     .sp-next { font-size: 15px; }
 }
+
+/* 출고요청 초안 만들기 카드(2026-12-10, js/ship-draft-ui.js) */
+.sd-card { margin-bottom: 12px; }
+.sd-summary { cursor: pointer; font-size: 15px; }
+.sd-sub { font-size: 13px; color: var(--c-text-2); margin-left: 6px; }
+.sd-drop { margin-top: 12px; padding: 18px 16px; }
+.sd-drop.is-over { border-color: var(--c-accent); background: var(--c-accent-row); }
+.sd-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.sd-status { margin-top: 10px; font-size: 13px; color: var(--c-text-2); }
+.sd-status.ok { color: var(--c-text); font-weight: 600; }
+.sd-status.warn { color: var(--c-warn-text); background: var(--c-warn-soft); border-radius: var(--r-sm); padding: 6px 12px; }
+.sd-result, .sd-saved { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+.sd-result .sd-fail { color: var(--c-warn-text); }
+.sd-saved { color: var(--c-text-2); }
+.sd-foot { margin-top: 10px; font-size: 12px; color: var(--c-text-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sd-card.is-busy .sd-drop { opacity: .6; }

@@ -12,7 +12,7 @@
 //   · HTML 숫자 모양 글자: 앞자리 0(예 '00123')·15자리 넘는 숫자는 글자로 둔다(Python 은 int 로 바꿔 0 을 잃음 / JS 는 자릿수를 잃음)
 //   · UTF-8 BOM 뒤에 '<' 가 오는 HTML 도 HTML 로 본다(Python 판은 '알 수 없는 형식' → .xls 로 읽다 실패)
 
-import { pyStr, pyStrip } from './ship-core.js?v=b3f3a4eb2d9b-669f26a2';
+import { pyStr, pyStrip } from './ship-core.js?v=3f51c85901fe-2635600f';
 import { HTML_ENTITIES } from './ship-html-entities.js?v=82c4d1e4feab-3a36fb7c';
 
 export const FORMAT = Object.freeze({ XLS: 'xls_binary', XLSX: 'xlsx_zip', HTML: 'html', UNKNOWN: 'unknown' });
@@ -140,6 +140,21 @@ function sheetFromSheetJS(X, name, ws, format, formulas) {
  * opts.formulas: .xlsx 수식 칸을 '=…' 로(직진 출고리스트 원본 — Python 판은 data_only 없이 읽는다)
  * opts.sheets:   이 시트만 읽기(큰 원본 시간 줄이기). 없으면 전부
  */
+/** 절대 파싱하지 않는 시트(GIP 통합출고요청의 원가 시트) — 플랫폼 출고 화면의 어느 읽기 길로 와도 뺀다(2026-12-10) */
+export const NEVER_READ = Object.freeze(['출고권장']);
+
+/**
+ * .xlsx 에서 읽을 시트 목록 — 금지 시트가 없으면 want 그대로(undefined 면 전부), 있으면 그 시트를 뺀 목록.
+ * 남는 시트가 없으면 멈춘다(SheetJS 는 빈 목록이면 전부 읽을 수 있음).
+ */
+export function safeSheets(X, u8, want) {
+    const names = X.read(u8, { type: 'array', bookSheets: true }).SheetNames || [];
+    if (!names.some(n => NEVER_READ.includes(n))) return want;
+    const keep = (want || names).filter(n => !NEVER_READ.includes(n) && names.includes(n));
+    if (!keep.length) throw new Error('읽을 수 있는 시트가 없습니다(원가 시트만 있는 파일).');
+    return keep;
+}
+
 export function readBook(X, bytes, fileName = '', opts = {}) {
     const u8 = toU8(bytes);
     let fmt = detectFormat(u8);
@@ -154,9 +169,11 @@ export function readBook(X, bytes, fileName = '', opts = {}) {
     const formulas = !!opts.formulas && fmt === FORMAT.XLSX;
     const ro = { type: 'array', cellFormula: formulas, cellDates: false, cellHTML: false, cellText: false, cellStyles: false };
     if (opts.sheets) ro.sheets = opts.sheets;
+    if (fmt === FORMAT.XLSX) { const s = safeSheets(X, u8, opts.sheets); if (s) ro.sheets = s; }
     const wb = X.read(u8, ro);
-    const names = wb.SheetNames.map(n => (fmt === FORMAT.XLS ? Array.from(n || '').slice(0, 31).join('') : n));
-    const sheets = wb.SheetNames.map((n, i) => sheetFromSheetJS(X, names[i] || `Sheet${i + 1}`, wb.Sheets[n], fmt, formulas));
+    const sheetNames = fmt === FORMAT.XLSX ? wb.SheetNames.filter(n => !NEVER_READ.includes(n)) : wb.SheetNames;   // 원가 시트는 이름도 넘기지 않는다
+    const names = sheetNames.map(n => (fmt === FORMAT.XLS ? Array.from(n || '').slice(0, 31).join('') : n));
+    const sheets = sheetNames.map((n, i) => sheetFromSheetJS(X, names[i] || `Sheet${i + 1}`, wb.Sheets[n], fmt, formulas));
     let active = 0;
     if (fmt === FORMAT.XLSX) {
         const v = wb.Workbook && wb.Workbook.WBView && wb.Workbook.WBView[0];

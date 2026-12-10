@@ -99,6 +99,17 @@ export function createSaver({ win = globalThis.window, remember = null, key = 'o
         return { how: 'download', folder: '' };
     }
 
+    /** 고른 폴더에 그 이름 파일이 이미 있나(폴더가 없거나 권한이 없으면 false — 다운로드는 브라우저가 이름을 바꾼다) */
+    async function exists(name) {
+        await restore();
+        if (mode !== 'folder' || !dir) return false;
+        try {
+            if (await permission(dir, false) !== 'granted') return false;
+            await dir.getFileHandle(name);
+            return true;
+        } catch (_) { return false; }
+    }
+
     /** 고른 폴더를 잊는다(다음 prepare 때 다시 묻는다) */
     async function forget() {
         dir = null; mode = 'unset';
@@ -106,7 +117,7 @@ export function createSaver({ win = globalThis.window, remember = null, key = 'o
     }
 
     return {
-        supportsFolder, restore, chooseFolder, prepare, ready, save, forget,
+        supportsFolder, restore, chooseFolder, prepare, ready, save, exists, forget,
         get mode() { return mode; },
         get folderName() { return mode === 'folder' && dir ? (dir.name || '') : ''; },
     };

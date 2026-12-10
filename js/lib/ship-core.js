@@ -4,7 +4,7 @@
 // 2026-11-10 웹 이식 2단계. 비교 시험: 앱\플랫폼출고자동화\tests\test_웹판비교.py
 
 // Python str.isspace() 글자(= re 의 \s). JS \s 와 달리 ﻿ 는 빼고 \x1c~\x1f·\x85 는 넣는다.
-const PY_WS = '\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+export const PY_WS = '\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
 const RE_STRIP = new RegExp(`^[${PY_WS}]+|[${PY_WS}]+$`, 'g');
 const RE_RSTRIP = new RegExp(`[${PY_WS}]+$`);
 const RE_WS_RUN = new RegExp(`[${PY_WS}]+`, 'g');

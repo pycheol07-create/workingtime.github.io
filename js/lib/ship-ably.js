@@ -8,8 +8,8 @@
 import {
     pyStr, pyStrip, pyTruthy, strip, orEmpty, toInt, isFraction, cleanProductName, sortedBy,
     ablySource, packDay, countPacks, checkLimit, splitAndName, overBags, kstDay, fileNames, looksLikeStockOut, STOCK_OUT_MSG,
-} from './ship-core.js?v=b3f3a4eb2d9b-669f26a2';
-import { headerColumns } from './ship-read.js?v=04fbd537e5b5-8c5bf86d';
+} from './ship-core.js?v=3f51c85901fe-2635600f';
+import { headerColumns } from './ship-read.js?v=9772641941be-c8ccce98';
 
 export const REQ_HEADER_ROW = 2;
 export const REQ_DATA_ROW = 3;

@@ -4,10 +4,10 @@
 //   판정은 계산 코드(ship-zikjin·ship-ably)가 실제로 찾는 머리글과 같은 것을 본다 — 판정이 맞아도 계산이 따로 다시 검사한다.
 // 순수 모듈(XLSX 는 넘겨받음). 테스트: tests/ship-assign.test.js
 
-import { pyStr, pyStrip, looksLikeStockOut, STOCK_OUT_MSG } from './ship-core.js?v=b3f3a4eb2d9b-669f26a2';
-import { detectFormat, FORMAT, readHtmlBook, normCell } from './ship-read.js?v=04fbd537e5b5-8c5bf86d';
-import { TEMPLATE_SHEETS } from './ship-zikjin.js?v=04e0b5ccc89f-79e18ba5';
-import { TMPL_HEADERS, TMPL_HEADER_ROW, REQ_HEADER_ROW } from './ship-ably.js?v=2134773ddee1-1e528704';
+import { pyStr, pyStrip, looksLikeStockOut, STOCK_OUT_MSG } from './ship-core.js?v=3f51c85901fe-2635600f';
+import { detectFormat, FORMAT, readHtmlBook, normCell, safeSheets } from './ship-read.js?v=9772641941be-c8ccce98';
+import { TEMPLATE_SHEETS } from './ship-zikjin.js?v=e91f1b7bf357-79e18ba5';
+import { TMPL_HEADERS, TMPL_HEADER_ROW, REQ_HEADER_ROW } from './ship-ably.js?v=5b8baeff8b73-1e528704';
 
 export const KIND = Object.freeze({
     ZIKJIN_REQUEST: 'zikjinRequest',   // 직진 출고요청(GPM)
@@ -65,7 +65,12 @@ export function peekBook(X, bytes, fileName = '', rows = PEEK_ROWS) {
             }),
         };
     }
-    const wb = X.read(u8, { type: 'array', sheetRows: rows, cellFormula: false, cellDates: false, cellHTML: false, cellText: false, cellStyles: false });
+    const opts = { type: 'array', sheetRows: rows, cellFormula: false, cellDates: false, cellHTML: false, cellText: false, cellStyles: false };
+    if (fmt === FORMAT.XLSX) {   // GIP 파일이 이 상자에 와도 원가 시트('출고권장')는 파싱하지 않는다(2026-12-10, ship-read safeSheets)
+        const s = safeSheets(X, u8, undefined);
+        if (s) opts.sheets = s;
+    }
+    const wb = X.read(u8, opts);
     const sheets = wb.SheetNames.map(n => {
         const ws = wb.Sheets[n];
         const out = [];

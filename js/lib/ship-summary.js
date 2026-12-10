@@ -9,11 +9,11 @@
 //   에이블리 2단계: rows(대량입고 행 — 5번 칸 수량) · pickItems[].code · location.rows · packageCount
 //   에이블리 요청 총량: ship-ably.readAblyRequest 의 qty 합(부르는 쪽이 넘긴다)
 
-import { overBags, baseDateWarning, pyTruthy, toInt } from './ship-core.js?v=b3f3a4eb2d9b-669f26a2';
-import { headerColumns } from './ship-read.js?v=04fbd537e5b5-8c5bf86d';
-import { zikjinStep1 } from './ship-zikjin.js?v=04e0b5ccc89f-79e18ba5';
-import { readAblyRequest } from './ship-ably.js?v=2134773ddee1-1e528704';
-import { kstShort, isOldVersion } from './ship-master-app.js?v=cf7a78e81b0f-6523adec';
+import { overBags, baseDateWarning, pyTruthy, toInt } from './ship-core.js?v=3f51c85901fe-2635600f';
+import { headerColumns } from './ship-read.js?v=9772641941be-c8ccce98';
+import { zikjinStep1 } from './ship-zikjin.js?v=e91f1b7bf357-79e18ba5';
+import { readAblyRequest } from './ship-ably.js?v=5b8baeff8b73-1e528704';
+import { kstShort, isOldVersion } from './ship-master-app.js?v=90ee884f7363-6523adec';
 
 export const SUMMARY_MAX_BYTES = 3 * 1024 * 1024;   // 이보다 큰 파일은 칸 요약을 건너뜀(두 번 읽지 않게)
 

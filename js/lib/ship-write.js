@@ -11,11 +11,11 @@
 // JSZip·XLSX 는 넘겨받은 것으로만 쓴다(브라우저 CDN · node 공용).
 
 import { xlsBytes } from './xls-limits.js?v=64b8f5a113a9-e512cb8a';
-import { readBook } from './ship-read.js?v=04fbd537e5b5-8c5bf86d';
-import { checkAblyTemplate, TMPL_HEADER_ROW, TMPL_HEADERS } from './ship-ably.js?v=2134773ddee1-1e528704';
+import { readBook } from './ship-read.js?v=9772641941be-c8ccce98';
+import { checkAblyTemplate, TMPL_HEADER_ROW, TMPL_HEADERS } from './ship-ably.js?v=5b8baeff8b73-1e528704';
 
 // ---------------------------------------------------------------- XML 도우미
-const escXml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const escXml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const unescXml = (s) => String(s).replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (m, e) => {
     if (e[0] === '#') return String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
     return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e];
@@ -130,8 +130,10 @@ function findSheetData(xml) {
  *   dropOld=true  → 옛 행·칸을 모두 지우고 새 행만(시트1 빠른 모드 — Python 판은 칸·행 높이를 지움)
  *   dropOld=false → 옛 칸은 값만 비우고 서식(s)은 남김(열 1..clearCols). clearCols 밖 옛 칸은 그대로. 행 속성(높이 등)은 남김.
  * newRows[i] 는 keepUpTo + 1 + i 행의 값(1열부터).
+ * styleRow(선택): [칸 서식 번호…] — 새 값 행(keepUpTo+1 … +newRows.length)의 1..styleRow.length 열에 이 서식을 입힌다(값이 없어도 칸을 만듦,
+ *   openpyxl 판 '견본 줄 서식 복사' — 출고요청 초안). newRowAttrs: 옛 행이 없는 새 값 행의 행 속성(예 ' ht="16.5" customHeight="1"').
  */
-export function rewriteSheetXml(xml, { keepUpTo, rows: newRows = [], dropOld = false, clearCols = Infinity }) {
+export function rewriteSheetXml(xml, { keepUpTo, rows: newRows = [], dropOld = false, clearCols = Infinity, styleRow = null, newRowAttrs = '' }) {
     const sd = findSheetData(xml);
     const oldRows = parseRows(sd.inner);
     const out = [];
@@ -156,13 +158,18 @@ export function rewriteSheetXml(xml, { keepUpTo, rows: newRows = [], dropOld = f
         const byCol = new Map(oldCells.map(x => [x.c, x]));
         const cols = new Set(byCol.keys());
         for (let c = 1; c <= vals.length; c++) if (vals[c - 1] !== null && vals[c - 1] !== undefined) cols.add(c);
+        const styled = styleRow && r <= keepUpTo + newRows.length;
+        if (styled) for (let c = 1; c <= styleRow.length; c++) cols.add(c);
         let cells = '';
         for (const c of [...cols].sort((a, b) => a - b)) {
             const oc = byCol.get(c);
             const v = c <= vals.length ? vals[c - 1] : undefined;
             const ref = `${colName(c)}${r}`;
             let x;
-            if (v !== null && v !== undefined) {
+            const ss = styled && c <= styleRow.length && styleRow[c - 1] && String(styleRow[c - 1]) !== '0' ? String(styleRow[c - 1]) : null;
+            if (styled && c <= styleRow.length) {
+                x = cellXml(ref, v, ss);
+            } else if (v !== null && v !== undefined) {
                 const s = oc ? attr(oc.attrs, 's') : null;
                 x = cellXml(ref, v, s && s !== '0' ? s : null);
             } else if (oc && c > clearCols) {
@@ -175,7 +182,7 @@ export function rewriteSheetXml(xml, { keepUpTo, rows: newRows = [], dropOld = f
             }
             if (x) { cells += x; note(r, c); }
         }
-        const rowAttrs = old ? dropAttrs(old.attrs, ['r', 'spans']) : '';
+        const rowAttrs = old ? dropAttrs(old.attrs, ['r', 'spans']) : (styleRow && r <= keepUpTo + newRows.length ? newRowAttrs : '');
         if (cells) out.push(`<row r="${r}"${rowAttrs}>${cells}</row>`);
         else if (old) out.push(`<row r="${r}"${rowAttrs}/>`);
     }
@@ -363,6 +370,8 @@ async function compactSharedStrings(zip, info) {
  * 템플릿 xlsx 고쳐 쓰기.
  * edits: [{ sheet: 시트이름 | sheetIndex: 번호(0 기준, 'active' 면 활성 시트), keepUpTo, rows, dropOld, clearCols }]
  * opts.before(zip, info, ct): 시트를 고치기 전에 부를 일(양식 정리 — cleanZikjinTemplate)
+ * opts.after(zip, info, ct): 시트를 고친 뒤·정리 전에 부를 일(출고요청 초안 — 뒤 시트·메모 붙이기).
+ *   통합 문서 XML 은 info.wbXml, 연결은 info.relsXml(직접 put), 내용 형식은 ct.xml 을 고친다. 새 시트는 info.sheets 에 넣는다.
  * @returns {Promise<{ bytes: Uint8Array, calcChainRemoved: boolean, sstRemoved: number }>}
  */
 export async function rewriteXlsx(JSZip, templateBytes, edits, opts = {}) {
@@ -379,6 +388,7 @@ export async function rewriteXlsx(JSZip, templateBytes, edits, opts = {}) {
         const xml = await readStr(zip, s.part);
         put(zip, s.part, rewriteSheetXml(xml, e));
     }
+    if (opts.after) await opts.after(zip, info, ct);
     const calcChainRemoved = await removeCalcChain(zip, info, ct);
     await removePrinterAndThumb(zip, ct);
     put(zip, 'xl/workbook.xml', setFullCalc(info.wbXml));
@@ -590,4 +600,19 @@ export function stockXlsBytes(X, step1) {
     const res = xlsBytes(X, [{ name: step1.sheetName, aoa: step1.aoa }]);
     if (res.bytes) res.bytes = new Uint8Array(res.bytes);
     return res;
+}
+
+/** styles.xml cellXfs 에서 fillId 가 0 이 아니고 applyFill 이 없는 xf 에 applyFill="1" 을 넣는다
+ *  (외부출고알림\색복원열기.py 색표시넣기 와 같은 규칙 — 이 PC Excel 2019 는 applyFill 없는 배경색을 버린다). 반환 { xml, n } */
+export function addApplyFill(styles) {
+    const m = /<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(styles);
+    if (!m) return { xml: styles, n: 0 };
+    let n = 0;
+    const blk = m[0].replace(/<xf\b[^>]*>/g, (t) => {
+        const f = /\bfillId="(\d+)"/.exec(t);
+        if (!f || f[1] === '0' || t.includes('applyFill=')) return t;
+        n++;
+        return t.replace(/\s*(\/?>)$/, ' applyFill="1"$1');
+    });
+    return { xml: styles.slice(0, m.index) + blk + styles.slice(m.index + m[0].length), n };
 }
