@@ -23,7 +23,7 @@
 import { SCHEDULED_LEAVE_TYPES } from './leave-timing.js?v=56494f977986-82fd27e6';
 import { findDailyLeaveDup } from './attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { normalizeClock } from './clock-in-out.js?v=2b0fa162a240-d1eeb61e';
-import { END_SUFFIX } from './approval-logic.js?v=de3d61e9b68b-f977bf51';
+import { END_SUFFIX } from './approval-logic.js?v=90be72238c1b-58cd9f1e';
 
 const 지각 = '지각';
 const 외출 = '외출';

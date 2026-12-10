@@ -26,7 +26,7 @@ import { doc, getDoc, getDocs, getDocFromServer, collection, query, where, order
 import { initializeFirebase, updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { isPersistentLeaveType, OTHER_LEAVE_TYPE } from './state.js?v=c7f5fc984ef9-a2ce38c0';   // state.js 는 import 가 없어 이 화면에서 써도 앱 전체를 끌어오지 않는다
-import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=73555c6e9738-6bfd2204';
+import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=ba278b187224-6bfd2204';
 import { getStorage, ref as sRef, uploadBytes, getBlob, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
@@ -40,8 +40,8 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     CC_MAX, ccsOf, inCc, checkCcs, ccCandidates,
     approversOf, stepOf, stampsOf, currentApprover, inLine, isTurn, checkApprovers, APPROVERS_MAX, buildDecisionStep, decisionNoti, sheetBoxes,
     inTodoList, waitingForMe, buildEditSubmit, stampsToClear, lastActIsEdit, decideGuard, DECIDE_GUARD_TEXT, seenAtFor,
-    autoLine, isDefaultShape, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, matchesSearch,
-    addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone } from './lib/approval-logic.js?v=de3d61e9b68b-f977bf51';
+    autoLine, rejudgeCcs, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, cleanDefaultCc, DEFAULT_CC_MAX, matchesSearch,
+    addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone } from './lib/approval-logic.js?v=90be72238c1b-58cd9f1e';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
 import { resolve as resolvePerm, can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
 
@@ -53,7 +53,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const tsMs = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : (t instanceof Date ? t.getTime() : 0));
 // apDefaults = 기본 결재선 이름 목록(ApprovalSettings/defaults.line, 2026-11-12) — 못 읽으면 [](apDefaultsDenied)
 const S = { app: null, db: null, auth: null, storage: null, email: '', name: null, nameIssue: '', printHtml: null, isAdmin: false, canEdit: false, cfg: {}, forms: [], docs: [],
-    filter: null, scope: null, q: '', dirty: false, formsDenied: false, apDefaults: [], apDefaultsDenied: false, listOk: false, listAt: 0 };
+    filter: null, scope: null, q: '', dirty: false, formsDenied: false, apDefaults: [], apDefaultCc: [], apDefaultsDenied: false, listOk: false, listAt: 0 };
 // 편집 권한(approval.edit, 권한 개편 2 — 2026-11-30): 없으면 작성·임시저장·제출·회수·수정·삭제·승인 후 증빙 추가·양식 관리를 하지 않는다.
 //   결재(승인·반려·대결)는 편집과 따로 — 결재선에 든 사람·관리자는 그대로(사용자 결정 2026-11-30).
 const AUTHOR_ACTS = ['edit', 'submit', 'delete', 'withdraw', 'addAfter'];
@@ -112,11 +112,11 @@ async function readLeaves(server) {
 }
 /** 오늘 기준 기본 결재선 판정(js/lib/approval-logic.js autoLine) | null(설정 없음·이름 없음). server = 근태 일정을 서버에서 다시 읽기 */
 async function computeAutoLine(server) {
-    if (!S.apDefaults.length || !S.name) return null;
+    if ((!S.apDefaults.length && !S.apDefaultCc.length) || !S.name) return null;
     let leaves = [], leaveErr = false;
     try { leaves = await readLeaves(server); }
     catch (e) { leaveErr = true; console.error('[approval] 근태 일정 읽기 실패:', e && e.code); }
-    const r = autoLine(S.cfg, { selfName: S.name, selfEmail: S.email, names: S.apDefaults, leaves, day: kstDay(), isAway: isPersistentLeaveType });
+    const r = autoLine(S.cfg, { selfName: S.name, selfEmail: S.email, names: S.apDefaults, ccNames: S.apDefaultCc, leaves, day: kstDay(), isAway: isPersistentLeaveType });
     if (leaveErr) r.notes.push('근태 일정을 읽지 못해 오늘 근태는 따지지 않았습니다.');
     return r;
 }
@@ -126,9 +126,12 @@ async function rejudgeLine(approvers, ccs) {
     const keep = { approvers, ccs, note: '' };
     if (!S.apDefaults.length) return keep;
     const fresh = await computeAutoLine(true);
-    if (!fresh || !fresh.approvers.length || !isDefaultShape(fresh, approvers, ccs) || sameLine(fresh.approvers, fresh.ccs, approvers, ccs)) return keep;
-    if (checkApprovers(fresh.approvers, S.email).length || checkCcs(fresh.ccs, S.email, fresh.approvers, S.cfg).length) return keep;
-    return { approvers: fresh.approvers, ccs: fresh.ccs, note: `오늘 근태에 맞춰 기본 결재선을 다시 정했습니다.${fresh.notes.length ? ' ' + fresh.notes.join(' ') : ''}` };
+    // 결재선 기본값 안의 사람만 근태로 다시 정하고, 기본 참조·직접 넣은 참조는 그대로 둔다(2026-12-10 rejudgeCcs)
+    const next = rejudgeCcs(fresh, approvers, ccs, S.cfg);
+    if (!next || sameLine(next.approvers, next.ccs, approvers, ccs)) return keep;
+    if (checkApprovers(next.approvers, S.email).length || checkCcs(next.ccs, S.email, next.approvers, S.cfg).length) return keep;
+    const droppedNote = next.dropped && next.dropped.length ? ` 참조 인원 한도 때문에 ${next.dropped.join('·')} 님은 참조에서 뺐습니다.` : '';
+    return { approvers: next.approvers, ccs: next.ccs, note: `오늘 근태에 맞춰 기본 결재선을 다시 정했습니다.${droppedNote}${fresh.notes.length ? ' ' + fresh.notes.join(' ') : ''}` };
 }
 
 // ── 근태사유서 → 팀원 카드(2026-11-12, 계산은 js/lib/approval-leave.js) ──
@@ -336,10 +339,12 @@ async function loadApDefaults() {
     try {
         const snap = await getDoc(doc(S.db, SETTINGS, 'defaults'));
         S.apDefaults = snap.exists() ? cleanDefaultLine(snap.data().line) : [];
+        S.apDefaultCc = snap.exists() ? cleanDefaultCc(snap.data().cc) : [];   // 기본 참조자(2026-12-10)
         S.apDefaultsDenied = false;
     } catch (e) {
         console.error('[approval] 기본 결재선 읽기 실패:', e && e.code);
         S.apDefaults = [];
+        S.apDefaultCc = [];
         S.apDefaultsDenied = true;
     }
 }
@@ -1179,11 +1184,14 @@ async function renderEditor(main, { id, formId }) {
     let autoNotes = [];
     if (!d) {
         const auto = await computeAutoLine(false);
-        if (auto && auto.approvers.length) {
-            line = auto.approvers.map(a => a.email).filter(em => cands.some(c => c.email === em)).slice(0, APPROVERS_MAX);
-            cc = auto.ccs.map(a => a.email).filter(em => ccCands.some(c => c.email === em)).slice(0, CC_MAX);
+        if (auto && auto.approvers.length) line = auto.approvers.map(a => a.email).filter(em => cands.some(c => c.email === em)).slice(0, APPROVERS_MAX);
+        // 참조는 기본 결재선이 없어도 넣는다(기본 참조자, 2026-12-10)
+        if (auto) cc = auto.ccs.map(a => a.email).filter(em => ccCands.some(c => c.email === em) && !line.includes(em)).slice(0, CC_MAX);
+        if (auto) {
+            const movedEm = new Set((auto.moved || []).map(a => a.email));
+            const what = [auto.approvers.length ? '기본 결재선' : '', cc.some(em => !movedEm.has(em)) ? '기본 참조자' : ''].filter(Boolean).join('·');
+            autoNotes = what ? [`${what}를 넣었습니다(바꿔도 됩니다).`, ...auto.notes] : auto.notes;
         }
-        if (auto) autoNotes = auto.approvers.length ? ['기본 결재선을 넣었습니다(바꿔도 됩니다).', ...auto.notes] : auto.notes;
     }
     if (!line.length) line = [cands.length === 1 ? cands[0].email : ''];
     main.innerHTML = `<section class="pd-card pd-card-pad">
@@ -1504,13 +1512,17 @@ function renderFormsList(main) {
 }
 
 // 기본 결재선(2026-11-12, 관리자) — 새 기안을 열면 이 순서로 결재자가 들어간다. ApprovalSettings/defaults.line 에 명단 이름만 저장
+// 기본 참조자(2026-12-10) — 같은 카드, defaults.cc 에 명단 이름만(0~5명). 한 번에 저장한다
 function renderDefaultLineCard(box) {
     if (!box) return;
     const cands = approverCandidates(S.cfg, '', '');   // 본인 제외 없이 전체 후보(작성자가 그중 한 명이면 기안 때 자동으로 빠진다)
     let names = S.apDefaults.slice(0, DEFAULT_LINE_MAX);
+    const ccCands = ccCandidates(S.cfg, '', '');   // 참조 후보 — 결재자 후보와 같다
+    let ccNames = S.apDefaultCc.slice(0, DEFAULT_CC_MAX);   // 기본 참조자(2026-12-10)
     let dirty = false;
     const draw = () => {
         const gone = names.filter(n => n && !cands.some(c => c.name === n));
+        const ccGone = ccNames.filter(n => n && !ccCands.some(c => c.name === n));
         box.innerHTML = `<div class="pd-row"><h2 class="pd-h2">기본 결재선</h2><span class="pd-grow"></span></div>
             <div class="pd-note" style="margin-top:6px;">새 기안을 열면 이 순서로 결재자가 들어갑니다(작성자가 바꿀 수 있음). 기안하는 날 날짜 근태(연차·출장·재택 등)가 있는 사람은 참조로 옮기고 나머지만 결재합니다 — 참조는 관리자·파트장 이상만 될 수 있습니다. 모두 근태면 그대로 두고 안내만 합니다. 비워 두면 지금처럼 직접 고릅니다.</div>
             ${S.apDefaultsDenied ? '<div class="pd-alert warn" style="margin-top:10px;">저장된 기본 결재선을 읽지 못했습니다(규칙 게시 전일 수 있음).</div>' : ''}
@@ -1525,7 +1537,20 @@ function renderDefaultLineCard(box) {
                 <div><button type="button" class="d-btn d-btn-sm" id="ap-dl-add" ${names.length >= DEFAULT_LINE_MAX ? 'disabled' : ''}>결재자 추가</button>
                 ${names.length ? '' : '<span class="pd-note">지정 안 함 — 새 기안에서 직접 고릅니다.</span>'}</div></div>
             ${gone.length ? `<span class="ap-hint pd-warn">${esc(gone.join(', '))} 님은 지금 결재자 후보가 아니라 새 기안에 들어가지 않습니다.</span>` : ''}
-            <div class="ap-bar"><span class="pd-grow"></span><button class="d-btn d-btn-primary" id="ap-dl-save" ${dirty ? '' : 'disabled'}>기본 결재선 저장</button></div>`;
+            <div class="pd-row" style="margin-top:16px;"><h3 class="pd-h2" style="font-size:1em;">기본 참조자</h3></div>
+            <div class="pd-note" style="margin-top:4px;">새 기안을 열면 참조자로 들어갑니다(작성자가 바꿀 수 있음, ${esc(DEFAULT_CC_MAX)}명까지). 작성자 본인이나 그 기안의 결재자는 자동으로 빠집니다. 관리자가 아닌 참조자(파트장·부팀장·팀장)는 3명까지만 들어갑니다(결재자 수와 합친 인원 한도).</div>
+            <div class="ap-line" style="margin-top:8px;">${ccNames.map((n, i) => {
+                const taken = new Set([...ccNames.filter((x, j) => j !== i && x)]);
+                const opts = ccCands.filter(c => !taken.has(c.name)).map(c => `<option value="${esc(c.name)}"${c.name === n ? ' selected' : ''}>${esc(c.label)}</option>`).join('');
+                const lost = n && !ccCands.some(c => c.name === n) ? `<option value="${esc(n)}" selected>${esc(n)} (지금 참조 후보 아님)</option>` : '';
+                return `<div class="ap-line-row" data-dc-i="${i}"><span class="ap-line-n">참조</span>
+                    <select class="pd-in" data-dc-sel aria-label="기본 참조자 ${i + 1}"><option value="">(고르세요)</option>${lost}${opts}</select>
+                    <span class="ap-fe-btns"><button type="button" class="d-btn d-btn-sm d-btn-risk" data-dc-del aria-label="빼기">✕</button></span></div>`;
+            }).join('')}
+                <div><button type="button" class="d-btn d-btn-sm" id="ap-dc-add" ${ccNames.length >= DEFAULT_CC_MAX ? 'disabled' : ''}>참조자 추가</button>
+                ${ccNames.length ? '' : '<span class="pd-note">지정 안 함</span>'}</div></div>
+            ${ccGone.length ? `<span class="ap-hint pd-warn">${esc(ccGone.join(', '))} 님은 지금 참조 후보가 아니라 새 기안에 들어가지 않습니다.</span>` : ''}
+            <div class="ap-bar"><span class="pd-grow"></span><button class="d-btn d-btn-primary" id="ap-dl-save" ${dirty ? '' : 'disabled'}>기본 결재선·참조자 저장</button></div>`;
         const idx = (el) => Number(el.closest('[data-dl-i]').dataset.dlI);
         box.querySelectorAll('[data-dl-sel]').forEach(sel => sel.addEventListener('change', () => { names[idx(sel)] = sel.value; dirty = true; draw(); }));
         box.querySelectorAll('[data-dl-mv]').forEach(b => b.addEventListener('click', () => {
@@ -1536,17 +1561,23 @@ function renderDefaultLineCard(box) {
         }));
         box.querySelectorAll('[data-dl-del]').forEach(b => b.addEventListener('click', () => { names.splice(idx(b), 1); dirty = true; draw(); }));
         $('ap-dl-add')?.addEventListener('click', () => { if (names.length < DEFAULT_LINE_MAX) { names.push(''); dirty = true; draw(); } });
+        const ccIdx = (el) => Number(el.closest('[data-dc-i]').dataset.dcI);
+        box.querySelectorAll('[data-dc-sel]').forEach(sel => sel.addEventListener('change', () => { ccNames[ccIdx(sel)] = sel.value; dirty = true; draw(); }));
+        box.querySelectorAll('[data-dc-del]').forEach(b => b.addEventListener('click', () => { ccNames.splice(ccIdx(b), 1); dirty = true; draw(); }));
+        $('ap-dc-add')?.addEventListener('click', () => { if (ccNames.length < DEFAULT_CC_MAX) { ccNames.push(''); dirty = true; draw(); } });
         $('ap-dl-save')?.addEventListener('click', save);
     };
     const save = async () => {
         const line = cleanDefaultLine(names);
+        const cc = cleanDefaultCc(ccNames);
         setLoading(true, '저장 중…');
         try {
-            await setDoc(doc(S.db, SETTINGS, 'defaults'), { line, updatedAt: serverTimestamp(), updatedBy: S.email });
+            await setDoc(doc(S.db, SETTINGS, 'defaults'), { line, cc, updatedAt: serverTimestamp(), updatedBy: S.email });
             await loadApDefaults();
             names = S.apDefaults.slice(0, DEFAULT_LINE_MAX);
+            ccNames = S.apDefaultCc.slice(0, DEFAULT_CC_MAX);
             dirty = false;
-            toast(line.length ? '기본 결재선을 저장했습니다' : '기본 결재선을 비웠습니다 — 새 기안에서 직접 고릅니다');
+            toast(line.length || cc.length ? '기본 결재선·참조자를 저장했습니다' : '기본 결재선·참조자를 비웠습니다 — 새 기안에서 직접 고릅니다');
         } catch (e) {
             console.error('[approval] 기본 결재선 저장 실패:', e && e.code);
             toast('저장하지 못했습니다 — ' + errText(e), 6000);

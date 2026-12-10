@@ -760,6 +760,14 @@ export function cleanDefaultLine(raw) {
     return (Array.isArray(raw) ? raw : []).map(n => (typeof n === 'string' ? n.trim().slice(0, 40) : ''))
         .filter(n => n && !seen.has(n) && seen.add(n)).slice(0, DEFAULT_LINE_MAX);
 }
+// 기본 참조자(2026-12-10) — defaults.cc = [명단 이름 0~5]. 이메일은 쓸 때마다 참조 후보(ccCandidates)에서 찾는다.
+export const DEFAULT_CC_MAX = CC_MAX;
+/** 설정의 기본 참조자 이름 목록 정리 — 결재선과 같은 규칙, 5명까지 */
+export function cleanDefaultCc(raw) {
+    const seen = new Set();
+    return (Array.isArray(raw) ? raw : []).map(n => (typeof n === 'string' ? n.trim().slice(0, 40) : ''))
+        .filter(n => n && !seen.has(n) && seen.add(n)).slice(0, DEFAULT_CC_MAX);
+}
 /** 그날(day 'YYYY-MM-DD') 이 사람에게 날짜 근태가 있나. leaves = leaveSchedule.onLeaveMembers, isAway(type) = 부재로 볼 종류(화면이 state.js 에서 넘김) */
 export function awayToday(leaves, name, day, isAway) {
     if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(String(day || '')) || typeof isAway !== 'function') return false;
@@ -770,8 +778,40 @@ export function awayToday(leaves, name, day, isAway) {
  *  1) 이름을 결재자 후보로 바꾼다(후보 아님 → gone, 작성자 본인 → 조용히 뺀다).
  *  2) 그날 날짜 근태가 있는 사람은 결재선에서 빼 참조로(참조 후보 = 관리자). 관리자가 아니면 결재선에서만 뺀다.
  *  3) 결재선이 비게 되면(둘 다 근태 등) 옮기지 않고 원래 결재선 그대로 + 안내만(2026-11-12 사용자 결정 D-3).
- *  안내 문구에 근태 종류는 쓰지 않는다. base = 1)의 결과(순서대로), ccAble = 참조로 옮길 수 있는 이메일. */
-export function autoLine(cfg, { selfName, selfEmail, names, leaves, day, isAway } = {}) {
+ *  4) 기본 참조자(ccNames, 2026-12-10)를 그 뒤에 붙인다 — 본인·결재자·중복은 빼고, 후보가 아니면 안내,
+ *     5명·'결재선 + 관리자 아닌 참조 ≤ 6'(checkCcs) 을 넘는 사람은 빼고 안내.
+ *  안내 문구에 근태 종류는 쓰지 않는다. base = 1)의 결과(순서대로), ccAble = 참조로 옮길 수 있는 이메일,
+ *  moved = 2)에서 참조로 옮긴 결재자(제출 때 다시 판정은 이것만 본다 — rejudgeCcs). */
+export function autoLine(cfg, opts = {}) {
+    const out = autoLineOnly(cfg, opts);
+    const { selfName, selfEmail, ccNames } = opts;
+    const me = lower(selfEmail);
+    const roles = (cfg && cfg.memberRoles) || {};
+    const ccCands = ccCandidates(cfg, selfName, selfEmail);
+    const inBase = new Set(out.base.map(a => a.email));
+    const ccBase = [], ccGone = [];
+    cleanDefaultCc(ccNames).forEach(n => {
+        if (n === selfName) return;
+        const c = ccCands.find(x => x.name === n);
+        if (!c) { ccGone.push(n); return; }
+        if (c.email === me || inBase.has(c.email) || ccBase.some(a => a.email === c.email)) return;
+        ccBase.push({ name: c.name, email: c.email });
+    });
+    out.moved = out.ccs.slice();
+    if (ccGone.length) out.notes.push(`기본 참조자의 ${ccGone.join('·')} 님은 지금 참조자로 지정할 수 없어 뺐습니다.`);
+    const skipped = [];
+    // 관리자 아닌 참조 예산은 결재자 최대(3명)로 잡는다 — 작성자가 결재자를 늘려도 제출이 막히지 않게(리뷰 2026-12-10)
+    const lineN = APPROVERS_MAX;
+    ccBase.forEach(a => {
+        const next = [...out.ccs, a];
+        const plain = next.filter(x => roles[x.email] !== 'admin').length;
+        if (next.length > CC_MAX || (roles[a.email] !== 'admin' && lineN + plain > CC_PLAIN_BUDGET)) { skipped.push(a.name); return; }
+        out.ccs.push(a);
+    });
+    if (skipped.length) out.notes.push(`기본 참조자의 ${skipped.join('·')} 님은 인원 한도를 넘어 넣지 않았습니다.`);
+    return out;
+}
+function autoLineOnly(cfg, { selfName, selfEmail, names, leaves, day, isAway } = {}) {
     const cands = approverCandidates(cfg, selfName, selfEmail);
     const ccAble = ccCandidates(cfg, selfName, selfEmail).map(c => c.email);
     const me = lower(selfEmail);
@@ -802,7 +842,8 @@ export function autoLine(cfg, { selfName, selfEmail, names, leaves, day, isAway 
     return out;
 }
 /** 지금 결재선·참조가 기본 결재선으로 정해진 모양 그대로인가(사용자가 손대지 않음) — 그러면 제출 때 그날 근태로 다시 판정한다.
- *  결재선 = base 순서를 지킨 부분, 참조 = base 안의 사람만, 둘을 합치면 base 전원(참조로 못 가는 사람만 빠질 수 있음). */
+ *  결재선 = base 순서를 지킨 부분, 참조 = base 안의 사람만, 둘을 합치면 base 전원(참조로 못 가는 사람만 빠질 수 있음).
+ *  기본 참조자·직접 넣은 참조자(base 밖)는 부르는 쪽(rejudgeCcs)이 떼어 내고 넘긴다(2026-12-10). */
 export function isDefaultShape(auto, approvers, ccs) {
     const b = ((auto && auto.base) || []).map(a => a.email);
     const able = new Set((auto && auto.ccAble) || []);
@@ -815,6 +856,30 @@ export function isDefaultShape(auto, approvers, ccs) {
     for (const e of ap) { const j = b.indexOf(e, i); if (j < 0) return false; i = j + 1; }
     const used = new Set([...ap, ...cc]);
     return b.every(e => used.has(e) || !able.has(e));
+}
+/** 제출 때 다시 판정(2026-12-10 기본 참조자) — 지금 참조를 결재선 기본값(base) 안의 사람과 그 밖(기본 참조·직접 넣은 사람)으로 나눠
+ *  base 안의 사람만 근태 판정에 넘긴다. 다시 정하면 참조 = 새로 옮긴 결재자 + 남긴 base 밖 참조(새 결재선과 겹치는 사람·중복 제외).
+ *  참조 5명·'결재선 + 관리자 아닌 참조 ≤ 6' 을 넘는 base 밖 참조는 빼고 dropped 로 알린다(근태 다시 판정이 조용히 꺼지지 않게).
+ *  → null(다시 정하지 않음 — 손댄 모양) | { approvers, ccs, dropped:[이름] } */
+export function rejudgeCcs(fresh, approvers, ccs, cfg = null) {
+    if (!fresh || !Array.isArray(fresh.base)) return null;
+    const base = new Set(fresh.base.map(a => a.email));
+    const cc = cleanCcs(ccs);
+    const inside = cc.filter(a => base.has(a.email));
+    const outside = cc.filter(a => !base.has(a.email));
+    if (!fresh.approvers || !fresh.approvers.length || !isDefaultShape(fresh, approvers, inside)) return null;
+    const ap = new Set(fresh.approvers.map(a => a.email));
+    const roles = (cfg && cfg.memberRoles) || {};
+    const plainOf = (l) => l.filter(x => roles[x.email] !== 'admin').length;
+    const next = [...(fresh.moved || [])];
+    const dropped = [];
+    outside.forEach(a => {
+        if (ap.has(a.email) || next.some(x => x.email === a.email)) return;
+        const cand = [...next, a];
+        if (cand.length > CC_MAX || (cfg && roles[a.email] !== 'admin' && ap.size + plainOf(cand) > CC_PLAIN_BUDGET)) { dropped.push(a.name); return; }
+        next.push(a);
+    });
+    return { approvers: fresh.approvers, ccs: next, dropped };
 }
 /** 결재선·참조 이메일이 같은가(순서 포함) */
 export const sameLine = (a1, c1, a2, c2) => JSON.stringify([cleanApprovers(a1).map(a => a.email), cleanCcs(c1).map(a => a.email)])
