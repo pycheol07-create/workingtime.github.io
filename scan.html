@@ -370,7 +370,7 @@
         import { escapeHtml } from './js/utils.js?v=65bb3512764f-e315797c';   // 대기열·배너에 상품명·바코드 등 넣을 때(2026-11-12 보안 점검)
         import { setupScanBoxCheck } from './js/scan-boxcheck.js?v=40fa7ed87b75-7d44b7d0';   // (2026-11-27) 박스 확인 모드 — 읽기만
         import { scanUrgentSet } from './js/lib/box-check.js?v=9ea481795e93-c7b970d6';
-        import { canFeature, currentPerm } from './js/feature-gate.js?v=d9bfa6fef4f4-cda21766';   // (2026-11-30) 편집 권한 scan.edit — 판정은 js/page-gate.js
+        import { canFeature, currentPerm } from './js/feature-gate.js?v=41c19589a82e-cda21766';   // (2026-11-30) 편집 권한 scan.edit — 판정은 js/page-gate.js
         import { isBoxQr } from './js/lib/box-qr.js?v=b6f91b6e9e93-9b7fb1d9';   // (2026-11-27) 박스 번호 QR 스티커 'GGSBOX:<번호>'(box-qr.html)   // (2026-11-27) 부족수량관리 '긴급' — 켜져 있을 때만 코드 Set
         import { loadFor as loadSupNames, loadAll as loadAllSupNames, supNameOf } from './js/sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // (2026-11-27) 공급처상품명 — 선택 창·박스 확인 줄에 표시만(못 읽으면 빈칸)
 
@@ -444,7 +444,7 @@
             if (scanWorkerLoading) return;
             scanWorkerLoading = true;
             try {
-                const { memberNameFor } = await import('./js/app-shell-data.js?v=b381a6592005-3d82b2ee');
+                const { memberNameFor } = await import('./js/app-shell-data.js?v=562b95f231cc-eeb218b3');
                 const snap = await getDoc(doc(db, 'artifacts/team-work-logger-v2/config/mainConfig'));
                 const cu = getAuth(app).currentUser;
                 if (cu && cu.uid === user.uid) { scanWorkerName = memberNameFor(snap.exists() ? snap.data().memberEmails : null, user.email) || ''; scanWorkerRead = true; }
@@ -1743,7 +1743,7 @@
         window.addEventListener('focus', checkVersion);
         setInterval(checkVersion, 10 * 60 * 1000);
     </script>
-    <script type="module" src="js/page-gate.js?v=a913d5eb35e7-61542127" data-perm-page="scan.view" data-perm-app="scanApp"></script>
-    <script type="module" src="js/app-shell.js?v=adf584420a57-e36ce7bc"></script>
+    <script type="module" src="js/page-gate.js?v=4b1639558c5c-61542127" data-perm-page="scan.view" data-perm-app="scanApp"></script>
+    <script type="module" src="js/app-shell.js?v=6eac5585d815-e36ce7bc"></script>
 </body>
 </html>

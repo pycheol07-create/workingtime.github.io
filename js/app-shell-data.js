@@ -55,7 +55,10 @@ export const SHELL_QUICK_ITEMS = Object.freeze([
     { key: 'totalinsp', label: '전량검수 매니저', open: 'totalinsp',
       icon: '<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>' },
     { key: 'rework', label: '상품재작업 매니저', perm: 'dash.rework', open: 'rework',
-      icon: '<path d="M4 4v5h5"/><path d="M20 20v-5h-5"/><path d="M5.5 15A7 7 0 0 0 18 17.5M18.5 9A7 7 0 0 0 6 6.5"/>' }
+      icon: '<path d="M4 4v5h5"/><path d="M20 20v-5h-5"/><path d="M5.5 15A7 7 0 0 0 18 17.5M18.5 9A7 7 0 0 0 6 6.5"/>' },
+    // 교환반품 불량 기록(2026-12-10) — 휴대폰 스캔 화면. 기능 dash.defect(역할 직원은 관리자가 역할에 넣어야 보인다)
+    { key: 'return-defect', label: '교환반품 불량', perm: 'dash.defect', href: 'return-defect.html',
+      icon: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M12 8v5M12 16v.5"/>' }
 ].map(it => Object.freeze(it)));
 
 // 퀵메뉴를 붙이지 않는 화면 — 대시보드(자기 퀵메뉴)·입고 스캐너·박스 QR(스캔 화면, 아래쪽을 가린다)

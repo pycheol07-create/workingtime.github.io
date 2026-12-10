@@ -8,7 +8,7 @@ import {
     checkStartAfterClockIn, recordsBeforeClockIn, isTardyClockIn, tardyThreshold, removeTardyOf, makeEditStamp
 } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { validMemberNames, systemAccountSet } from './attendance-stats.js?v=5c598c396464-15815b0d';
-import { can } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';
+import { can } from './lib/perm.js?v=14caef021cc1-7ac181cd';
 import { addRecord, updateRecord, removeRecord } from './lib/history-record-ops.js?v=245faca66ae0-da67cec6';
 import { mergeAttendanceServerFirst } from './lib/attendance-merge.js?v=bbd046e11da5-356da462';
 import { cutoffDate, fillHistoryDays, historyRangeStart, cacheJsonOf } from './lib/history-window.js?v=2641998b437e-d3102a84';
@@ -16,7 +16,7 @@ import { normalizeAdminWorkers, DEFAULT_ADMIN_WORKERS } from './lib/forecast-exc
 import { buildPlannedDoc } from './lib/planned-fields.js?v=d045515d71d6-6077efa3';
 import { sameTaskKeys, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 // 진행 중 기록을 끝내거나 지울 때 멤버 잠금(activeLocks)도 같이 푼다
-import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=b96ed2097f3d-2b6d8a03';
+import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=2274ef640f8a-2b6d8a03';
 import {
     doc, setDoc, getDoc, getDocFromServer, collection, getDocs, getDocsFromServer,
     deleteDoc, deleteField,

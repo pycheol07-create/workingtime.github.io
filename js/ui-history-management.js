@@ -9,7 +9,7 @@ import {
     revenueTotalOf, orderCountTotalOf, isLegacyRevenue, isLegacyOrderCount
 } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
-import { histIsAdmin, moneyOk } from './history-perm.js?v=a679518a352c-de6b3da0';
+import { histIsAdmin, moneyOk } from './history-perm.js?v=2f84336fed13-de6b3da0';
 // predictFutureTrends import 제거됨
 
 // 💰 채널별 입력 블록 (일반배송(카페24) / 직진배송 / 도착보장 / 기타)

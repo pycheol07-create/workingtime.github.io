@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <script src="js/theme-boot.js?v=cc87c43d70fe-c7b53f24"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <title>교환반품 불량</title>
+    <!-- 교환반품 불량 기록(2026-12-10) — 휴대폰으로 불량 상품 바코드를 찍고 박스번호·분류·사유를 골라 기록한다.
+         저장 ReturnDefects/{날짜}_{상품코드}_{8자리}(한 줄 = 날짜·박스·분류·사유·메모·상품, 수량은 increment ±1) · 사유 목록 ReturnDefectSettings/main(관리자).
+         [엑셀 받기] = 하루치를 지금 쓰는 불량파일과 같은 8열로. 거래처는 관리자가 받을 때만 원가 정보의 공급처 코드로 채운다.
+         계산은 js/lib/return-defect.js(시험 tests/return-defect.test.js). 권한 dash.defect(보기·받기) · dash.defectEdit(기록). -->
+    <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
+    <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
+    <link rel="stylesheet" href="css/return-defect.css?v=fd7b7f98bcea-dda68e35">
+    <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
+</head>
+<body data-shell="return-defect">
+    <div id="rd-loading" class="rd-loading">불러오는 중…</div>
+
+    <div id="rd-gate" class="rd-wrap" hidden>
+        <div class="d-card rd-pad rd-center">
+            <b>로그인이 필요합니다</b>
+            <p class="t-2">메인 앱(업무관리)에서 먼저 로그인한 뒤 이 페이지를 열어 주세요.</p>
+        </div>
+    </div>
+
+    <main id="rd-main" class="rd-wrap" hidden>
+        <!-- 작업 머리 — 박스번호·분류는 바꿀 때까지 유지(이 기기에 기억) -->
+        <section class="d-card rd-pad rd-head" aria-label="박스번호와 분류">
+            <div class="rd-box-row">
+                <label for="rd-box" class="rd-label">박스번호</label>
+                <input id="rd-box" class="rd-input rd-box" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                       maxlength="20" placeholder="예: 10-4" enterkeyhint="done">
+                <button type="button" id="rd-scan" class="d-btn" aria-pressed="false" title="휴대폰 카메라로 바코드 읽기">스캔</button>
+            </div>
+            <nav id="rd-cls" class="d-seg rd-seg" aria-label="분류">
+                <button type="button" class="d-seg-btn" data-cls="ddm" aria-pressed="false">동대문</button>
+                <button type="button" class="d-seg-btn" data-cls="make" aria-pressed="false">제작(폐기)</button>
+            </nav>
+            <p id="rd-head-msg" class="rd-small t-2"></p>
+        </section>
+
+        <div id="rd-error" class="rd-alert risk" role="alert" hidden></div>
+
+        <div id="rd-reader-wrap" class="rd-reader-wrap" hidden>
+            <div id="rd-reader" class="rd-reader"></div>
+            <p class="rd-small t-2">상품 라벨의 바코드를 네모 안에 비추세요.</p>
+        </div>
+
+        <!-- 상품 찾기 — 카메라·USB 스캐너·직접 입력(Enter) -->
+        <section class="d-card rd-pad" aria-labelledby="rd-find-title">
+            <h2 id="rd-find-title" class="rd-h">상품</h2>
+            <input id="rd-search" class="rd-input" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"
+                   placeholder="바코드 · 상품코드(S…) · 상품명 — Enter" aria-label="상품 찾기">
+            <p id="rd-find-msg" class="rd-msg" role="status" aria-live="polite" hidden></p>
+            <div id="rd-cands" class="rd-cands" hidden></div>
+
+            <div id="rd-card" class="rd-card" hidden>
+                <div class="rd-card-name" id="rd-card-name"></div>
+                <div class="rd-card-sub t-2" id="rd-card-sub"></div>
+                <div class="rd-small t-2">사유를 누르면 바로 1개 기록됩니다.</div>
+                <div id="rd-reasons" class="rd-reasons"></div>
+                <input id="rd-memo" class="rd-input rd-memo" type="text" maxlength="60" autocomplete="off" placeholder="메모(선택 — 예: 주머니 구멍) · 기타는 필수" aria-label="메모">
+            </div>
+        </section>
+
+        <div id="rd-result" class="rd-result" role="status" aria-live="polite" hidden></div>
+
+        <!-- 오늘 기록 — 같은 날짜 실시간(다른 사람 기록 포함) -->
+        <section class="d-card rd-pad" aria-labelledby="rd-list-title">
+            <div class="rd-row-head">
+                <h2 id="rd-list-title" class="rd-h">오늘 기록</h2>
+                <div class="rd-grow"></div>
+                <nav id="rd-scope" class="d-seg" aria-label="보기 범위">
+                    <button type="button" class="d-seg-btn is-on" data-scope="box" aria-pressed="true">이 박스</button>
+                    <button type="button" class="d-seg-btn" data-scope="all" aria-pressed="false">전체</button>
+                </nav>
+            </div>
+            <div id="rd-sum" class="rd-small t-2"></div>
+            <ul id="rd-list" class="rd-list"></ul>
+        </section>
+
+        <!-- 엑셀 받기 -->
+        <section class="d-card rd-pad" aria-labelledby="rd-exp-title">
+            <h2 id="rd-exp-title" class="rd-h">엑셀 받기</h2>
+            <div class="rd-box-row">
+                <input id="rd-exp-date" class="rd-input" type="date" aria-label="받을 날짜">
+                <button type="button" id="rd-exp" class="d-btn d-btn-primary">엑셀 받기</button>
+            </div>
+            <p id="rd-exp-msg" class="rd-small t-2">지금 쓰는 불량파일과 같은 열(분류·거래처·상품명·옵션·상품코드·수량·박스번호·상세 사유)로 받습니다. 거래처는 관리자가 받을 때만 공급처 코드로 채워집니다.</p>
+        </section>
+
+        <!-- 사유 목록(관리자) -->
+        <section id="rd-admin" class="d-card rd-pad" aria-labelledby="rd-admin-title" hidden>
+            <div class="rd-row-head">
+                <h2 id="rd-admin-title" class="rd-h">사유 목록 (관리자)</h2>
+                <div class="rd-grow"></div>
+                <button type="button" id="rd-admin-toggle" class="d-btn d-btn-sm" aria-expanded="false">펼치기</button>
+            </div>
+            <div id="rd-admin-body" hidden>
+                <p class="rd-small t-2">이름을 바꾸거나 끌 수 있습니다(지우지 않음 — 옛 기록의 사유가 남게). 30개까지.</p>
+                <ul id="rd-admin-list" class="rd-admin-list"></ul>
+                <div class="rd-box-row">
+                    <button type="button" id="rd-admin-add" class="d-btn">사유 추가</button>
+                    <div class="rd-grow"></div>
+                    <button type="button" id="rd-admin-save" class="d-btn d-btn-primary">저장</button>
+                </div>
+                <p id="rd-admin-msg" class="rd-small" role="status" aria-live="polite"></p>
+            </div>
+        </section>
+    </main>
+
+    <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
+    <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
+    <script type="module" src="js/return-defect.js?v=e022b93fe7ff-9d5698b5"></script>
+    <script type="module" src="js/page-gate.js?v=4b1639558c5c-61542127" data-perm-page="dash.defect"></script>
+    <script type="module" src="js/app-shell.js?v=6eac5585d815-e36ce7bc"></script>
+</body>
+</html>

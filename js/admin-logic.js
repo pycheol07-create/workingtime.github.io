@@ -1,10 +1,10 @@
 // === js/admin-logic.js ===
 import { cleanPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { getAllDashboardDefinitions, readMenuItem, readMemberLeaveSettings, localToday } from './admin-ui.js?v=655c8524b041-5dbd31f2';
-import { withBuiltinMenus } from './menu-catalog.js?v=7f88fc9f0594-bda14b1d';
+import { getAllDashboardDefinitions, readMenuItem, readMemberLeaveSettings, localToday } from './admin-ui.js?v=8d3e55a1fa0a-5dbd31f2';
+import { withBuiltinMenus } from './menu-catalog.js?v=bbf95d0571e4-bda14b1d';
 import { buildResignedEmails } from './lib/resigned-emails.js?v=8d914278963b-7abcef2d';
-import { resolve as resolvePerm, menuNamesFor } from './lib/perm.js?v=2c45bf0f12dc-7ac181cd';
-import { permFieldsForSave } from './lib/perm-model.js?v=f2907fc00223-7dd4eab7';
+import { resolve as resolvePerm, menuNamesFor } from './lib/perm.js?v=14caef021cc1-7ac181cd';
+import { permFieldsForSave } from './lib/perm-model.js?v=1bd79341524f-7dd4eab7';
 import { collectTaskIds, applyTaskRenames, validateTaskNames, newTaskId } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { deletedTasks, purgeDeletedTasks, followWidgetTitles, takenDeletedNames, taskIdOfWidget, migrateDashboardTaskItems,
     withTaskWidgetCompat } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';

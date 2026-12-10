@@ -59,6 +59,10 @@ export const FEATURES = [
     //   새 기능이라 옛 권한에서 끌어올 때 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
     F('dash.rework',     '상품재작업 매니저(보기)',              'dash', 'func', 'index.html', { legacyAdminOnly: true }),
     F('dash.reworkEdit', '상품재작업 편집(등록·수정·진행·완료)', 'dash', 'func', 'index.html', { editOf: 'dash.rework', rule: 'yes', legacyAdminOnly: true }),
+    // 교환반품 불량 기록(2026-12-10) — 휴대폰 스캔 화면 return-defect.html(퀵메뉴로 연다). 보기(목록·엑셀 받기)와 편집(스캔 기록·수량 고치기)을 나눈다.
+    //   사유 목록 설정·줄 지우기는 관리자만(기능 id 없음). 새 기능이라 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
+    F('dash.defect',     '교환반품 불량 기록(보기·엑셀 받기)', 'dash', 'func', 'return-defect.html', { legacyAdminOnly: true }),
+    F('dash.defectEdit', '교환반품 불량 기록 편집(스캔 기록)', 'dash', 'func', 'return-defect.html', { editOf: 'dash.defect', rule: 'yes', legacyAdminOnly: true }),
 
     // 데이터 관리(history.html) — 옛 권한에서는 관리자 전용이었다(app.js 가 버튼을 숨겼다)
     F('data.view',     '데이터 관리 입장',    'data', 'page', 'history.html', { menu: '데이터 관리', legacyAdminOnly: true }),

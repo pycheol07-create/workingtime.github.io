@@ -44,6 +44,10 @@
   "title": "상품 관리"
  },
  {
+  "file": "return-defect.html",
+  "title": "교환반품 불량"
+ },
+ {
   "file": "scan.html",
   "title": "입고 스캐너"
  },

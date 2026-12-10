@@ -31,9 +31,9 @@ import { liveHiddenCss } from './lib/mibal2-cols.js?v=572b94a9239e-d28a8d4c';
 import { inboundSig } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
 import { buildScanLogDocs, expandScanLogDocs, checkScanLogParts, docIdOf, scanLogInputOf, scanLogListHtml, scanLogExcelRows,
     SCANLOG_JOBS_COLL, SCANLOG_MAX_PARTS } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
-import { setupLiveLoc } from './china-mibal2-live-loc.js?v=5bb7c8dce758-2a0650dd';
-import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=bc1091adf3f6-dc6a7a55';
-import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=3e8612e6ed6f-c768cbb7';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
+import { setupLiveLoc } from './china-mibal2-live-loc.js?v=5dbbe7feaba8-2a0650dd';
+import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=2a6028c88c1c-dc6a7a55';
+import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=8faf88ae0161-c768cbb7';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
 import { remainTotalsOf, pauseRecordOf, parsePause, pauseBannerLines, pauseConfirmText, closeWarnOf, isPartialClose } from './lib/mibal2-pause.js?v=33f41423fbf6-28ab0980';   // [중간 저장](2026-11-27)
 import { shipMismatchOf, mismatchLine, mismatchBlockText } from './lib/ship-mismatch.js?v=18b1bfe6bfc0-42172506';
 import { writeXls, xlsBytes } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
@@ -41,7 +41,7 @@ import { autoStopReason, autoStopText, serverBatchOpen, AUTO_TOAST_MS } from './
 import { setupScanBar } from './china-mibal2-bar.js?v=c661cd2d4e4d-63dd0088';
 import { mdhmPad } from './lib/mibal2-closed-view.js?v=99af493d6d0f-f6895793';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
-import { editOk, currentPerm } from './feature-gate.js?v=d9bfa6fef4f4-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
+import { editOk, currentPerm } from './feature-gate.js?v=41c19589a82e-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 const roErr = () => Object.assign(new Error(currentPerm() ? '부족수량관리 편집 권한이 없습니다(보기만 할 수 있습니다)' : '권한을 확인하는 중입니다 — 잠시 뒤 다시 해 주세요'), { code: 'permission-denied' });
 
 // 마감된 작업(보관함)을 보는 동안 끄는 버튼 — 고른 출고일 기준으로 쓰는 것만(js/lib/mibal2-closed-view.js). 되돌리기·바코드·위치·관리는 그대로

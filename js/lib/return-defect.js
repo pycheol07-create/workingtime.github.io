@@ -1,0 +1,181 @@
+// === js/lib/return-defect.js — 교환반품 불량 기록(return-defect.html, 2026-12-10) 순수 함수 ===
+// 휴대폰으로 불량 상품 바코드를 찍고 박스번호·분류·사유를 골라 기록 → 하루치를 지금 쓰는 엑셀과 같은 8열로 받는다.
+// 저장: ReturnDefects/{date}_{code}_{8자리 hex} — 한 줄 = 날짜·박스·분류·사유·메모·상품코드가 같은 것. qty 는 increment(±1).
+//   칸 14개(docOf) — firestore.rules 'ReturnDefects' 의 rdShapeOk 와 같은 목록·모양(tests/return-defect.test.js · 규칙테스트.js).
+// 거래처 칸은 저장하지 않는다. 엑셀 받기를 관리자가 할 때만 원가 정보의 공급처(코드 AA9999 모양만)를 채운다 — 이름 모양 값은 넣지 않는다(CLAUDE.md 3절).
+import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
+
+export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const CODE_RE = /^[A-Za-z0-9-]{1,40}$/;       // 문서 이름에 들어간다 — 규칙과 같은 글자
+export const BOX_RE = /^[A-Za-z0-9-]{1,20}$/;
+export const REASON_ID_RE = /^[a-z0-9_]{1,30}$/;
+export const SUP_CODE_RE = /^[A-Z]{2}[0-9]{4}$/;    // js/lib/rework.js 와 같은 모양
+export const MEMO_MAX = 60;
+export const LABEL_MAX = 60;
+export const NAME_MAX = 200;
+export const BY_MAX = 40;
+export const QTY_MAX = 9999;
+export const REASONS_MAX = 30;
+export const DOC_KEYS = Object.freeze(['v', 'date', 'code', 'box', 'cls', 'reasonId', 'reasonLabel', 'memo', 'name', 'option', 'qty', 'at', 'email', 'by']);
+
+export const CLS = Object.freeze([
+    { id: 'ddm', label: '동대문' },
+    { id: 'make', label: '제작(폐기)' },
+]);
+export const clsLabel = (id) => { const c = CLS.find(x => x.id === id); return c ? c.label : ''; };
+
+// 사유 기본 목록 — 2026-11-30·12-01 불량파일(56줄)에 실제로 적힌 사유를 묶은 것. 관리자가 ReturnDefectSettings/main 으로 바꾼다(끄기만, 지우지 않음)
+export const DEFAULT_REASONS = Object.freeze([
+    { id: 'r_dirty', label: '오염', on: true },
+    { id: 'r_pull', label: '올나감', on: true },
+    { id: 'r_stain', label: '얼룩·이염', on: true },
+    { id: 'r_size', label: '실측 불량', on: true },
+    { id: 'r_sew', label: '봉제 불량', on: true },
+    { id: 'r_hole', label: '구멍', on: true },
+    { id: 'r_fabric', label: '원단 불량', on: true },
+    { id: 'r_closure', label: '단추·지퍼 불량', on: true },
+    { id: 'r_wash', label: '워싱 불량', on: true },
+    { id: 'r_asym', label: '양쪽 길이·너비 다름', on: true },
+    { id: 'r_etc', label: '기타', on: true },
+].map(o => Object.freeze(o)));
+export const ETC_ID = 'r_etc';
+
+const str = (v) => (v == null ? '' : String(v));
+const oneLine = (v) => str(v).normalize('NFC').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** 설정 문서 → 사유 목록. 모양이 틀린 항목은 버리고, 쓸 만한 것이 없으면 기본값 */
+export function settingsOf(data) {
+    const raw = data && Array.isArray(data.reasons) ? data.reasons : null;
+    if (!raw) return { reasons: DEFAULT_REASONS.map(o => ({ ...o })) };
+    const seen = new Set();
+    const out = [];
+    for (const r of raw) {
+        if (!r || typeof r !== 'object') continue;
+        const id = str(r.id), label = oneLine(r.label).slice(0, LABEL_MAX);
+        if (!REASON_ID_RE.test(id) || !label || seen.has(id)) continue;
+        seen.add(id);
+        out.push({ id, label, on: r.on !== false });
+        if (out.length >= REASONS_MAX) break;
+    }
+    return { reasons: out.length ? out : DEFAULT_REASONS.map(o => ({ ...o })) };
+}
+
+/** 박스번호 — 앞뒤 공백·가운데 공백 없앰, 영문은 대문자, 긴 줄표·물결은 '-'. 모양이 틀리면 '' */
+export function normBox(v) {
+    const s = oneLine(v).replace(/\s+/g, '').replace(/[‐-―−~～_]/g, '-').toUpperCase();
+    return BOX_RE.test(s) ? s : '';
+}
+/** 메모 — 한 줄, MEMO_MAX 자 */
+export const normMemo = (v) => oneLine(v).slice(0, MEMO_MAX);
+/** 상품코드 — 공백 없앰, 대문자. 모양이 틀리면 '' */
+export function normCode(v) {
+    const s = oneLine(v).replace(/\s+/g, '').toUpperCase();
+    return CODE_RE.test(s) ? s : '';
+}
+
+/** 한국 날짜 YYYY-MM-DD (ms 기준) */
+export function kstDate(ms = Date.now()) {
+    const d = new Date(Number(ms) + 9 * 3600 * 1000);
+    return d.toISOString().slice(0, 10);
+}
+
+/** 한 줄의 문서 이름 — 날짜·상품코드가 보이고, 박스·분류·사유·메모는 해시 8자리 */
+export function docIdOf({ date, code, box, cls, reasonId, memo }) {
+    const h = fnv1a32([box, cls, reasonId, memo].map(str).join('\u0001')).toString(16).padStart(8, '0');
+    return `${date}_${code}_${h}`;
+}
+
+/** 기록 입력 검사 → 오류 글(없으면 '') */
+export function checkEntry(x) {
+    if (!DATE_RE.test(str(x && x.date))) return '날짜가 이상합니다.';
+    if (!CODE_RE.test(str(x.code))) return '상품코드 모양이 이상합니다(영문·숫자·하이픈 40자까지).';
+    if (!BOX_RE.test(str(x.box))) return '박스번호를 먼저 정해 주세요(예: 10-4).';
+    if (!CLS.some(c => c.id === x.cls)) return '분류(동대문/제작)를 골라 주세요.';
+    if (!REASON_ID_RE.test(str(x.reasonId))) return '사유를 골라 주세요.';
+    if (x.reasonId === ETC_ID && !normMemo(x.memo)) return '기타는 메모에 사유를 적어 주세요.';
+    return '';
+}
+
+/** 저장할 칸(qty·at 제외 — 화면이 increment·serverTimestamp 를 넣는다). DOC_KEYS 중 12개 */
+export function docOf(x, { by = '', email = '' } = {}) {
+    return {
+        v: 1,
+        date: str(x.date),
+        code: str(x.code),
+        box: str(x.box),
+        cls: str(x.cls),
+        reasonId: str(x.reasonId),
+        reasonLabel: oneLine(x.reasonLabel).slice(0, LABEL_MAX) || '-',
+        memo: normMemo(x.memo),
+        name: oneLine(x.name).slice(0, NAME_MAX),
+        option: oneLine(x.option).slice(0, NAME_MAX),
+        email: str(email).toLowerCase(),
+        by: oneLine(by).slice(0, BY_MAX),
+    };
+}
+
+/** 문서 데이터 → 화면 줄(모양이 틀리면 null) */
+export function rowOf(id, d) {
+    if (!d || typeof d !== 'object') return null;
+    const qty = Number(d.qty);
+    if (!Number.isInteger(qty)) return null;
+    return {
+        id: str(id), date: str(d.date), code: str(d.code), box: str(d.box), cls: str(d.cls),
+        reasonId: str(d.reasonId), reasonLabel: str(d.reasonLabel), memo: str(d.memo),
+        name: str(d.name), option: str(d.option), qty, email: str(d.email), by: str(d.by),
+        atMs: d.at && typeof d.at.toMillis === 'function' ? d.at.toMillis() : 0,
+    };
+}
+
+/** 수량 0 인 줄(되돌린 것)은 숨긴다 */
+export const visibleRows = (rows) => (rows || []).filter(r => r && r.qty > 0);
+
+// 박스번호 자연순 — '10-4' < '10-12' < '11-1'
+const boxCmp = (a, b) => str(a).localeCompare(str(b), 'ko', { numeric: true });
+/** 엑셀 순서: 박스 → 분류(동대문 먼저) → 상품명 → 옵션 → 사유 */
+export function sortRows(rows) {
+    const ci = (id) => { const i = CLS.findIndex(c => c.id === id); return i < 0 ? 9 : i; };
+    return [...(rows || [])].sort((a, b) => boxCmp(a.box, b.box) || ci(a.cls) - ci(b.cls)
+        || a.name.localeCompare(b.name, 'ko') || a.option.localeCompare(b.option, 'ko')
+        || a.reasonLabel.localeCompare(b.reasonLabel, 'ko') || a.code.localeCompare(b.code));
+}
+
+/** 상세 사유 — '사유' 또는 '사유 / 메모'(기타는 메모만) */
+export function detailText(r) {
+    const memo = str(r && r.memo);
+    if (r && r.reasonId === ETC_ID) return memo || str(r.reasonLabel);
+    return memo ? `${str(r.reasonLabel)} / ${memo}` : str(r && r.reasonLabel);
+}
+
+/** 옵션 칸 — 지금 엑셀처럼 [옵션]. 이미 [ ] 로 싸여 있으면 그대로 */
+export const optionCell = (o) => { const s = str(o).trim(); return !s ? '' : (/^\[.*\]$/.test(s) ? s : `[${s}]`); };
+
+export const EXPORT_HEAD =Object.freeze(['분류', '거래처', '상품명', '옵션', '상품코드', '수량', '박스번호', '상세 사유']);
+
+/** 엑셀 표(머리 + 줄). supOf(code) → 공급처 코드 또는 '' (관리자가 아니면 null — 거래처 빈칸). 코드 모양(AA9999)이 아니면 넣지 않는다 */
+export function exportAoa(rows, supOf = null) {
+    const out = [EXPORT_HEAD.slice()];
+    for (const r of sortRows(visibleRows(rows))) {
+        let sup = '';
+        if (typeof supOf === 'function') {
+            const s = str(supOf(r.code)).trim();
+            if (SUP_CODE_RE.test(s)) sup = s;
+        }
+        out.push([clsLabel(r.cls), sup, r.name, optionCell(r.option), r.code, r.qty, r.box, detailText(r)]);
+    }
+    return out;
+}
+
+/** 파일 이름 */
+export const exportFileName = (date) => `교환반품불량_${str(date)}.xlsx`;
+
+/** 오늘 목록 요약 — 박스별 수량 합 [{box, qty, lines}] (박스 자연순) */
+export function boxSummary(rows) {
+    const m = new Map();
+    for (const r of visibleRows(rows)) {
+        const x = m.get(r.box) || { box: r.box, qty: 0, lines: 0 };
+        x.qty += r.qty; x.lines += 1;
+        m.set(r.box, x);
+    }
+    return [...m.values()].sort((a, b) => boxCmp(a.box, b.box));
+}
