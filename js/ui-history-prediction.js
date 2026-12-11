@@ -8,10 +8,10 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=2274ef640f8a-2b6d8a03';
+import { getSubscribedDate } from './app-sync.js?v=2b6dc2e61e90-2b6d8a03';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=0469e72b3b04-fdf32cdb';
-import { LOCREC_TASK } from './lib/feature-catalog.js?v=ff27c6e6928f-8ae92562';
+import { LOCREC_TASK } from './lib/feature-catalog.js?v=31ae6a9c48f3-d4ee44f8';
 import { TASK, tName, isT, tQty } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { systemIdOfName, taskIdOf } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { LEGACY_SIM_TASKS, legacySimTasksOf, namesOf, timeTaskExcludeOf, DEFAULT_SIM_ALWAYS_TASKS, DEFAULT_SIM_ZERO_TASKS,
@@ -20,8 +20,8 @@ import { LEGACY_SIM_TASKS, legacySimTasksOf, namesOf, timeTaskExcludeOf, DEFAULT
 import { summarizeTransmitChunks, transmitValueFor, transmitNoneFor, lastWorkedDayBefore, lockedTransmitNone, mergeTransmitByDate, TRANSMIT_SOURCES,
          parsePickMarks, PICK_MARK_TASKS, PICK_MARK_KEEP_DAYS } from './lib/ship-transmit.js?v=9cea2bde16e8-85383ea2';
 import { setPickMark, PICK_MARKS_PATH } from './pick-mark-store.js?v=6ea634f8913a-a70d2e6b';
-import { can } from './lib/perm.js?v=14caef021cc1-7ac181cd';
-import { histIsAdmin, histAdminOk } from './history-perm.js?v=2f84336fed13-de6b3da0';
+import { can } from './lib/perm.js?v=4fb933156899-7ac181cd';
+import { histIsAdmin, histAdminOk } from './history-perm.js?v=d18bfcb72355-de6b3da0';
 // 🔒 예정 물량 저장·자동값 되돌리기·계획 확정·확정 취소·확정 계획 지우기 = 관리자만(2026-12-01 — 일반 직원도 data.forecast 로 이 화면에 온다).
 //    업무예상알림 봇은 관리자 계정이라 그대로다. 전날 피킹 표시(data.forecast·ship.edit)는 따로.
 const SIM_ADMIN_BTNS = ['sim-save-btn', 'sim-autofill-btn', 'sim-snapshot-btn'];
@@ -32,7 +32,7 @@ const applySimAdminButtons = () => {
 import { precursorOffGate, noneNextStats, noneNextObs, precursorStateOfDay as precursorStateOfDayLib, looksRecorded } from './lib/cadence-gate.js?v=174fc3ed4bb2-634081b5';
 import { DELIVERY_CHANNELS, channelScope } from './revenue-channels.js?v=553320652df2-c473a26d';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { saveView } from './view-state.js?v=416254b8bc57-0da8b754';
+import { saveView } from './view-state.js?v=57add542cb9e-0da8b754';
 import { getTodayDateString, getRegularMembersForCount, showToast, showConfirm, showAlert, getHolidayName, formatHM, getAllTaskKeys, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { groupIncomingRowsByArrival } from './widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
 import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
@@ -40,7 +40,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=2274ef640f8a-05c81804';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=2b6dc2e61e90-05c81804';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';

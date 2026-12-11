@@ -3,12 +3,12 @@
 
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { render } from './app.js?v=3391cd41afbe-5e4b478c';
+import { render } from './app.js?v=6bd8ce535416-5e4b478c';
 import { showToast, formatTimeTo24H, showConfirm, getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { renderLeaveTypeModalOptions } from './ui.js?v=2274ef640f8a-a84d3554';
+import { renderLeaveTypeModalOptions } from './ui.js?v=2b6dc2e61e90-a84d3554';
 import { nameWithRankPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { openTeamSelectForTask } from './listeners-form-team.js?v=3391cd41afbe-b3ccf5fa';
+import { openTeamSelectForTask } from './listeners-form-team.js?v=6bd8ce535416-b3ccf5fa';
 import {
     stopWorkIndividual, pauseWorkGroup, resumeWorkGroup,
     pauseWorkIndividual, resumeWorkIndividual,
@@ -16,13 +16,13 @@ import {
     startWorkGroup,
     addMembersToWorkGroup,
     pauseWorkByTask, resumeWorkByTask
-} from './app-logic.js?v=c886b9fb25bf-5cd27cd7';
+} from './app-logic.js?v=413beaeeec75-5cd27cd7';
 
-import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=d7ebfff57836-4c39e921';
-import { openTotalInspection } from './total-inspection-logic.js?v=d47391a12a34-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
-import { isRefillTask, refillAllowed, openRefillFromDash } from './refill-dash.js?v=8cc4db00a109-5325a933';
-import { openLocRecFromDash } from './locrec-dash.js?v=c2f02646194c-d5cf8dd8';
-import { openReworkFromDash } from './rework-dash.js?v=d7ebfff57836-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
+import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=2a38b297b87e-4c39e921';
+import { openTotalInspection } from './total-inspection-logic.js?v=ec2a5aaf530c-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
+import { isRefillTask, refillAllowed, openRefillFromDash } from './refill-dash.js?v=629a6069c330-5325a933';
+import { openLocRecFromDash } from './locrec-dash.js?v=1390a1aa5e6e-d5cf8dd8';
+import { openReworkFromDash } from './rework-dash.js?v=2a38b297b87e-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
 import { TASK, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 
 // 근태 설정 모달 열기 헬퍼 함수

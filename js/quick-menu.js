@@ -10,9 +10,9 @@
 // ⚠️ 시트에 .fixed.inset-0 + justify-center 모양을 쓰지 않는다 — js/modal-esc.js 가 모달로 보고 ESC 로 닫으려 든다. ESC 는 여기서 처리한다.
 // 색·모양은 css/dash-d.css(#quick-menu-*) — 토큰을 쓰므로 다크 모드는 html.dark 토큰을 따른다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { can } from './lib/perm.js?v=14caef021cc1-7ac181cd';
-import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=8cc4db00a109-5325a933';
-import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=c2f02646194c-d5cf8dd8';
+import { can } from './lib/perm.js?v=4fb933156899-7ac181cd';
+import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=629a6069c330-5325a933';
+import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=1390a1aa5e6e-d5cf8dd8';
 
 const BTN_ID = 'quick-menu-btn';
 const SHEET_ID = 'quick-menu-sheet';
@@ -42,14 +42,14 @@ const ITEMS = [
     { key: 'locrec', label: '변경추천표', ok: () => locRecAllowed(), run: () => openLocRecFromDash({ quick: true }),
       icon: svg('<path d="M7 7h11l-3-3M17 17H6l3 3"/>') },
     { key: 'insp', label: '샘플검수 매니저', ok: () => true,
-      run: () => import('./inspection-logic.js?v=d7ebfff57836-4c39e921').then(m => m.openInspectionManager()),
+      run: () => import('./inspection-logic.js?v=2a38b297b87e-4c39e921').then(m => m.openInspectionManager()),
       icon: svg('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>') },
     { key: 'total-insp', label: '전량검수 매니저', ok: () => true,
-      run: () => import('./total-inspection-logic.js?v=d47391a12a34-83da7ab4').then(m => m.openTotalInspection()),
+      run: () => import('./total-inspection-logic.js?v=ec2a5aaf530c-83da7ab4').then(m => m.openTotalInspection()),
       icon: svg('<path d="M9 3h6l1 2h3v16H5V5h3z"/><path d="M9 13l2 2 4-4"/>') },
     // 상품재작업 매니저(2026-12-03) — 기능 dash.rework 가 있을 때만(역할 직원은 관리자가 역할에 넣어야 보인다)
     { key: 'rework', label: '상품재작업 매니저', ok: () => has('dash.rework'),
-      run: () => import('./rework-dash.js?v=d7ebfff57836-19b79ad6').then(m => m.openReworkFromDash()),
+      run: () => import('./rework-dash.js?v=2a38b297b87e-19b79ad6').then(m => m.openReworkFromDash()),
       icon: svg('<path d="M4 4v5h5"/><path d="M20 20v-5h-5"/><path d="M5.5 15A7 7 0 0 0 18 17.5M18.5 9A7 7 0 0 0 6 6.5"/>') },
     // 교환반품 불량 기록(2026-12-10) — 휴대폰 스캔 화면(js/app-shell-data.js SHELL_QUICK_ITEMS 와 같은 항목)
     { key: 'return-defect', label: '교환반품 불량', href: 'return-defect.html', ok: () => has('dash.defect'),

@@ -1,5 +1,5 @@
 // === js/history-sections.js ===
-// 데이터 관리(history.html) 10개 화면 — 좌측 레일(4그룹)과 기존 메인탭·업무 기록 서브탭의 대응표. 의존성 없는 순수 모듈.
+// 데이터 관리(history.html) 11개 화면 — 좌측 레일(4그룹)과 기존 메인탭·업무 기록 서브탭의 대응표. 의존성 없는 순수 모듈.
 // (UI 2단계 H1·H2, 2026-10-16. 테스트: tests/history-sections.test.js)
 // 화면 전환 함수는 js/listeners-history-tabs.js showSection, 레일 마크업은 components/modals-history.html #history-section-nav.
 // 주소 뒤 해시는 예전 형식(#tab=메인탭&sub=서브탭, js/hash-state.js) 그대로 쓴다 — 옛 주소·Ctrl+K 목적지가 계속 동작한다.
@@ -15,6 +15,7 @@ export const SECTIONS = {
     work:         { main: 'rawdata', sub: 'work',       label: '업무 이력' },
     attendance:   { main: 'rawdata', sub: 'attendance', label: '근태 이력' },
     inspection:   { main: 'rawdata', sub: 'inspection', label: '검수 이력' },
+    returns:      { main: 'rawdata', sub: 'returns',    label: '교환반품 이력' },   // 2026-12-11 — ReturnDefects 기간 모아 보기(js/ui-history-returns.js)
     leave:        { main: 'rawdata', sub: 'leave',      label: '연차 관리' },
     management:   { main: 'rawdata', sub: 'management', label: '경영 지표' },
     milestones:   { main: 'milestones',   label: '운영 마일스톤' }
@@ -39,6 +40,7 @@ export const SECTION_ICONS = {
     work:       '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/>',
     attendance: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     inspection: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+    returns:    '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M9 11H6.5l2-2M6.5 11l2 2"/>',
     leave:      '<path d="M3 12a9 9 0 0 1 18 0zM12 12v6a2 2 0 0 0 4 0"/>',
     management: '<path d="M12 3v9h9A9 9 0 1 1 12 3z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
     milestones: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'
@@ -51,7 +53,7 @@ export const sectionIconSvg = (id, cls = 'pn-ico') => SECTION_ICONS[id]
 export const SECTION_GROUPS = [
     { title: '분석',      ids: ['ops', 'personal'] },
     { title: '예측·계획', ids: ['forecast', 'prediction'] },
-    { title: '기록',      ids: ['work', 'attendance', 'inspection', 'leave'] },
+    { title: '기록',      ids: ['work', 'attendance', 'inspection', 'returns', 'leave'] },
     { title: '보고',      ids: ['management', 'milestones'] }
 ];
 
@@ -66,16 +68,24 @@ export const SECTION_FEATURES = {
     work:       ['data.records'],
     attendance: ['data.records'],
     inspection: ['data.records'],
+    returns:    ['data.records'],
     leave:      ['data.records'],
     management: ['data.reports'],
     milestones: ['data.reports']
+};
+
+// 위에 더해 함께 있어야 하는 기능(하나라도) — 교환반품 이력은 기록 보기(data.records) 그리고 교환반품 보기·기록 권한(규칙도 이 기능으로 읽기를 막는다).
+export const SECTION_NEEDS = {
+    returns: ['dash.defect', 'dash.defectEdit'],
 };
 
 /** 이 화면을 열 수 있나. can = (기능 id) => boolean. 모르는 화면·can 없음 = false(닫는 쪽). */
 export function sectionAllowed(id, can) {
     const ids = SECTION_FEATURES[id];
     if (!ids || typeof can !== 'function') return false;
-    return ids.some(f => !!can(f));
+    if (!ids.some(f => !!can(f))) return false;
+    const needs = SECTION_NEEDS[id];
+    return !needs || needs.some(f => !!can(f));
 }
 
 /** 레일 순서(SECTION_GROUPS)로 열 수 있는 첫 화면 id — 하나도 없으면 null. */
@@ -87,7 +97,7 @@ export function firstAllowedSection(can) {
 // 날짜 트리(기간)를 쓰지 않는 화면 — 업무 예상(미래 기준)·물량 추세 예측(전체 이력)·마일스톤(자체 목록)·검수·연차
 // (운영 리포트 안의 팀 결산은 자체 기간 선택이라 트리를 숨긴다 — js/lib/ops-report-route.js isOpsTreeless)
 export const TREELESS_MAINS = ['forecast', 'prediction', 'milestones'];
-export const TREELESS_SUBS = ['inspection', 'leave'];
+export const TREELESS_SUBS = ['inspection', 'returns', 'leave'];
 export const isTreelessMain = (main, sub) => TREELESS_MAINS.includes(main) || (main === 'rawdata' && TREELESS_SUBS.includes(sub));
 
 /** 메인탭(+서브탭) → 화면 id. 'rawdata' 는 sub 로 고르고, 모르는 sub 면 fallbackSub(없으면 업무 이력). 모르는 메인탭이면 null.

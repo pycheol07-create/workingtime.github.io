@@ -14,9 +14,9 @@ import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
 import { buildLocIndex } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { locSourceOf, locFreshMsOf, locStaleReason } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';
 import { locPartsArr, mergeCsvLocs } from './lib/loc-mode.js?v=cbf323cf3e0b-33e59b85';
-import { readSheetRowsAOA } from './china-mibal2-live-admin.js?v=2a6028c88c1c-dc6a7a55';
+import { readSheetRowsAOA } from './china-mibal2-live-admin.js?v=c8c9117d13c2-dc6a7a55';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
-import { editOk } from './feature-gate.js?v=41c19589a82e-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
+import { editOk } from './feature-gate.js?v=0a46999e5fad-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const CHINA = 'ChinaStockGoods';
 const NUM_LOC_SHARDS = 8;

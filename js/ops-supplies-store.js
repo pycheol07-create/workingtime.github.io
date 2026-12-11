@@ -9,7 +9,7 @@
 // ⚠️ 비품 목록 문서에는 공급처 이름·연락처·단가가 같이 있다 — 이 파일은 넘기기만 하고 콘솔·로그에 내용을 찍지 않는다(오류는 code 만).
 
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { loadLedger, loadStock } from './supplies-ledger-store.js?v=49145b9d86d1-2b92609d';
+import { loadLedger, loadStock } from './supplies-ledger-store.js?v=bd20193789e4-2b92609d';
 import { kstRangeMs, LEDGER_MAX } from './lib/ops-supplies.js?v=f5cbd8a554cf-1a2dc6de';
 import { atMs } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';
 

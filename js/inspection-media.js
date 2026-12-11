@@ -6,8 +6,8 @@
 //   기록 모양은 image = 첫 장, 2장 이상이면 images = 전부(js/lib/insp-flow.js withPhotos).
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { searchProductHistory } from './inspection-logic.js?v=d7ebfff57836-4c39e921';
-import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=d7ebfff57836-6555fd07';
+import { searchProductHistory } from './inspection-logic.js?v=2a38b297b87e-4c39e921';
+import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=2a38b297b87e-6555fd07';
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';

@@ -8,13 +8,13 @@ import {
     updateHistoryWorkRecord,
     deleteHistoryWorkRecord,
     addHistoryWorkRecord
-} from './history-data-manager.js?v=2274ef640f8a-05c81804';
-import { renderHistoryDetail } from './app-history-logic.js?v=90694f139255-ef63fd43';
-import { renderHistoryRecordsTable, openHistoryRecordManager, countDirtyRecordRows, isRecordRowDirty } from './history-record-table.js?v=811931e6facf-96740f43';
+} from './history-data-manager.js?v=2b6dc2e61e90-05c81804';
+import { renderHistoryDetail } from './app-history-logic.js?v=02bbad012a17-ef63fd43';
+import { renderHistoryRecordsTable, openHistoryRecordManager, countDirtyRecordRows, isRecordRowDirty } from './history-record-table.js?v=e558a26df407-96740f43';
 import { generateId } from './app-data.js?v=9a8d4e266c76-c4996a74';
 import { checkStartAfterClockIn, clampStartToClockIn } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { setPauseMinutes } from './lib/pause-edit.js?v=92411e3106e1-3c05ca8b';
-import { histEditOk } from './history-perm.js?v=2f84336fed13-de6b3da0';
+import { histEditOk } from './history-perm.js?v=d18bfcb72355-de6b3da0';
 
 const currentRecordsDateKey = () => document.getElementById('history-records-date').textContent;
 // 기존 확인창 끝에 붙이는 문구 — 저장 안 한 수정이 없으면 빈 문자열

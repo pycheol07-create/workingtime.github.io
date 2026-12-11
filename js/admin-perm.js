@@ -4,17 +4,17 @@
 // admin-logic.collectConfigFromDOM 이 getPermModel() 로 권한 칸을 만든다(DOM 을 긁지 않는다).
 // ※ 봇이 읽는 div[role=dialog]·data-act 는 쓰지 않는다(관리자 페이지라 봇이 열지는 않지만 같은 규칙을 지킨다).
 
-import { FEATURES as ALL_FEATURES, FEATURE_GROUPS, FEATURE_BY_ID, RETIRED_FEATURE_IDS } from './lib/feature-catalog.js?v=ff27c6e6928f-8ae92562';
+import { FEATURES as ALL_FEATURES, FEATURE_GROUPS, FEATURE_BY_ID, RETIRED_FEATURE_IDS } from './lib/feature-catalog.js?v=31ae6a9c48f3-d4ee44f8';
 // 권한 화면에는 없앤 기능(RETIRED_FEATURE_IDS — 기존 부족수량관리 등)을 안 보인다. 저장된 권한은 그대로 둔다(모델이 지우지 않음)
 const FEATURES = ALL_FEATURES.filter(f => !RETIRED_FEATURE_IDS.includes(f.id));
-import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=14caef021cc1-7ac181cd';
+import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=4fb933156899-7ac181cd';
 import {
     createPermModel, autoAssignedCount, effectiveSet, resolvedOf, setAdmin, setRole, setFeature, resetToRole,
     usersOfRole, holdersOf, adminCount, addRole, renameRole, deleteRole, setRoleFeature, setDefaultRole, setEnforce,
     canRestrictAdmin, adminHoldersOf
-} from './lib/perm-model.js?v=1bd79341524f-7dd4eab7';
-import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=bbf95d0571e4-bda14b1d';
-import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, isMoneyAdminOnly, MONEY_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=1c4a38de9a76-ceacc2ca';
+} from './lib/perm-model.js?v=1c13668dfc9c-7dd4eab7';
+import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=1feb93487bbc-bda14b1d';
+import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, isMoneyAdminOnly, MONEY_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=416cf4167a99-ceacc2ca';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 
 let model = null;

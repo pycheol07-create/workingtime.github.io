@@ -219,11 +219,11 @@
 
             try {
                 const State = await import('./js/state.js?v=c7f5fc984ef9-a2ce38c0');
-                try { await import('./js/app.js?v=3391cd41afbe-5e4b478c'); } catch(e) {} 
+                try { await import('./js/app.js?v=6bd8ce535416-5e4b478c'); } catch(e) {} 
                 
-                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=90694f139255-ef63fd43');
-                const { restoreHistoryView } = await import('./js/view-state.js?v=416254b8bc57-0da8b754');
-                const { showSection, markFirstScreenDone } = await import('./js/listeners-history-tabs.js?v=90694f139255-0260bb9d');
+                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=02bbad012a17-ef63fd43');
+                const { restoreHistoryView } = await import('./js/view-state.js?v=57add542cb9e-0da8b754');
+                const { showSection, markFirstScreenDone } = await import('./js/listeners-history-tabs.js?v=02bbad012a17-ef452770');
 
                 const revealModal = () => {
                     const modal = document.getElementById('history-modal');
@@ -255,7 +255,7 @@
                 //    안쪽 화면·버튼은 data.* 기능대로(js/history-sections.js · js/history-perm.js). page-gate 는 permEnforce 가 warn 이면
                 //    띠만 띄우므로 여기서 직접 본다. 권한 값은 app.js 가 로그인 뒤 currentUser 와 함께 넣는다(waitUser 가 perm 까지 기다린다).
                 //    ※ 화면 문지기다. 데이터 자체는 Firestore 규칙(artifacts/** 읽기 = 로그인 전원)을 따른다.
-                const { can } = await import('./js/lib/perm.js?v=14caef021cc1-7ac181cd');
+                const { can } = await import('./js/lib/perm.js?v=4fb933156899-7ac181cd');
                 const canEnter = () => {
                     if (can(State.appState.perm, 'data.view')) return true;
                     alert('데이터 관리 입장 권한이 없습니다. 필요하면 관리자에게 요청하세요.');
@@ -342,7 +342,7 @@
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
-    <script type="module" src="js/page-gate.js?v=4b1639558c5c-61542127" data-perm-page="data.view"></script>
-    <script type="module" src="js/app-shell.js?v=6eac5585d815-e36ce7bc"></script>
+    <script type="module" src="js/page-gate.js?v=01d7139ca877-61542127" data-perm-page="data.view"></script>
+    <script type="module" src="js/app-shell.js?v=c168a99241eb-e36ce7bc"></script>
 </body>
 </html>

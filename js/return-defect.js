@@ -1,30 +1,29 @@
 // === js/return-defect.js — 교환반품 불량 기록(return-defect.html, 2026-12-10) ===
-// 박스번호·분류(동대문/제작)를 정해 두고, 불량 상품 바코드를 찍은 뒤 사유 단추를 누르면 1개 기록한다.
+// 박스번호를 정해 두고 불량 상품 바코드를 찍은 뒤 사유 단추를 누르면 1개 기록한다. 분류(동대문/제작)는 상품마다 로케이션관리 공급처로 자동(2026-12-11).
 //   저장: ReturnDefects/{날짜}_{상품코드}_{8자리}(js/lib/return-defect.js docIdOf) — setDoc(merge) + qty increment(+1). 동시에 눌러도 잃지 않는다.
 //   목록: 오늘(한국 날짜) 줄을 onSnapshot — 다른 사람 기록도 바로 보인다. [−1] 은 increment(-1)(0 이 되면 숨김).
 //   [엑셀 받기]: 그날 줄 → 지금 불량파일과 같은 8열. 관리자가 받을 때만 원가 정보(adminProductCost)의 공급처 코드로 거래처를 채운다 —
-//     PC(마우스 기기)에서만 — 앱은 Firestore 오프라인 캐시(js/config.js persistentLocalCache)를 켜 두어 읽은 원가 버킷이 그 기기에 남으므로
-//     휴대폰(공용 기기)에는 원가를 받지 않는다. 필요한 버킷만 읽는다. 공급처 값은 콘솔·안내에 넣지 않는다. 직원은 원가 문서를 읽으려 하지도 않는다.
+//     PC(마우스 기기)에서만 — 이 화면은 메모리 캐시지만 휴대폰은 공용 기기라 원가를 받지 않는다(처음 정한 규칙 그대로). 필요한 버킷만 읽는다. 공급처 값은 콘솔·안내에 넣지 않는다. 직원은 원가 문서를 읽으려 하지도 않는다.
 //   상품 찾기: 상품 DB(ProductCatalog — js/products-store.js loadCatalog, IndexedDB 캐시 같이 씀) + lib/insp-manual.js findCandidates·quickPick.
 //   사유 목록: ReturnDefectSettings/main(관리자만 저장) — 없으면 lib 기본값.
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(규칙도 같은 기능). 사유 목록 저장·줄 지우기는 관리자.
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=562b95f231cc-eeb218b3';
+import { memberNameFor } from './app-shell-data.js?v=c0969c70b4dc-5c2d130c';
 import { escapeHtml as esc, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
-import { costBucketId } from './lib/product-bucket.js?v=842897a6efab-a72f5a26';
-import { parseCostJson } from './lib/product-excel-rows.js?v=acc096d72726-b7ba4cab';
+import { supplierLookup } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';   // 거래처 칸(공급처 코드) — 데이터 관리 교환반품 이력과 한 벌
 import {
     settingsOf, normBox, normMemo, normCode, kstDate, docIdOf, checkEntry, docOf, rowOf, visibleRows, detailText, clsLabel,
-    exportAoa, exportFileName, boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX
-} from './lib/return-defect.js?v=e0118d06c793-3419dda4';
+    exportAoa, exportFileName, boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX, clsMapFromZones, clsForCode
+} from './lib/return-defect.js?v=f0b73f5e0f63-c5340479';
+import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
 import {
     doc, getDoc, getDocs, setDoc, collection, query, where, onSnapshot, increment, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=41c19589a82e-cda21766';
+import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=0a46999e5fad-cda21766';
 
 const { db, auth } = initializeFirebase();
 const COL = 'ReturnDefects';
@@ -32,7 +31,6 @@ const SETTINGS_REF = doc(db, 'ReturnDefectSettings', 'main');
 const CONFIG_REF = doc(db, 'artifacts', 'team-work-logger-v2', 'config', 'mainConfig');
 const BOX_KEY = 'returnDefect.box';
 const UNKNOWN_CODE_RE = /^S[0-9]{4,12}$/;   // 상품 DB 에 없을 때 이름 없이 받아 주는 모양
-const CLS_KEY = 'returnDefect.cls';
 
 const $ = (id) => document.getElementById(id);
 const canView = () => canFeature('dash.defect') || canFeature('dash.defectEdit');
@@ -41,7 +39,7 @@ const who = () => ({ by: me.name, email: me.email });
 
 let me = { email: '', name: '' };
 let reasons = settingsOf(null).reasons;
-let cur = null;            // 고른 상품 { code, name, option, known }
+let cur = null;            // 고른 상품 { code, name, option, known, sibs, cls, clsHow }
 let cands = [];            // 옵션 고르기 후보
 let rows = [];             // 오늘 줄(rowOf)
 let watchDate = '';
@@ -101,15 +99,79 @@ function speak(text) {
 
 // ───────── 박스·분류 ─────────
 const curBox = () => normBox($('rd-box').value);
-const curCls = () => { const b = document.querySelector('#rd-cls [aria-pressed="true"]'); return b ? b.dataset.cls : ''; };
 function setCls(id) {
     document.querySelectorAll('#rd-cls [data-cls]').forEach(b => {
         const on = b.dataset.cls === id;
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
         b.classList.toggle('is-on', on);
     });
-    if (id) lsSet(CLS_KEY, id);
-    renderHead();
+}
+// 분류는 상품마다 — 로케이션관리 자리의 '공급처' 열로 자동(코드 = 제작, 글자 = 동대문, js/lib/return-defect.js clsOfRaw).
+//   못 정하면 직접 고른다. 직접 고른 분류는 이 화면을 연 동안 그 상품코드에 기억해 둔다(같은 상품을 다시 찍을 때).
+const manualCls = new Map();
+let locClsMap = null;      // Map(상품코드 → 분류) — 화면을 열 때 ZONE_ 한 번 읽음
+let locClsP = null;
+let locClsFail = false;
+//   ZONE_ 문서가 많아(1천 개 넘음) 화면마다 다 읽지 않는다 — 분류표(코드 → 분류만, 공급처 값 없음)를 이 기기에 두고
+//   Locations/INFO_CONFIG.lastDataUpdate(로케이션 업로드 시각)가 같고 하루 안이면 그대로 쓴다.
+const LOC_CLS_KEY = 'returnDefect.locCls.v1';
+const LOC_CLS_MAX_AGE = 24 * 3600 * 1000;
+async function loadLocCls() {
+    let stamp = 0;
+    try { const s = await getDoc(doc(db, 'Locations', 'INFO_CONFIG')); stamp = Number(s.exists() && s.data().lastDataUpdate) || 0; }
+    catch (e) { console.warn('[교환반품] 로케이션 업로드 시각 읽기 실패:', e && e.code); }
+    try {
+        const c = JSON.parse(lsGet(LOC_CLS_KEY) || 'null');
+        // 업로드 시각을 못 읽으면(0) 1시간 안 사본만 쓴다 — 열 때마다 전부 다시 읽지 않게
+        const fresh = c && (stamp ? c.stamp === stamp && Date.now() - Number(c.at) < LOC_CLS_MAX_AGE : Date.now() - Number(c.at) < 3600 * 1000);
+        if (fresh && c.m && typeof c.m === 'object') {
+            return new Map(Object.entries(c.m).filter(([, v]) => v === 'make' || v === 'ddm' || v === '?'));
+        }
+    } catch (_) { /* 깨진 사본 — 새로 읽음 */ }
+    const snap = await getDocs(zoneQuery(db));
+    const m = clsMapFromZones(snap.docs.map(d => d.data() || {}));
+    lsSet(LOC_CLS_KEY, JSON.stringify({ stamp, at: Date.now(), m: Object.fromEntries(m) }));
+    return m;
+}
+function ensureLocCls() {
+    if (!locClsP) {
+        locClsP = loadLocCls().then((m) => {
+            locClsMap = m;
+            locClsFail = false;
+        }).catch((e) => {
+            console.warn('[교환반품] 로케이션 읽기 실패:', e && e.code);
+            locClsFail = true;
+            locClsP = null;   // 다음 상품 때 다시 시도
+        });
+    }
+    return locClsP;
+}
+function applyCls() {
+    if (!cur) return;
+    if (cur.clsHow !== 'manual') {
+        const m = manualCls.get(cur.code);
+        const a = clsForCode(locClsMap, cur.code, cur.sibs);
+        if (m) { cur.cls = m; cur.clsHow = 'remember'; }
+        else if (a) { cur.cls = a; cur.clsHow = 'auto'; }
+        else { cur.cls = ''; cur.clsHow = locClsMap ? 'none' : (locClsFail ? 'fail' : 'wait'); }
+    }
+    setCls(cur.cls);
+    const msg = {
+        auto: '로케이션관리 공급처로 자동 선택 — 다르면 눌러서 바꾸세요.',
+        remember: '이 화면에서 앞서 고른 분류입니다.',
+        manual: '직접 고른 분류로 기록됩니다.',
+        none: '로케이션관리에 공급처가 없는 상품입니다 — 분류를 골라 주세요.',
+        fail: '로케이션관리를 읽지 못했습니다 — 분류를 골라 주세요.',
+        wait: '분류 확인 중…',
+    }[cur.clsHow] || '';
+    $('rd-cls-msg').textContent = msg;
+    $('rd-cls-msg').classList.toggle('warn', !cur.cls && cur.clsHow !== 'wait');
+}
+function chooseCls(id) {
+    if (!cur) return;
+    cur.cls = id; cur.clsHow = 'manual';
+    manualCls.set(cur.code, id);
+    applyCls();
 }
 function commitBox() {
     const raw = $('rd-box').value;
@@ -119,10 +181,10 @@ function commitBox() {
     renderList();
 }
 function renderHead(warn = '') {
-    const box = curBox(), cls = curCls();
+    const box = curBox();
     $('rd-box').classList.toggle('empty', !box);
-    $('rd-head-msg').textContent = warn || (!box ? '박스번호를 먼저 적어 주세요.' : !cls ? '분류(동대문/제작)를 골라 주세요.'
-        : `${box} 박스 · ${clsLabel(cls)} — 바꿀 때까지 이대로 기록됩니다.`);
+    $('rd-head-msg').textContent = warn || (!box ? '박스번호를 먼저 적어 주세요.'
+        : `${box} 박스 — 바꿀 때까지 이대로 기록됩니다. 분류(동대문/제작)는 상품을 찍으면 자동으로 골라집니다.`);
 }
 
 // ───────── 상품 찾기 ─────────
@@ -149,7 +211,7 @@ async function handleCode(term) {
         const qp = quickPick(r.items);
         if (qp) {
             const c = r.items[qp.ci], o = c.opts[qp.oi];
-            return pick({ code: o.code, name: c.name, option: o.option, known: true });
+            return pick({ code: o.code, name: c.name, option: o.option, known: true, sibs: c.opts.map(y => y.code) });
         }
         const list = [];
         const seen = new Set();
@@ -158,7 +220,7 @@ async function handleCode(term) {
             c.opts.forEach(o => {
                 if (!o.code || seen.has(o.code) || list.length >= 80 || (pre && !pre.has(o.code))) return;
                 seen.add(o.code);
-                list.push({ code: o.code, name: c.name, option: o.option, known: true, gone: !!(o.gone || c.gone) });
+                list.push({ code: o.code, name: c.name, option: o.option, known: true, gone: !!(o.gone || c.gone), sibs: c.opts.map(y => y.code) });
             });
         });
         if (list.length) {
@@ -182,12 +244,14 @@ function pick(x) {
     const code = normCode(x.code);
     if (!code) { setFindMsg('이 상품코드는 기록할 수 없는 모양입니다(영문·숫자·하이픈만).'); return; }
     if (!cur || cur.code !== code) $('rd-memo').value = '';   // 다른 상품 — 앞 상품 메모가 붙지 않게
-    cur = { ...x, code };
+    cur = { ...x, code, sibs: Array.isArray(x.sibs) ? x.sibs : [], cls: '', clsHow: '' };
     cands = [];
     $('rd-cands').hidden = true;
     setFindMsg('');
     showResult('', '');
     renderCard();
+    applyCls();
+    if (!locClsMap && canFeature('dash.defectEdit')) { const want = cur; ensureLocCls().then(() => { if (cur === want) applyCls(); }); }
     try { if (navigator.vibrate) navigator.vibrate(40); } catch (_) { /* 없음 */ }
 }
 
@@ -212,7 +276,7 @@ async function record(reasonId) {
     const r = reasons.find(x => x.id === reasonId);
     const item = { ...cur };   // 저장이 끝나기 전에 다른 상품을 찍어도 안내는 누른 상품으로
     if (!r) return;
-    const x = { date: kstDate(), code: cur.code, box: curBox(), cls: curCls(), reasonId, reasonLabel: r.label,
+    const x = { date: kstDate(), code: cur.code, box: curBox(), cls: cur.cls, reasonId, reasonLabel: r.label,
         memo: normMemo($('rd-memo').value), name: cur.name, option: cur.option };
     const err = checkEntry(x);
     if (err) {
@@ -319,23 +383,6 @@ function loadXLSX() {
 }
 
 /** 관리자만 — 상품코드 → 공급처(원가 정보). 필요한 원가 버킷만 읽고, 값은 이 함수가 돌려주는 닫힌 Map 에만 둔다 */
-async function supplierLookup(codes) {
-    await ensureCatalog();
-    const pidOf = new Map();
-    for (const c of codes) { const pid = PS.owner && PS.owner.get(c); if (pid) pidOf.set(c, pid); }
-    const buckets = [...new Set([...pidOf.values()].map(costBucketId))];
-    const snaps = await Promise.all(buckets.map(b => getDoc(doc(db, 'adminProductCost', b))));
-    const byBucket = new Map(buckets.map((b, i) => [b, snaps[i].exists() ? (snaps[i].data().p || {}) : {}]));
-    const sup = new Map();
-    for (const [c, pid] of pidOf) {
-        const json = (byBucket.get(costBucketId(pid)) || {})[pid];
-        const cost = json ? parseCostJson(json) : null;
-        if (cost && cost.sup) sup.set(c, cost.sup);
-    }
-    byBucket.clear();
-    return (code) => sup.get(code) || '';
-}
-
 let exporting = false;
 async function exportDay() {
     if (exporting) return;
@@ -353,7 +400,7 @@ async function exportDay() {
         let supOf = null, supNote = '거래처는 비어 있습니다(관리자가 받으면 공급처 코드가 채워집니다).';
         if (isAdmin() && isTouch()) supNote = '거래처는 비어 있습니다 — 공급처 코드는 PC 에서 받을 때만 채웁니다(휴대폰에 원가 정보가 남지 않게).';
         else if (isAdmin()) {
-            try { supOf = await supplierLookup([...new Set(vis.map(r => r.code))]); supNote = '거래처는 상품 원가 정보의 공급처 코드로 채웠습니다(코드가 없는 상품은 빈칸).'; }
+            try { supOf = await supplierLookup(db, [...new Set(vis.map(r => r.code))], ensureCatalog); supNote = '거래처는 상품 원가 정보의 공급처 코드로 채웠습니다(코드가 없는 상품은 빈칸).'; }
             catch (e) { console.warn('[교환반품] 공급처 읽기 실패:', e && e.code); supNote = '공급처를 읽지 못해 거래처는 비어 있습니다.'; }
         }
         const aoa = exportAoa(list, supOf);
@@ -469,11 +516,10 @@ async function stopScan() {
 // ───────── 이벤트 ─────────
 function wire() {
     $('rd-box').value = normBox(lsGet(BOX_KEY));
-    setCls(['ddm', 'make'].includes(lsGet(CLS_KEY)) ? lsGet(CLS_KEY) : '');
     $('rd-box').addEventListener('change', commitBox);
     $('rd-box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitBox(); $('rd-box').blur(); } });
     $('rd-box').addEventListener('input', () => { renderHead(); renderList(); });
-    $('rd-cls').addEventListener('click', (e) => { const b = e.target.closest('[data-cls]'); if (b) setCls(b.dataset.cls); });
+    $('rd-cls').addEventListener('click', (e) => { const b = e.target.closest('[data-cls]'); if (b) chooseCls(b.dataset.cls); });
     $('rd-scan').addEventListener('click', () => (scanner ? stopScan() : startScan()));
     $('rd-search').addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.isComposing) return;
@@ -551,6 +597,7 @@ renderHead();
 onPerm(() => {
     if (!auth.currentUser) return;
     if (canView() && !unwatch) startWatch();
+    if (canFeature('dash.defectEdit') && !locClsMap) ensureLocCls();   // 보기만 권한은 기록하지 않으니 읽지 않음
     if (!canView()) { stopWatch(); rows = []; renderList(); }
     renderAdmin();
 });
@@ -573,5 +620,6 @@ onAuthStateChanged(auth, async (user) => {
     renderAdmin();
     renderList();
     ensureCatalog().catch(() => { /* 찾을 때 다시 시도 */ });   // 첫 스캔 전에 미리 받아 둔다
+    if (canFeature('dash.defectEdit')) ensureLocCls();            // 분류 자동 고르기용(로케이션 ZONE_ 한 번, 기록 권한만)
     focusSearch();
 });

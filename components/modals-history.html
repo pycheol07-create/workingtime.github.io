@@ -359,6 +359,7 @@
                         <button type="button" class="pn-item" data-pn-id="work" data-main-tab="rawdata" data-sub-tab="work">업무 이력</button>
                         <button type="button" class="pn-item" data-pn-id="attendance" data-main-tab="rawdata" data-sub-tab="attendance">근태 이력</button>
                         <button type="button" class="pn-item" data-pn-id="inspection" data-main-tab="rawdata" data-sub-tab="inspection">검수 이력</button>
+                        <button type="button" class="pn-item" data-pn-id="returns" data-main-tab="rawdata" data-sub-tab="returns">교환반품 이력</button>
                         <button type="button" class="pn-item" data-pn-id="leave" data-main-tab="rawdata" data-sub-tab="leave">연차 관리</button>
                     </div>
                     <div class="pn-group">
@@ -967,6 +968,13 @@
                                 </div>
                             </div>
                             <div id="inspection-history-view-container" class="p-4 md:p-6 flex-grow">
+                                <div class="text-center text-gray-400 py-12">데이터를 불러오는 중...</div>
+                            </div>
+                        </div>
+
+                        <!-- 교환반품 이력(2026-12-11) — 도구줄·내용은 js/ui-history-returns.js 가 그린다 -->
+                        <div id="returns-history-panel" class="absolute inset-0 flex flex-col bg-white dark:bg-gray-900 overflow-y-auto hidden z-10">
+                            <div id="returns-history-view-container" class="p-4 md:p-6 flex-grow">
                                 <div class="text-center text-gray-400 py-12">데이터를 불러오는 중...</div>
                             </div>
                         </div>

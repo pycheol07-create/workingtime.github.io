@@ -4,20 +4,20 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getWeekOfYear } from './utils.js?v=65bb3512764f-e315797c';
 
 // 💡 실적 예측 함수 불러오기 추가
-import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=2274ef640f8a-a271b770';
-import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=3fbfeee9c221-8f8b0e13';
-import * as UILeave from './ui-history-leave.js?v=b774731090e5-adf4ec81';
-import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=90694f139255-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=90694f139255-81f0a26c';
-import { confirmDiscardManagementEdits } from './ui-history-management.js?v=e42576d9fc0d-0bea53a2';
-import { historyLoadFailed } from './history-data-manager.js?v=2274ef640f8a-05c81804';
-import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=253b6cedba06-d3b3a5fd';
-import { histCan } from './history-perm.js?v=2f84336fed13-de6b3da0';
-import { onPerm } from './feature-gate.js?v=41c19589a82e-cda21766';
-import { saveView } from './view-state.js?v=416254b8bc57-0da8b754';
+import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=2b6dc2e61e90-a271b770';
+import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=fa9b5b2a7a35-8f8b0e13';
+import * as UILeave from './ui-history-leave.js?v=745b34aebe42-adf4ec81';
+import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=02bbad012a17-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=02bbad012a17-81f0a26c';
+import { confirmDiscardManagementEdits } from './ui-history-management.js?v=19039883c1cc-0bea53a2';
+import { historyLoadFailed } from './history-data-manager.js?v=2b6dc2e61e90-05c81804';
+import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=bd7f07407ef6-fa7b302b';
+import { histCan } from './history-perm.js?v=d18bfcb72355-de6b3da0';
+import { onPerm } from './feature-gate.js?v=0a46999e5fad-cda21766';
+import { saveView } from './view-state.js?v=57add542cb9e-0da8b754';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
-import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=90694f139255-8a474c51';
+import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=02bbad012a17-8a474c51';
 
 // 좌측 트리 단위(globalGranularity) → 각 로우데이터 서브탭의 뷰 이름 매핑
 const SUBTAB_VIEW = {
@@ -69,6 +69,11 @@ const TREELESS_SUBTABS = TREELESS_SUBS;   // 검수·연차 (js/history-sections
 // 검수/연차 등 트리를 쓰지 않는 서브탭 진입 처리
 const loadTreelessSubTab = (subTabName) => {
     if (subTabName === 'inspection') fetchAndRenderInspectionHistory();
+    else if (subTabName === 'returns') {   // 교환반품 이력(2026-12-11) — 처음 들어올 때 모듈을 받는다
+        const panel = document.getElementById(SUB_PANELS.returns);
+        import('./ui-history-returns.js?v=ae442db5ef86-2b77045e').then(m => { clearPanelLoadError(panel); m.renderReturnsHistory(document.getElementById('returns-history-view-container')); })
+            .catch(err => { console.error('returns module load failed:', err); showPanelLoadError(panel); });
+    }
     else if (subTabName === 'leave') UILeave.initLeaveManagement();
 };
 
@@ -110,7 +115,7 @@ const MAIN_PANELS = {
 const SUB_PANELS = {
     work: 'work-history-panel', attendance: 'attendance-history-panel',
     personal: 'personal-report-panel', management: 'management-panel',
-    inspection: 'inspection-history-panel', leave: 'history-leave-panel'
+    inspection: 'inspection-history-panel', returns: 'returns-history-panel', leave: 'history-leave-panel'
 };
 
 // 메인 화면을 연다. rawdata 면 sub(없으면 지금 서브탭, 처음이면 업무 이력)까지 연다.
@@ -155,7 +160,7 @@ async function activateMainTab(tabName, sub, ops = null) {
     // 📍 마일스톤 탭: 처음 들어올 때 1회 구독 + 리스너 바인딩
     if (tabName === 'milestones') {
         try {
-            const mod = await import('./ui-history-milestones.js?v=278d11a339e3-46809d0d');
+            const mod = await import('./ui-history-milestones.js?v=917d940cb6d3-46809d0d');
             mod.subscribeMilestones();
             mod.bindMilestoneListeners();
             clearPanelLoadError(document.getElementById(MAIN_PANELS[tabName]));   // 앞서 실패해 띄운 오류 상자

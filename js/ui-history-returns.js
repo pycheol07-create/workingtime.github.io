@@ -1,0 +1,230 @@
+// === js/ui-history-returns.js ===
+// 데이터 관리 '교환반품 이력'(2026-12-11) — 교환반품 불량 기록(return-defect.html)이 쌓은 ReturnDefects 를 기간으로 모아 본다. 읽기만.
+//   읽기: where date 범위 + orderBy date(단일 칸 — 복합 색인 없음), 최대 PERIOD_LIMIT 줄. 같은 기간은 [새로고침] 전까지 다시 읽지 않는다
+//         (묶기·검색·엑셀은 받아 둔 줄로). 계산은 js/lib/return-defect-stats.js, 줄 모양은 js/lib/return-defect.js rowOf.
+//   화면: 요약 카드 · 묶기(일자·상품·사유·박스·분류) 표 · 상세 목록(최대 500줄). 기록한 사람(email·by)은 내지 않는다.
+//   엑셀: '기록'(날짜 + 하루치 엑셀과 같은 8열) + 묶음 시트 5개. 거래처 = 관리자가 PC 에서 받을 때만 공급처 코드(js/return-defect-sup.js).
+//   권한: 화면은 data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
+// ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
+import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
+import { escapeHtml as esc, showToast } from './utils.js?v=65bb3512764f-e315797c';
+import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { rowOf, kstDate, clsLabel, detailText, optionCell, DATE_RE } from './lib/return-defect.js?v=f0b73f5e0f63-c5340479';
+import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange } from './lib/return-defect-stats.js?v=99d4fe74f1a5-8bb75110';
+import { histCan, histIsAdmin } from './history-perm.js?v=d18bfcb72355-de6b3da0';
+import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
+import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
+
+const LIST_MAX = 500;
+let catalogP = null;   // 상품 DB 는 이 화면에서 한 번만 받는다(엑셀 거래처용)
+const ensureCatalogOnce = () => {
+    if (!PS.db) PS.db = State.db;
+    if (!catalogP) catalogP = loadCatalog().catch(e => { catalogP = null; throw e; });
+    return catalogP;
+};
+const canView = () => histCan('dash.defect') || histCan('dash.defectEdit');
+
+let range = DEFAULT_RANGE;     // 날짜 수 또는 0(직접 입력)
+let from = '';
+let to = '';
+let by = 'day';
+let search = '';
+let cache = null;              // { key, rows, truncated }
+let seq = 0;
+let wired = null;              // 이벤트를 붙인 컨테이너
+let exporting = false;
+
+const n = (x) => Number(x || 0).toLocaleString();
+
+function period() {
+    const today = kstDate();
+    if (range) return { from: fromOfRange(today, range), to: today };
+    const f = DATE_RE.test(from) ? from : fromOfRange(today, DEFAULT_RANGE);
+    const t = DATE_RE.test(to) ? to : today;
+    const p = f <= t ? { from: f, to: t } : { from: t, to: f };
+    from = p.from; to = p.to;   // 뒤집어 그린 값과 기억하는 값을 같게(다음 수정이 엉뚱한 기간이 되지 않게)
+    return p;
+}
+const keyOf = (p) => `${p.from}|${p.to}`;
+
+// 결과만 돌려준다 — cache 는 부른 쪽이 '지금 회차'일 때만 넣는다(늦게 끝난 앞 회차가 받아 둔 기록을 덮지 않게)
+async function fetchRows(p, force) {
+    const key = keyOf(p);
+    if (!force && cache && cache.key === key) return cache;
+    const q = query(collection(State.db, 'ReturnDefects'), where('date', '>=', p.from), where('date', '<=', p.to),
+        orderBy('date', 'desc'), fsLimit(PERIOD_LIMIT + 1));   // 하나 더 읽어 정말 넘쳤을 때만 '잘림'
+    const snap = await getDocs(q);
+    const docs = snap.docs.slice(0, PERIOD_LIMIT);
+    const rows = docs.map(d => rowOf(d.id, d.data())).filter(Boolean);
+    return { key, rows, truncated: snap.size > PERIOD_LIMIT };
+}
+let loading = false;
+
+const card = (label, value, cls = 'text-gray-800') => `
+    <div class="bg-white border border-gray-200 rounded-lg p-3 shadow-sm">
+        <div class="text-xs text-gray-500">${label}</div>
+        <div class="text-lg font-bold ${cls}">${value}</div>
+    </div>`;
+const th = (s, cls = '') => `<th class="px-3 py-2 text-xs font-bold text-gray-600 whitespace-nowrap ${cls}">${s}</th>`;
+const td = (s, cls = '') => `<td class="px-3 py-2 text-sm whitespace-nowrap ${cls}">${s}</td>`;
+const table = (head, body, empty) => `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full">
+    <thead class="bg-gray-50"><tr>${head.join('')}</tr></thead>
+    <tbody>${body || `<tr><td colspan="${head.length}" class="text-center text-gray-400 py-6 text-sm">${empty}</td></tr>`}</tbody></table></div>`;
+
+function groupHtml(rows) {
+    const gs = groupRows(rows, by);
+    const name = BYS.find(b => b[0] === by)[1].replace('별', '');
+    const head = [th(by === 'box' ? '날짜 · 박스' : name, 'text-left'), th('줄 수', 'text-right'), th('수량', 'text-right'),
+        th('동대문', 'text-right'), th('제작(폐기)', 'text-right'), th('상품 수', 'text-right')];
+    const body = gs.map(g => `<tr class="border-t border-gray-100">
+        ${td(`<span class="font-medium text-gray-800">${esc(by === 'box' ? `${g.sub} · ${g.label}` : g.label)}</span>${by === 'product' && g.sub ? ` <span class="text-xs text-gray-400">${esc(g.sub)}</span>` : ''}`, 'text-left')}
+        ${td(n(g.lines), 'text-right')}${td(n(g.qty), 'text-right font-bold')}${td(n(g.ddm), 'text-right')}${td(n(g.make), 'text-right')}${td(n(g.codes), 'text-right')}
+    </tr>`).join('');
+    return table(head, body, '이 기간에 교환반품 기록이 없습니다.');
+}
+
+function listHtml(rows) {
+    const list = periodRows(rows).filter(r => matchSearch(r, search));
+    const head = ['날짜', '분류', '상품명', '옵션', '상품코드', '수량', '박스번호', '상세 사유'].map((h, i) => th(h, i === 5 ? 'text-right' : 'text-left'));
+    const body = list.slice(0, LIST_MAX).map(r => `<tr class="border-t border-gray-100">
+        ${td(esc(r.date))}${td(esc(clsLabel(r.cls)))}${td(esc(r.name || '-'), 'max-w-[18rem] truncate')}${td(esc(optionCell(r.option)))}
+        ${td(esc(r.code))}${td(n(r.qty), 'text-right font-bold')}${td(esc(r.box))}${td(esc(detailText(r)))}
+    </tr>`).join('');
+    const more = list.length > LIST_MAX ? `<div class="text-xs text-gray-500 mt-1">앞 ${n(LIST_MAX)}줄만 보입니다(전체 ${n(list.length)}줄은 엑셀로 받으세요).</div>` : '';
+    return { html: table(head, body, search ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 기록이 없습니다.') + more, count: list.length };
+}
+
+function toolbar(p) {
+    const today = kstDate();
+    return `<div class="flex flex-wrap items-center gap-2">
+        <select id="rdh-range" class="text-sm border border-gray-300 rounded px-2 min-h-[44px] bg-white" aria-label="기간">
+            ${RANGES.map(d => `<option value="${d}" ${d === range ? 'selected' : ''}>최근 ${d}일</option>`).join('')}
+            <option value="0" ${range === 0 ? 'selected' : ''}>직접 고르기</option>
+        </select>
+        <span id="rdh-custom" class="flex items-center gap-1 ${range ? 'hidden' : ''}">
+            <input id="rdh-from" type="date" value="${esc(p.from)}" min="2026-01-01" max="${esc(today)}" class="text-sm border border-gray-300 rounded px-2 min-h-[44px] bg-white" aria-label="시작일">
+            <span class="text-gray-400">~</span>
+            <input id="rdh-to" type="date" value="${esc(p.to)}" min="2026-01-01" max="${esc(today)}" class="text-sm border border-gray-300 rounded px-2 min-h-[44px] bg-white" aria-label="끝일">
+        </span>
+        <select id="rdh-by" class="text-sm border border-gray-300 rounded px-2 min-h-[44px] bg-white" aria-label="묶기">
+            ${BYS.map(([k, l]) => `<option value="${k}" ${k === by ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+        <button id="rdh-refresh" type="button" class="text-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-3 rounded shadow-sm min-h-[44px]">새로고침</button>
+        <button id="rdh-excel" type="button" ${loading ? 'disabled' : ''} class="disabled:opacity-50 text-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-3 rounded shadow-sm min-h-[44px]">엑셀 받기</button>
+        <span class="text-xs text-gray-500">기준: 기록한 날 ${esc(p.from)} ~ ${esc(p.to)} · 되돌린(수량 0) 줄은 빼고 셉니다</span>
+    </div>`;
+}
+
+/** 화면 그리기 — container = #returns-history-view-container */
+export async function renderReturnsHistory(container, { force = false } = {}) {
+    if (!container) return;
+    wire(container);
+    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 불량 기록」 보기 권한이 필요합니다.</div>'; return; }
+    const my = ++seq;
+    const p = period();
+    loading = true;
+    container.innerHTML = `<div class="flex flex-col gap-4">${toolbar(p)}<div class="text-center text-gray-500 py-10">교환반품 기록을 불러오는 중입니다...</div></div>`;
+    let data;
+    try { data = await fetchRows(p, force); } catch (e) {
+        if (my !== seq) return;
+        loading = false;
+        console.error('[교환반품 이력] 읽기 실패:', e && e.code ? e.code : e);
+        const msg = e && e.code === 'permission-denied' ? '교환반품 기록을 볼 권한이 없습니다.' : '교환반품 기록을 불러오지 못했습니다. 잠시 뒤 [새로고침] 해 주세요.';
+        container.innerHTML = `<div class="flex flex-col gap-4">${toolbar(p)}<div class="text-center text-red-500 py-10">${msg}</div></div>`;
+        return;
+    }
+    if (my !== seq) return;   // 기다리는 사이 다시 불렸으면 늦게 끝난 앞 회차는 그리지도, 받아 두지도 않는다
+    cache = data;
+    loading = false;
+    const t = totalsOf(data.rows);
+    const list = listHtml(data.rows);
+    container.innerHTML = `
+    <div class="flex flex-col gap-4 pb-6" id="returns-history">
+        ${toolbar(p)}
+        ${data.truncated ? `<div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">기록이 많아 최근 ${n(PERIOD_LIMIT)}줄만 셌습니다. 기간을 줄여 보세요.</div>` : ''}
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            ${card('총 수량', `${n(t.qty)}개`)}
+            ${card('동대문', `${n(t.ddm)}개`, 'text-indigo-700')}
+            ${card('제작(폐기)', `${n(t.make)}개`, 'text-red-600')}
+            ${card('줄 수', `${n(t.lines)}줄`)}
+            ${card('상품 수', `${n(t.codes)}개`)}
+            ${card('기록한 날', `${n(t.days)}일`)}
+        </div>
+        <div><h4 class="text-sm font-bold text-gray-700 mb-2">${esc(BYS.find(b => b[0] === by)[1])} 묶음</h4>${groupHtml(data.rows)}</div>
+        <div>
+            <div class="flex flex-wrap items-center gap-2 mb-2">
+                <h4 class="text-sm font-bold text-gray-700">기록 <span id="rdh-count" class="text-xs font-normal text-gray-500">${n(list.count)}줄</span></h4>
+                <input id="rdh-search" type="search" value="${esc(search)}" placeholder="상품코드·상품명·옵션·박스·사유·메모" autocomplete="off"
+                       class="text-sm border border-gray-300 rounded px-2 min-h-[40px] bg-white flex-1 min-w-[12rem] md:max-w-sm" aria-label="기록 찾기">
+            </div>
+            <div id="rdh-list">${list.html}</div>
+        </div>
+    </div>`;
+}
+
+function rerenderList() {
+    if (!cache) return;
+    const list = listHtml(cache.rows);
+    const box = document.getElementById('rdh-list');
+    if (box) box.innerHTML = list.html;
+    const c = document.getElementById('rdh-count');
+    if (c) c.textContent = `${n(list.count)}줄`;
+}
+
+function wire(container) {
+    if (wired === container) return;
+    wired = container;
+    container.addEventListener('change', (e) => {
+        const t = e.target;
+        if (t.id === 'rdh-range') {
+            const v = Number(t.value) || 0;
+            if (!v) { const p = period(); from = p.from; to = p.to; }
+            range = v;
+            renderReturnsHistory(container);
+        } else if (t.id === 'rdh-from' || t.id === 'rdh-to') {
+            // 키보드로 고치는 중에도 change 가 난다 — 값만 기억하고, 칸을 벗어날 때(focusout) 읽는다
+            if (t.id === 'rdh-from') from = t.value; else to = t.value;
+        } else if (t.id === 'rdh-by') { by = t.value; renderReturnsHistory(container); }
+    });
+    container.addEventListener('focusout', (e) => {
+        const t = e.target;
+        if ((t.id !== 'rdh-from' && t.id !== 'rdh-to') || range) return;
+        const nxt = e.relatedTarget && e.relatedTarget.id;
+        if (nxt === 'rdh-from' || nxt === 'rdh-to') return;   // 시작일 → 끝일로 옮겨 가는 중
+        if (!cache || cache.key !== keyOf(period())) renderReturnsHistory(container);
+    });
+    container.addEventListener('input', (e) => { if (e.target.id === 'rdh-search') { search = e.target.value; rerenderList(); } });
+    container.addEventListener('click', (e) => {
+        if (e.target.closest('#rdh-refresh')) renderReturnsHistory(container, { force: true });
+        else if (e.target.closest('#rdh-excel')) downloadReturnsExcel();
+    });
+}
+
+/** 엑셀 — '기록'(날짜 + 8열) + 묶음 시트 5개. 거래처는 관리자 PC 에서만 공급처 코드 */
+export async function downloadReturnsExcel() {
+    if (exporting) return;
+    if (!cache || loading) { showToast('기록을 불러오는 중입니다. 다 불러온 뒤 다시 눌러 주세요.', true); return; }
+    if (typeof XLSX === 'undefined') { showToast('엑셀 도구를 아직 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
+    const rows = cache.rows;
+    if (!periodRows(rows).length) { showToast('이 기간에 받을 기록이 없습니다.', true); return; }
+    exporting = true;
+    try {
+        let supOf = null;
+        let note = '';
+        if (histIsAdmin() && !isTouchDevice()) {
+            try { supOf = await supplierLookup(State.db, [...new Set(periodRows(rows).map(r => r.code))], ensureCatalogOnce); }
+            catch (e) { console.warn('[교환반품 이력] 공급처 읽기 실패:', e && e.code); note = ' — 공급처를 읽지 못해 거래처는 비어 있습니다'; }
+        } else if (histIsAdmin()) note = ' — 거래처(공급처 코드)는 PC 에서 받을 때만 채웁니다';
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(periodAoa(rows, supOf));
+        ws['!cols'] = [11, 10, 10, 34, 24, 12, 6, 10, 24].map(w => ({ wch: w }));
+        XLSX.utils.book_append_sheet(wb, ws, '기록');
+        BYS.forEach(([k, l]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(groupAoa(groupRows(rows, k), k)), l));
+        const [f, t] = cache.key.split('|');
+        XLSX.writeFile(wb, periodFileName(f, t));
+        showToast(`교환반품 이력 엑셀을 받았습니다${note}.`);
+    } catch (e) {
+        console.error('[교환반품 이력] 엑셀 실패:', e && (e.code || e.message));
+        showToast('엑셀을 만들지 못했습니다. 다시 눌러 주세요.', true);
+    } finally { exporting = false; }
+}

@@ -4,6 +4,7 @@
 //   칸 14개(docOf) — firestore.rules 'ReturnDefects' 의 rdShapeOk 와 같은 목록·모양(tests/return-defect.test.js · 규칙테스트.js).
 // 거래처 칸은 저장하지 않는다. 엑셀 받기를 관리자가 할 때만 원가 정보의 공급처(코드 AA9999 모양만)를 채운다 — 이름 모양 값은 넣지 않는다(CLAUDE.md 3절).
 import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
+import { isCodeLike, normHeader } from './sensitive-cols.js?v=e134acbb436b-50d4f3cd';
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const CODE_RE = /^[A-Za-z0-9-]{1,40}$/;       // 문서 이름에 들어간다 — 규칙과 같은 글자
@@ -178,4 +179,57 @@ export function boxSummary(rows) {
         m.set(r.box, x);
     }
     return [...m.values()].sort((a, b) => boxCmp(a.box, b.box));
+}
+
+// ───────── 분류 자동 고르기(2026-12-11 사용자 결정) ─────────
+// 로케이션관리(Locations ZONE_*) 자리의 엑셀 '공급처' 열로 정한다 — 공급처 코드 모양(AA9999, SUP_CODE_RE)이면 제작,
+//   코드 같지만 그 모양이 아닌 것(숫자 섞인 영숫자, sensitive-cols isCodeLike — 이름일 수도 있음)은 모름,
+//   그 밖의 글자(동대문 거래처 이름 — 저장 때 뒤쪽 절반이 * 로 가려져 있음)면 동대문. 빈칸·열 없음은 모름('').
+//   그 자리 엑셀 행의 '바코드'(= 상품코드) 가 자리 code 와 다르면 그 행은 쓰지 않는다 — 선지정 해제 뒤 옛 행이 남은 자리(rawDataStr 은 안 지워짐).
+//   값은 분류 판정에만 쓰고 화면·저장·엑셀에 내지 않는다(CLAUDE.md 3절). 한 코드가 자리마다 다르게 나오면 모름.
+/** 자리 한 칸의 엑셀 행(rawData) → 'make' | 'ddm' | '' */
+export function clsOfRaw(rd) {
+    if (!rd || typeof rd !== 'object') return '';
+    for (const [k, v] of Object.entries(rd)) {
+        if (normHeader(k) !== '공급처') continue;
+        const s = str(v).trim();
+        if (!s) return '';
+        if (SUP_CODE_RE.test(s)) return 'make';
+        return isCodeLike(s) ? '' : 'ddm';
+    }
+    return '';
+}
+
+const MIXED = '?';
+/** ZONE_* 문서 data 목록 → Map(상품코드 → 'make'|'ddm'|'?'(자리마다 다름)). more(한 자리 여러 상품) 줄은 엑셀 행이 없어 건너뛴다 */
+export function clsMapFromZones(zoneDatas) {
+    const m = new Map();
+    for (const z of (Array.isArray(zoneDatas) ? zoneDatas : [])) {
+        if (!z || typeof z !== 'object') continue;
+        for (const id in z) {
+            const o = z[id];
+            if (!o || typeof o !== 'object') continue;
+            const code = str(o.code).trim();
+            if (!code || code === id) continue;           // 빈 자리(코드 칸에 자리 id)
+            let rd = o.rawData;
+            if (typeof o.rawDataStr === 'string' && o.rawDataStr) { try { rd = JSON.parse(o.rawDataStr); } catch (_) { rd = null; } }
+            const bc = rd && typeof rd === 'object' ? str(rd['바코드']).trim() : '';
+            if (bc && bc !== code) continue;              // 다른 상품의 옛 행
+            const c = clsOfRaw(rd);
+            if (!c) continue;
+            const was = m.get(code);
+            m.set(code, !was || was === c ? c : MIXED);
+        }
+    }
+    return m;
+}
+
+/** 고른 상품의 분류 — 그 옵션 코드로 먼저, 없으면 같은 상품 다른 옵션들(sibs)이 모두 같은 분류일 때 그것. 모르면 '' */
+export function clsForCode(map, code, sibs = []) {
+    if (!map || typeof map.get !== 'function') return '';
+    const own = map.get(str(code));
+    if (own) return own === MIXED ? '' : own;
+    const set = new Set();
+    for (const s of (Array.isArray(sibs) ? sibs : [])) { const c = map.get(str(s)); if (c) set.add(c); }
+    return set.size === 1 && !set.has(MIXED) ? [...set][0] : '';
 }

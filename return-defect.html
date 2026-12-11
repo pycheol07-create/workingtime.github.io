@@ -13,7 +13,7 @@
          계산은 js/lib/return-defect.js(시험 tests/return-defect.test.js). 권한 dash.defect(보기·받기) · dash.defectEdit(기록). -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/return-defect.css?v=fd7b7f98bcea-dda68e35">
+    <link rel="stylesheet" href="css/return-defect.css?v=6bb5d93645a6-64b7e870">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
 </head>
 <body data-shell="return-defect">
@@ -27,18 +27,14 @@
     </div>
 
     <main id="rd-main" class="rd-wrap" hidden>
-        <!-- 작업 머리 — 박스번호·분류는 바꿀 때까지 유지(이 기기에 기억) -->
-        <section class="d-card rd-pad rd-head" aria-label="박스번호와 분류">
+        <!-- 작업 머리 — 박스번호는 바꿀 때까지 유지(이 기기에 기억). 분류는 상품마다(로케이션관리 공급처로 자동, 2026-12-11) -->
+        <section class="d-card rd-pad rd-head" aria-label="박스번호">
             <div class="rd-box-row">
                 <label for="rd-box" class="rd-label">박스번호</label>
                 <input id="rd-box" class="rd-input rd-box" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
                        maxlength="20" placeholder="예: 10-4" enterkeyhint="done">
                 <button type="button" id="rd-scan" class="d-btn" aria-pressed="false" title="휴대폰 카메라로 바코드 읽기">스캔</button>
             </div>
-            <nav id="rd-cls" class="d-seg rd-seg" aria-label="분류">
-                <button type="button" class="d-seg-btn" data-cls="ddm" aria-pressed="false">동대문</button>
-                <button type="button" class="d-seg-btn" data-cls="make" aria-pressed="false">제작(폐기)</button>
-            </nav>
             <p id="rd-head-msg" class="rd-small t-2"></p>
         </section>
 
@@ -60,6 +56,11 @@
             <div id="rd-card" class="rd-card" hidden>
                 <div class="rd-card-name" id="rd-card-name"></div>
                 <div class="rd-card-sub t-2" id="rd-card-sub"></div>
+                <nav id="rd-cls" class="d-seg rd-seg" aria-label="분류">
+                    <button type="button" class="d-seg-btn" data-cls="ddm" aria-pressed="false">동대문</button>
+                    <button type="button" class="d-seg-btn" data-cls="make" aria-pressed="false">제작(폐기)</button>
+                </nav>
+                <p id="rd-cls-msg" class="rd-small t-2"></p>
                 <div class="rd-small t-2">사유를 누르면 바로 1개 기록됩니다.</div>
                 <div id="rd-reasons" class="rd-reasons"></div>
                 <input id="rd-memo" class="rd-input rd-memo" type="text" maxlength="60" autocomplete="off" placeholder="메모(선택 — 예: 주머니 구멍) · 기타는 필수" aria-label="메모">
@@ -114,8 +115,8 @@
 
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/return-defect.js?v=e022b93fe7ff-9d5698b5"></script>
-    <script type="module" src="js/page-gate.js?v=4b1639558c5c-61542127" data-perm-page="dash.defect"></script>
-    <script type="module" src="js/app-shell.js?v=6eac5585d815-e36ce7bc"></script>
+    <script type="module" src="js/return-defect.js?v=c37d240dc57d-a2a156fd"></script>
+    <script type="module" src="js/page-gate.js?v=01d7139ca877-61542127" data-perm-page="dash.defect"></script>
+    <script type="module" src="js/app-shell.js?v=c168a99241eb-e36ce7bc"></script>
 </body>
 </html>

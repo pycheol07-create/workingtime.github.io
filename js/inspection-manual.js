@@ -20,8 +20,8 @@
 // 옵션 칩(2026-11-17): 색상별 묶음 + 사이즈 순서(lib groupOptions), 옵션이 MANY_OPTIONS 개 넘으면 거르기 칸·묶음별 [전체], 사라진 옵션은 접어 둔다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { renderTodoList, selectTodoItem } from './inspection-logic.js?v=d7ebfff57836-4c39e921';
-import { toggleScanner, startInlineScanner } from './inspection-media.js?v=d7ebfff57836-38a2c859';
+import { renderTodoList, selectTodoItem } from './inspection-logic.js?v=2a38b297b87e-4c39e921';
+import { toggleScanner, startInlineScanner } from './inspection-media.js?v=2a38b297b87e-38a2c859';
 import { S as PS, loadCatalog, loadLoc, locOf } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { thicknessFromHistoryDoc } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import {

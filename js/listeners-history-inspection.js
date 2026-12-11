@@ -3,7 +3,7 @@ import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { dayInspItems, resumePlan, removeMoved } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { clearLocalCache } from './history-data-manager.js?v=2274ef640f8a-05c81804';
+import { clearLocalCache } from './history-data-manager.js?v=2b6dc2e61e90-05c81804';
 import { hasBrushed } from './lib/insp-flow.js?v=1f0a47374a58-40844998';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 
@@ -11,13 +11,13 @@ import {
     renderInspectionHistoryTable, 
     renderInspectionLayout,
     renderInspectionListMode
-} from './ui-history.js?v=2274ef640f8a-b575143a'; 
-import { clearInspResultCache, seedInspResultCache, fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=d7ebfff57836-d0b312cf';   // 정상여부 캐시 · 전량 기록
+} from './ui-history.js?v=2b6dc2e61e90-b575143a'; 
+import { clearInspResultCache, seedInspResultCache, fetchTotalInspLogs, totalInspLogsTruncated, TOTAL_LOG_LIMIT } from './ui-history-inspection.js?v=2a38b297b87e-d0b312cf';   // 정상여부 캐시 · 전량 기록
 import { mergeIntoProductHistory, nameKey, totalHistoryLogsOf, bulkSummary, bulkMessage } from './lib/total-insp.js?v=43aae8977d51-a4419459';
 import { editTotalLog, deleteTotalLog, listDayLogs, listProductLogs, deleteTotalDay, deleteTotalProduct, askTotalLogEdit, fetchAccDocs, removeOrRevertOne, setAccStatus, deleteAccDocIfEmpty } from './total-insp-edit.js?v=0aab432ca6b6-892af557';
 import { historyRangeStart } from './lib/history-window.js?v=2641998b437e-d3102a84';
-import { histCan, histEditOk } from './history-perm.js?v=2f84336fed13-de6b3da0';
-import { renderReworkAnalysis, handleReworkAnalysisEvent } from './ui-history-rework.js?v=d7ebfff57836-09416547';   // '재작업 분석' 탭(2026-12-03)
+import { histCan, histEditOk } from './history-perm.js?v=d18bfcb72355-de6b3da0';
+import { renderReworkAnalysis, handleReworkAnalysisEvent } from './ui-history-rework.js?v=2a38b297b87e-09416547';   // '재작업 분석' 탭(2026-12-03)
 
 // 🔒 검수 이력 쓰기(이어서 검수·사전 등록·기록 수정·삭제·전량검수 기록 정리) = 이력 기록 수정(data.editRecords, 2026-12-01).
 //    버튼은 그리는 곳이 여러 군데(늦게 펼치는 상세 포함)라 컨테이너에 읽기 전용 표시(.insp-ro)를 달아 CSS 로 숨기고, 클릭도 여기서 막는다.
@@ -39,7 +39,7 @@ import {
     renderQCStatsMode, 
     currentInspTypeFilter, 
     setInspTypeFilter 
-} from './ui-history-inspection.js?v=d7ebfff57836-d0b312cf';
+} from './ui-history-inspection.js?v=2a38b297b87e-d0b312cf';
 
 import {
     loadInspectionLogs,
@@ -51,7 +51,7 @@ import {
     savePreInspectionNote,
     handleManualImageSelect, 
     clearManualImageState    
-} from './inspection-logic.js?v=d7ebfff57836-4c39e921';
+} from './inspection-logic.js?v=2a38b297b87e-4c39e921';
 
 import { collection, getDocs, doc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 

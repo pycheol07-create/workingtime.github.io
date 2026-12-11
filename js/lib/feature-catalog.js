@@ -71,8 +71,9 @@ export const FEATURES = [
         sub: ['tab=ops', 'tab=ops&sub=summary', 'tab=ops&sub=productivity', 'tab=ops&sub=staffing'] }),
     F('data.forecast', '업무 예상·물량 추세',  'data', 'sub',  'history.html', { legacyAdminOnly: true,
         sub: ['tab=forecast', 'tab=forecast&fview=today', 'tab=forecast&fview=plan', 'tab=forecast&fview=accuracy', 'tab=prediction'] }),
-    F('data.records',  '업무·근태·검수·연차 이력 보기', 'data', 'sub', 'history.html', { legacyAdminOnly: true,
-        sub: ['tab=rawdata&sub=work', 'tab=rawdata&sub=attendance', 'tab=rawdata&sub=inspection', 'tab=rawdata&sub=leave'] }),
+    // 교환반품 이력 화면은 교환반품 보기(dash.defect·dash.defectEdit)도 함께 있어야 열린다(js/history-sections.js SECTION_NEEDS)
+    F('data.records',  '업무·근태·검수·교환반품·연차 이력 보기', 'data', 'sub', 'history.html', { legacyAdminOnly: true,
+        sub: ['tab=rawdata&sub=work', 'tab=rawdata&sub=attendance', 'tab=rawdata&sub=inspection', 'tab=rawdata&sub=returns', 'tab=rawdata&sub=leave'] }),
     F('data.reports',  '비용·보고서·상세 표·담당 변화·개인 리포트·경영 지표·마일스톤', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 1,
         sub: ['tab=ops&sub=productivity&detail=tables', 'tab=ops&sub=productivity&owner=1', 'tab=ops&sub=cost', 'tab=ops&sub=cost&settle=1', 'tab=rawdata&sub=personal', 'tab=rawdata&sub=management', 'tab=milestones'] }),
     F('data.editRecords',    '이력 기록 추가·수정·삭제', 'data', 'func', 'history.html', { legacyAdminOnly: true, danger: 2 }),

@@ -38,9 +38,9 @@ import { getStorage, ref as sRef, uploadBytes, getBlob, getMetadata } from "http
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=562b95f231cc-eeb218b3';
+import { memberNameFor } from './app-shell-data.js?v=c0969c70b4dc-5c2d130c';
 import { friendlyFirebaseError, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
-import { resolve, can } from './lib/perm.js?v=14caef021cc1-7ac181cd';
+import { resolve, can } from './lib/perm.js?v=4fb933156899-7ac181cd';
 import { readBook, headerColumns } from './lib/ship-read.js?v=9772641941be-c8ccce98';
 import { zikjinStep1, zikjinStep2, readZikjinMaster, extractZikjinMaster, indexZikjinMaster, MASTER_SHEET } from './lib/ship-zikjin.js?v=e91f1b7bf357-79e18ba5';
 import { masterPayload, encodeMaster, decodeMaster, chunksToGz, normalizeMeta, planMaster, masterAppText, kstShort, PLAN_TEXT } from './lib/ship-master-app.js?v=90ee884f7363-6523adec';

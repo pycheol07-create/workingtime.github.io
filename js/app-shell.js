@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=6eac5585d815-e36ce7bc"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=c168a99241eb-e36ce7bc"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -26,12 +26,12 @@
 //   'page' = 그 화면이 연다(registerLocalOpen — 데이터 관리) · 'host' = js/popup-host.js(채우기표·변경추천표·내 연차) · 그 밖 = 지금처럼 이동.
 //   봇·창 안·계산기는 늘 이동. 연 함수가 false 를 주거나 실패하면 이동한다.
 
-import { visibleMenuFor } from './menu-catalog.js?v=bbf95d0571e4-bda14b1d';
+import { visibleMenuFor } from './menu-catalog.js?v=1feb93487bbc-bda14b1d';
 import { PAGE_DEFAULTS, HOME_FILE, resolveMenuGroups, absUrl, pageFileOf, currentTitle, shellLinkTarget, buildDestinations, menuLabel,
-         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref, localOpenPlan, parseOpenHash } from './app-shell-data.js?v=562b95f231cc-eeb218b3';
+         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref, localOpenPlan, parseOpenHash } from './app-shell-data.js?v=c0969c70b4dc-5c2d130c';
 import { rank } from './hangul-search.js?v=081b2de73c15-baed8498';
-import { currentPerm, onPerm } from './feature-gate.js?v=41c19589a82e-cda21766';
-import { can } from './lib/perm.js?v=14caef021cc1-7ac181cd';
+import { currentPerm, onPerm } from './feature-gate.js?v=0a46999e5fad-cda21766';
+import { can } from './lib/perm.js?v=4fb933156899-7ac181cd';
 import { isAutomation, loadDismissed, addDismissed, pickPopup, findOpenModal, notiLink, notiLinkLabel, sortUnreadFirst } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 
 const BASE = new URL('../', import.meta.url).href;      // 앱 폴더(js/ 의 부모)
@@ -444,7 +444,7 @@ function start() {
         if (!flyMq || !flyMq.matches) return;
         if (flyMod) { cb(flyMod); return; }
         if (!flyLoad) {
-            flyLoad = import('./history-flyout.js?v=3bb8551db5bb-507d0536').then(m => (flyMod = m))
+            flyLoad = import('./history-flyout.js?v=fd4601824b4c-507d0536').then(m => (flyMod = m))
                 .catch(e => { console.warn('[app-shell] 데이터 관리 2차 메뉴를 불러오지 못함(링크는 그대로 씀):', e && e.message); return null; });
         }
         flyLoad.then(m => { if (m) cb(m); });
@@ -1103,7 +1103,7 @@ function start() {
                 if (!reg || typeof reg.fn !== 'function') return false;
                 return (await reg.fn(what)) !== false;
             }
-            const m = await import('./popup-host.js?v=dbed51f678d7-352e4c35');
+            const m = await import('./popup-host.js?v=3f28668bb301-352e4c35');
             return (await m.openHosted(what)) !== false;
         } catch (e) {
             console.warn('[app-shell] 바로 열지 못해 대시보드로 이동합니다:', what, e && e.message);
