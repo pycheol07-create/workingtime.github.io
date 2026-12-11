@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=c168a99241eb-e36ce7bc"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=65f04f0b184e-e36ce7bc"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -28,7 +28,7 @@
 
 import { visibleMenuFor } from './menu-catalog.js?v=1feb93487bbc-bda14b1d';
 import { PAGE_DEFAULTS, HOME_FILE, resolveMenuGroups, absUrl, pageFileOf, currentTitle, shellLinkTarget, buildDestinations, menuLabel,
-         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref, localOpenPlan, parseOpenHash } from './app-shell-data.js?v=c0969c70b4dc-5c2d130c';
+         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref, localOpenPlan, parseOpenHash } from './app-shell-data.js?v=96cd17e8a025-205f88dd';
 import { rank } from './hangul-search.js?v=081b2de73c15-baed8498';
 import { currentPerm, onPerm } from './feature-gate.js?v=0a46999e5fad-cda21766';
 import { can } from './lib/perm.js?v=4fb933156899-7ac181cd';
@@ -1103,7 +1103,7 @@ function start() {
                 if (!reg || typeof reg.fn !== 'function') return false;
                 return (await reg.fn(what)) !== false;
             }
-            const m = await import('./popup-host.js?v=3f28668bb301-352e4c35');
+            const m = await import('./popup-host.js?v=28f549a558b8-352e4c35');
             return (await m.openHosted(what)) !== false;
         } catch (e) {
             console.warn('[app-shell] 바로 열지 못해 대시보드로 이동합니다:', what, e && e.message);

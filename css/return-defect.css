@@ -78,3 +78,17 @@ body { margin: 0; }
 .rd-card .rd-seg { margin-top: 10px; }
 #rd-cls-msg { margin: 4px 0 8px; }
 #rd-cls-msg.warn { color: var(--c-warn-text); font-weight: 600; }
+
+/* 수선 여부 묻기(2026-12-11) — 사유 단추 자리에서 바뀐다. 두 단추 가로 반씩·크게, 취소는 작게 */
+.rd-ask { margin-top: 10px; padding: 10px; border: 1px solid var(--c-accent); border-radius: var(--r-inner); background: var(--c-accent-row); }
+.rd-ask-title { font-size: 15px; font-weight: 700; margin-bottom: 8px; word-break: keep-all; overflow-wrap: anywhere; }
+.rd-ask-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rd-ask-btn { min-height: 60px; padding: 6px 8px; border: 2px solid var(--c-line-strong); border-radius: var(--r-inner);
+    background: var(--c-surface); color: var(--c-text); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.rd-ask-btn.ok { border-color: var(--c-ok-text); color: var(--c-ok-text); }
+.rd-ask-btn.no { border-color: var(--c-risk-text); color: var(--c-risk-text); }
+.rd-ask-btn:active, .rd-ask-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--c-accent-soft); }
+.rd-ask-btn:disabled { opacity: .5; cursor: default; }
+.rd-ask-cancel { display: block; margin: 8px auto 0; min-height: 36px; }
+.rd-result.info { background: var(--c-surface-2); color: var(--c-text-2); }
+.rd-item-sub .rno { color: var(--c-risk-text); font-weight: 700; }

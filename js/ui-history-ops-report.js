@@ -18,8 +18,8 @@
 // ⚠️ role=dialog·data-act 금지(업무마감봇 선택자). 직원 이름·금액을 콘솔에 찍지 않는다.
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=00924600a690-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=00924600a690-81f0a26c';
+import { renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=da37e709607b-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=da37e709607b-81f0a26c';
 import { saveView } from './view-state.js?v=57add542cb9e-0da8b754';
 import { currentPerm, onPerm } from './feature-gate.js?v=0a46999e5fad-cda21766';
 import { can } from './lib/perm.js?v=4fb933156899-7ac181cd';
@@ -30,8 +30,8 @@ import {
 } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
 import {
     renderOpsTab, renderDetailTables, invalidateOpsModel, destroyOpsCharts, openTaskDetail, closeTaskDetail
-} from './ui-ops-view.js?v=0bb416189996-73920ac7';
-import { renderOpsPlan, invalidateOpsPlan, leaveOpsPlan } from './ui-ops-plan.js?v=20c1920ab6db-72a2b895';
+} from './ui-ops-view.js?v=d32975d2b20e-73920ac7';
+import { renderOpsPlan, invalidateOpsPlan, leaveOpsPlan } from './ui-ops-plan.js?v=97e5973e6873-72a2b895';
 import { renderOpsStats, leaveOpsStats, isStatsLoading } from './ui-ops-stats.js?v=8a112d1796e8-a530c5ec';
 import { downloadPanelPdf, pdfFileName } from './panel-pdf.js?v=6a9ff1406b2a-ea9942f8';
 

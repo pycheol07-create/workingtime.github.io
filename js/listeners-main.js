@@ -6,12 +6,12 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { openEditRecordModal } from './edit-record-open.js?v=1b40476e24b3-e8d69915';
 
 // app.js에서는 'render'만, app-data.js에서는 'updateDailyData'를 가져옵니다.
-import { render } from './app.js?v=e4f07f95b744-5e4b478c';
+import { render } from './app.js?v=a0609805186e-5e4b478c';
 import { updateDailyData } from './app-data.js?v=9a8d4e266c76-c4996a74';
 
 import { calcElapsedMinutes, showToast, showConfirm, getTodayDateString, getCurrentTime, formatTimeTo24H, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { AUTO_END_TIME } from './lib/record-close.js?v=c8683e426085-11b6fe97';
-import { applyDueLeaves } from './leave-auto-apply.js?v=7744a7e96cae-afa2df94';
+import { applyDueLeaves } from './leave-auto-apply.js?v=5ebe3d526a3a-afa2df94';
 import {
     renderPersonalAnalysis,
     renderQuantityModalInputs,
@@ -19,16 +19,16 @@ import {
     applyLocRecPrefill,
     renderManualAddModalDatalists,
     renderLeaveTypeModalOptions 
-} from './ui.js?v=614d5072ea70-a84d3554';
+} from './ui.js?v=bbe49d3fd0dd-a84d3554';
 import {
     processClockIn, processClockOut, cancelClockOut
-} from './app-logic.js?v=562609d0420f-5cd27cd7';
-import { saveProgress, saveDayDataToHistory, previewDayClose, getPlannedQuantitiesForDate, isDayClosedOnServer } from './history-data-manager.js?v=614d5072ea70-05c81804';
+} from './app-logic.js?v=977d7e82027a-5cd27cd7';
+import { saveProgress, saveDayDataToHistory, previewDayClose, getPlannedQuantitiesForDate, isDayClosedOnServer } from './history-data-manager.js?v=bbe49d3fd0dd-05c81804';
 import { changedQuantities, changedZeroList } from './lib/history-merge.js?v=f882da56f066-3d3139d2';
 import { plannedPrefill, doneTasksOf } from './lib/planned-prefill.js?v=585777796ac6-3504c033';
 import { aliasNameMap, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { checkMissingQuantities } from './analysis-logic.js?v=57ac82db966c-7bdf1161';
-import { isLocRecTask } from './locrec-dash.js?v=ed3b3bf0f512-50f7cb12';
+import { isLocRecTask } from './locrec-dash.js?v=d7e2b2660e9c-50f7cb12';
 import { locRecDoneToday, refreshLocRecDone, invalidateLocRecDone } from './locrec-done.js?v=0778ec46a5d7-37785663';
 
 import { 

@@ -1,5 +1,7 @@
 // === js/return-defect.js — 교환반품 불량 기록(return-defect.html, 2026-12-10) ===
-// 박스번호를 정해 두고 불량 상품 바코드를 찍은 뒤 사유 단추를 누르면 1개 기록한다. 분류(동대문/제작)는 상품마다 로케이션관리 공급처로 자동(2026-12-11).
+// 박스번호를 정해 두고 불량 상품 바코드를 찍은 뒤 사유 단추 → 수선 여부(수선가능/수선불가)를 누르면 1개 기록한다. 분류(동대문/제작)는 상품마다 로케이션관리 공급처로 자동(2026-12-11).
+//   수선 여부(2026-12-11 2단계): 사유를 누르면 모달 없이 그 자리가 [수선가능][수선불가][취소]로 바뀐다. 둘 중 하나를 눌러야 기록(자동 기록 없음).
+//     묻는 중 새 바코드·검색 입력·다른 상품 고르기·Esc → 기록 없이 취소. 옛 기록(수선 여부 없음)은 ±1 해도 그대로 14칸.
 //   저장: ReturnDefects/{날짜}_{상품코드}_{8자리}(js/lib/return-defect.js docIdOf) — setDoc(merge) + qty increment(+1). 동시에 눌러도 잃지 않는다.
 //   목록: 오늘(한국 날짜) 줄을 onSnapshot — 다른 사람 기록도 바로 보인다. [−1] 은 increment(-1)(0 이 되면 숨김).
 //   [엑셀 받기]: 그날 줄 → 지금 불량파일과 같은 8열. 관리자가 받을 때만 원가 정보(adminProductCost)의 공급처 코드로 거래처를 채운다 —
@@ -9,15 +11,15 @@
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(규칙도 같은 기능). 사유 목록 저장·줄 지우기는 관리자.
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=c0969c70b4dc-5c2d130c';
+import { memberNameFor } from './app-shell-data.js?v=96cd17e8a025-205f88dd';
 import { escapeHtml as esc, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { supplierLookup } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';   // 거래처 칸(공급처 코드) — 데이터 관리 교환반품 이력과 한 벌
 import {
     settingsOf, normBox, normMemo, normCode, kstDate, docIdOf, checkEntry, docOf, rowOf, visibleRows, detailText, clsLabel,
-    exportAoa, exportFileName, boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX, clsMapFromZones, clsForCode
-} from './lib/return-defect.js?v=f0b73f5e0f63-c5340479';
+    exportAoa, exportFileName, boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX, clsMapFromZones, clsForCode, repairLabel, isRepair
+} from './lib/return-defect.js?v=74c524ba3ccd-6723f7de';
 import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
 import {
     doc, getDoc, getDocs, setDoc, collection, query, where, onSnapshot, increment, serverTimestamp
@@ -48,6 +50,7 @@ let scope = 'box';
 let saving = 0;
 let started = false;
 let adminDraft = null;     // 사유 목록 편집 중 사본
+let asking = null;         // 수선 여부 묻는 중 { reasonId, label, item(누른 상품) } — 기록 전
 
 // ───────── 작은 도구 ─────────
 const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
@@ -198,6 +201,7 @@ function ensureCatalog() {
 async function handleCode(term) {
     const t = String(term || '').trim();
     if (!t) return;
+    cancelAsk();   // 수선 여부 묻는 중 새 바코드 — 앞 상품은 기록하지 않는다
     $('rd-search').value = '';
     $('rd-cands').hidden = true;
     let catOk = true;
@@ -243,6 +247,7 @@ async function handleCode(term) {
 function pick(x) {
     const code = normCode(x.code);
     if (!code) { setFindMsg('이 상품코드는 기록할 수 없는 모양입니다(영문·숫자·하이픈만).'); return; }
+    cancelAsk();
     if (!cur || cur.code !== code) $('rd-memo').value = '';   // 다른 상품 — 앞 상품 메모가 붙지 않게
     cur = { ...x, code, sibs: Array.isArray(x.sibs) ? x.sibs : [], cls: '', clsHow: '' };
     cands = [];
@@ -267,26 +272,70 @@ function renderCard() {
 function renderReasons() {
     const on = reasons.filter(r => r.on);
     $('rd-reasons').innerHTML = on.map(r => `<button type="button" class="rd-reason" data-reason="${esc(r.id)}"${saving ? ' disabled' : ''}>${esc(r.label)}</button>`).join('');
+    $('rd-reasons').hidden = !!asking;
+    $('rd-reason-hint').hidden = !!asking;
+    $('rd-ask').hidden = !asking;
+    if (asking) {
+        $('rd-ask-title').textContent = `"${asking.label}" — 수선 여부?`;
+        document.querySelectorAll('#rd-ask [data-repair]').forEach(b => { b.disabled = !!saving; });
+    }
 }
 
 // ───────── 기록 ─────────
-async function record(reasonId) {
+const entryOf = (reasonId, label, repair) => ({ date: kstDate(), code: cur.code, box: curBox(), cls: cur.cls, reasonId, reasonLabel: label,
+    memo: normMemo($('rd-memo').value), name: cur.name, option: cur.option, repair });
+function entryError(x, needRepair) {
+    const err = checkEntry(x, { needRepair });
+    if (!err) return false;
+    showResult('bad', esc(err));
+    if (!x.box) $('rd-box').focus(); else if (x.reasonId === ETC_ID && !x.memo) $('rd-memo').focus();
+    return true;
+}
+/** 사유 단추 — 먼저 박스·분류·메모를 보고(수선 여부 없이), 통과하면 그 자리를 수선 여부 묻기로 바꾼다 */
+function askRepair(reasonId) {
+    if (!cur || saving) return;
+    if (!editOk('dash.defectEdit')) return;   // 보기만 직원은 묻기도 열리지 않는다
+    const r = reasons.find(x => x.id === reasonId);
+    if (!r) return;
+    if (entryError(entryOf(reasonId, r.label, ''), false)) return;
+    asking = { reasonId, label: r.label, item: cur, at: Date.now() };
+    showResult('', '');
+    renderReasons();
+    try { if (navigator.vibrate) navigator.vibrate(40); } catch (_) { /* 없음 */ }
+    // 포커스는 검색칸에 둔다 — 수선 단추에 두면 USB·블루투스 스캐너의 다음 바코드 Enter 가 [수선가능]을 눌러 버린다(12/11 리뷰).
+    //   검색칸에 글자가 들어오면 input → cancelAsk 로 취소되고 새 상품을 찾는다.
+    focusSearch();
+}
+/** 묻기 취소 — 기록 없음. quiet 면 안내도 안 냄 */
+function cancelAsk({ quiet = false } = {}) {
+    if (!asking) return false;
+    asking = null;
+    renderReasons();
+    if (!quiet) showResult('info', '취소됨 — 기록하지 않았습니다.');
+    return true;
+}
+const ASK_GUARD_MS = 400;   // 사유를 두 번 빨리 누르면 둘째 탭이 같은 자리의 수선 단추에 떨어진다 — 열고 잠깐은 무시
+function chooseRepair(repair) {
+    if (!asking || saving || !isRepair(repair)) return;
+    if (Date.now() - (asking.at || 0) < ASK_GUARD_MS) return;
+    const a = asking;
+    if (cur !== a.item) { cancelAsk(); return; }   // 그 사이 상품이 바뀜 — 기록하지 않음
+    asking = null;
+    renderReasons();
+    record(a.reasonId, repair);
+}
+
+async function record(reasonId, repair) {
     if (!cur || saving) return;
     if (!editOk('dash.defectEdit')) return;
     const r = reasons.find(x => x.id === reasonId);
     const item = { ...cur };   // 저장이 끝나기 전에 다른 상품을 찍어도 안내는 누른 상품으로
-    if (!r) return;
-    const x = { date: kstDate(), code: cur.code, box: curBox(), cls: cur.cls, reasonId, reasonLabel: r.label,
-        memo: normMemo($('rd-memo').value), name: cur.name, option: cur.option };
-    const err = checkEntry(x);
-    if (err) {
-        showResult('bad', esc(err));
-        if (!x.box) $('rd-box').focus(); else if (x.reasonId === ETC_ID) $('rd-memo').focus();
-        return;
-    }
+    if (!r) { showResult('bad', '그 사유가 방금 꺼졌습니다 — 사유를 다시 골라 주세요.'); return; }
+    const x = entryOf(reasonId, r.label, repair);
+    if (entryError(x, true)) return;
     if (x.date !== watchDate) startWatch();   // 자정을 넘김 — 새 날짜로 구독
     const id = docIdOf(x);
-    const what = `${esc(x.box)} · ${esc(item.name || item.code)}${item.option ? ' ' + esc(item.option) : ''} · ${esc(detailText(x))}`;
+    const what = `${esc(x.box)} · ${esc(item.name || item.code)}${item.option ? ' ' + esc(item.option) : ''} · ${esc(detailText(x))} · ${esc(repairLabel(x.repair))}`;
     if (x.memo && $('rd-memo').value && normMemo($('rd-memo').value) === x.memo) $('rd-memo').value = '';
     saving++;
     renderReasons();
@@ -302,7 +351,7 @@ async function record(reasonId) {
         const row = rows.find(o => o.id === id);
         const n = row ? row.qty : 1;
         showResult('ok', `<b>기록됨</b> — ${what} <b>${n}개</b>`);
-        speak(`${r.label} ${n}개`);
+        speak(`${r.label} ${repairLabel(x.repair)} ${n}개`);
     } catch (e) {
         console.warn('[교환반품] 기록 실패:', e && e.code);
         showResult('bad', `${esc(errText(e))}<br><small>${what}</small>`);
@@ -351,13 +400,15 @@ function renderList() {
     const shown = (scope === 'box' ? all.filter(r => r.box === box) : all).sort((a, b) => b.atMs - a.atMs);
     const sum = boxSummary(all);
     const total = all.reduce((s, r) => s + r.qty, 0);
+    const rno = all.reduce((s, r) => s + (r.repair === 'no' ? r.qty : 0), 0);
     $('rd-sum').textContent = all.length
-        ? `오늘 ${total}개 · ${sum.map(s => `${s.box} 박스 ${s.qty}개`).join(' · ')}`
+        ? `오늘 ${total}개(수선불가 ${rno}) · ${sum.map(s => `${s.box} 박스 ${s.qty}개`).join(' · ')}`
         : '오늘 기록이 아직 없습니다.';
     $('rd-list').innerHTML = shown.length ? shown.map(r => `<li class="rd-item">
         <div class="rd-item-main">
             <div class="rd-item-name">${esc(r.name || r.code)}${r.option ? ` <span class="t-2">${esc(r.option)}</span>` : ''}</div>
-            <div class="rd-item-sub">${esc(r.box)} · ${esc(clsLabel(r.cls))} · ${esc(detailText(r))} · ${esc(r.code)}</div>
+            <div class="rd-item-sub">${[esc(r.box), esc(clsLabel(r.cls)), esc(detailText(r)),
+                r.repair ? `<span class="${r.repair === 'no' ? 'rno' : 'rok'}">${esc(repairLabel(r.repair))}</span>` : '', esc(r.code)].filter(Boolean).join(' · ')}</div>
         </div>
         <button type="button" class="d-btn" data-dec="${esc(r.id)}" aria-label="1개 빼기">−1</button>
         <span class="rd-item-qty num">${r.qty}</span>
@@ -406,7 +457,7 @@ async function exportDay() {
         const aoa = exportAoa(list, supOf);
         const XLSX = await loadXLSX();
         const ws = XLSX.utils.aoa_to_sheet(aoa);
-        ws['!cols'] = [10, 10, 34, 24, 12, 6, 10, 24].map(w => ({ wch: w }));
+        ws['!cols'] = [10, 10, 34, 24, 12, 6, 10, 24, 9].map(w => ({ wch: w }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
         XLSX.writeFile(wb, exportFileName(date));
@@ -521,13 +572,17 @@ function wire() {
     $('rd-box').addEventListener('input', () => { renderHead(); renderList(); });
     $('rd-cls').addEventListener('click', (e) => { const b = e.target.closest('[data-cls]'); if (b) chooseCls(b.dataset.cls); });
     $('rd-scan').addEventListener('click', () => (scanner ? stopScan() : startScan()));
+    $('rd-search').addEventListener('input', () => cancelAsk());   // 묻는 중 검색 입력(USB 스캐너 포함) → 취소
     $('rd-search').addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.isComposing) return;
         e.preventDefault();
         handleCode($('rd-search').value);
     });
     $('rd-cands').addEventListener('click', (e) => { const b = e.target.closest('[data-cand]'); if (b && cands[Number(b.dataset.cand)]) pick(cands[Number(b.dataset.cand)]); });
-    $('rd-reasons').addEventListener('click', (e) => { const b = e.target.closest('[data-reason]'); if (b) record(b.dataset.reason); });
+    $('rd-reasons').addEventListener('click', (e) => { const b = e.target.closest('[data-reason]'); if (b) askRepair(b.dataset.reason); });
+    $('rd-ask').addEventListener('click', (e) => { const b = e.target.closest('[data-repair]'); if (b) chooseRepair(b.dataset.repair); });
+    $('rd-ask-cancel').addEventListener('click', () => { cancelAsk(); focusSearch(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cancelAsk()) { e.preventDefault(); focusSearch(); } });
     $('rd-list').addEventListener('click', (e) => {
         const i = e.target.closest('[data-inc]'); if (i) { bump(i.dataset.inc, 1); return; }
         const d = e.target.closest('[data-dec]'); if (d) bump(d.dataset.dec, -1);

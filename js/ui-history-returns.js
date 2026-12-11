@@ -1,16 +1,18 @@
 // === js/ui-history-returns.js ===
-// 데이터 관리 '교환반품 이력'(2026-12-11) — 교환반품 불량 기록(return-defect.html)이 쌓은 ReturnDefects 를 기간으로 모아 본다. 읽기만.
+// 데이터 관리 '교환반품 이력'(2026-12-11) — 교환반품 불량 기록(return-defect.html)이 쌓은 ReturnDefects 를 기간으로 모아 본다.
+//   지우기(2026-12-11 사용자 요청): 관리자만(규칙 ReturnDefects delete = isAdmin) — 상세 목록에서 골라 [선택 삭제]. 되돌릴 수 없음(확인 창).
 //   읽기: where date 범위 + orderBy date(단일 칸 — 복합 색인 없음), 최대 PERIOD_LIMIT 줄. 같은 기간은 [새로고침] 전까지 다시 읽지 않는다
 //         (묶기·검색·엑셀은 받아 둔 줄로). 계산은 js/lib/return-defect-stats.js, 줄 모양은 js/lib/return-defect.js rowOf.
-//   화면: 요약 카드 · 묶기(일자·상품·사유·박스·분류) 표 · 상세 목록(최대 500줄). 기록한 사람(email·by)은 내지 않는다.
-//   엑셀: '기록'(날짜 + 하루치 엑셀과 같은 8열) + 묶음 시트 5개. 거래처 = 관리자가 PC 에서 받을 때만 공급처 코드(js/return-defect-sup.js).
+//   화면: 요약 카드 · 묶기(일자·상품·사유·박스·분류·수선) 표 · 상세 목록(최대 500줄). 기록한 사람(email·by)은 내지 않는다.
+//     수선 여부(2026-12-11 2단계): 상세 목록 끝 '수선' 열 · 묶음표 수선가능·수선불가 수 · 요약 카드 '수선불가' · 묶기 '수선별'. 옛 기록은 빈칸('미기록').
+//   엑셀: '기록'(날짜 + 하루치 엑셀과 같은 9열 — 끝 '수선') + 묶음 시트 6개. 거래처 = 관리자가 PC 에서 받을 때만 공급처 코드(js/return-defect-sup.js).
 //   권한: 화면은 data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { escapeHtml as esc, showToast } from './utils.js?v=65bb3512764f-e315797c';
-import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { rowOf, kstDate, clsLabel, detailText, optionCell, DATE_RE } from './lib/return-defect.js?v=f0b73f5e0f63-c5340479';
-import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange } from './lib/return-defect-stats.js?v=99d4fe74f1a5-8bb75110';
+import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE } from './lib/return-defect.js?v=74c524ba3ccd-6723f7de';
+import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange } from './lib/return-defect-stats.js?v=e3c9fdb2dbfa-8a25dad0';
 import { histCan, histIsAdmin } from './history-perm.js?v=d18bfcb72355-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
@@ -33,6 +35,8 @@ let cache = null;              // { key, rows, truncated }
 let seq = 0;
 let wired = null;              // 이벤트를 붙인 컨테이너
 let exporting = false;
+let deleting = false;
+const picked = new Set();     // 지울 줄 id(관리자) — 기간·검색이 바뀌어도 보이는 줄만 지운다
 
 const n = (x) => Number(x || 0).toLocaleString();
 
@@ -75,23 +79,30 @@ function groupHtml(rows) {
     const gs = groupRows(rows, by);
     const name = BYS.find(b => b[0] === by)[1].replace('별', '');
     const head = [th(by === 'box' ? '날짜 · 박스' : name, 'text-left'), th('줄 수', 'text-right'), th('수량', 'text-right'),
-        th('동대문', 'text-right'), th('제작(폐기)', 'text-right'), th('상품 수', 'text-right')];
+        th('동대문', 'text-right'), th('제작(폐기)', 'text-right'), th('수선가능', 'text-right'), th('수선불가', 'text-right'), th('상품 수', 'text-right')];
     const body = gs.map(g => `<tr class="border-t border-gray-100">
         ${td(`<span class="font-medium text-gray-800">${esc(by === 'box' ? `${g.sub} · ${g.label}` : g.label)}</span>${by === 'product' && g.sub ? ` <span class="text-xs text-gray-400">${esc(g.sub)}</span>` : ''}`, 'text-left')}
-        ${td(n(g.lines), 'text-right')}${td(n(g.qty), 'text-right font-bold')}${td(n(g.ddm), 'text-right')}${td(n(g.make), 'text-right')}${td(n(g.codes), 'text-right')}
+        ${td(n(g.lines), 'text-right')}${td(n(g.qty), 'text-right font-bold')}${td(n(g.ddm), 'text-right')}${td(n(g.make), 'text-right')}
+        ${td(n(g.rok), 'text-right')}${td(n(g.rno), `text-right${g.rno ? ' text-red-600 font-bold' : ''}`)}${td(n(g.codes), 'text-right')}
     </tr>`).join('');
     return table(head, body, '이 기간에 교환반품 기록이 없습니다.');
 }
 
 function listHtml(rows) {
     const list = periodRows(rows).filter(r => matchSearch(r, search));
-    const head = ['날짜', '분류', '상품명', '옵션', '상품코드', '수량', '박스번호', '상세 사유'].map((h, i) => th(h, i === 5 ? 'text-right' : 'text-left'));
-    const body = list.slice(0, LIST_MAX).map(r => `<tr class="border-t border-gray-100">
+    const adm = histIsAdmin();
+    const shown = list.slice(0, LIST_MAX);
+    const allOn = adm && shown.length > 0 && shown.every(r => picked.has(r.id));
+    const head = ['날짜', '분류', '상품명', '옵션', '상품코드', '수량', '박스번호', '상세 사유', '수선'].map((h, i) => th(h, i === 5 ? 'text-right' : 'text-left'));
+    if (adm) head.unshift(th(`<input type="checkbox" id="rdh-pick-all" class="w-4 h-4 align-middle" aria-label="보이는 기록 모두 고르기" ${allOn ? 'checked' : ''}>`));
+    const body = shown.map(r => `<tr class="border-t border-gray-100${adm && picked.has(r.id) ? ' bg-red-50' : ''}">
+        ${adm ? td(`<input type="checkbox" class="rdh-pick w-4 h-4 align-middle" data-rdh-id="${esc(r.id)}" aria-label="이 기록 고르기" ${picked.has(r.id) ? 'checked' : ''}>`) : ''}
         ${td(esc(r.date))}${td(esc(clsLabel(r.cls)))}${td(esc(r.name || '-'), 'max-w-[18rem] truncate')}${td(esc(optionCell(r.option)))}
         ${td(esc(r.code))}${td(n(r.qty), 'text-right font-bold')}${td(esc(r.box))}${td(esc(detailText(r)))}
+        ${td(esc(repairLabel(r.repair)), r.repair === 'no' ? 'text-red-600 font-bold' : '')}
     </tr>`).join('');
     const more = list.length > LIST_MAX ? `<div class="text-xs text-gray-500 mt-1">앞 ${n(LIST_MAX)}줄만 보입니다(전체 ${n(list.length)}줄은 엑셀로 받으세요).</div>` : '';
-    return { html: table(head, body, search ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 기록이 없습니다.') + more, count: list.length };
+    return { html: table(head, body, search ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 기록이 없습니다.') + more, count: list.length, shownIds: shown.map(r => r.id) };
 }
 
 function toolbar(p) {
@@ -142,10 +153,11 @@ export async function renderReturnsHistory(container, { force = false } = {}) {
     <div class="flex flex-col gap-4 pb-6" id="returns-history">
         ${toolbar(p)}
         ${data.truncated ? `<div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">기록이 많아 최근 ${n(PERIOD_LIMIT)}줄만 셌습니다. 기간을 줄여 보세요.</div>` : ''}
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
             ${card('총 수량', `${n(t.qty)}개`)}
             ${card('동대문', `${n(t.ddm)}개`, 'text-indigo-700')}
             ${card('제작(폐기)', `${n(t.make)}개`, 'text-red-600')}
+            ${card('수선불가', `${n(t.rno)}개`, 'text-red-600')}
             ${card('줄 수', `${n(t.lines)}줄`)}
             ${card('상품 수', `${n(t.codes)}개`)}
             ${card('기록한 날', `${n(t.days)}일`)}
@@ -154,12 +166,19 @@ export async function renderReturnsHistory(container, { force = false } = {}) {
         <div>
             <div class="flex flex-wrap items-center gap-2 mb-2">
                 <h4 class="text-sm font-bold text-gray-700">기록 <span id="rdh-count" class="text-xs font-normal text-gray-500">${n(list.count)}줄</span></h4>
-                <input id="rdh-search" type="search" value="${esc(search)}" placeholder="상품코드·상품명·옵션·박스·사유·메모" autocomplete="off"
+                <input id="rdh-search" type="search" value="${esc(search)}" placeholder="상품코드·상품명·옵션·박스·사유·메모·수선" autocomplete="off"
                        class="text-sm border border-gray-300 rounded px-2 min-h-[40px] bg-white flex-1 min-w-[12rem] md:max-w-sm" aria-label="기록 찾기">
+                ${histIsAdmin() ? delBtnHtml(list.shownIds) : ''}
             </div>
             <div id="rdh-list">${list.html}</div>
         </div>
     </div>`;
+}
+
+// [선택 삭제] — 지금 보이는 줄 중 고른 것만 센다(검색으로 가려진 줄은 지우지 않음)
+function delBtnHtml(shownIds) {
+    const k = shownIds.filter(id => picked.has(id)).length;
+    return `<button id="rdh-del" type="button" ${k && !deleting ? '' : 'disabled'} class="disabled:opacity-40 text-sm bg-white border border-red-300 hover:bg-red-50 text-red-600 font-bold px-3 rounded shadow-sm min-h-[40px]">${deleting ? '지우는 중...' : `선택 삭제${k ? ` (${n(k)})` : ''}`}</button>`;
 }
 
 function rerenderList() {
@@ -169,6 +188,44 @@ function rerenderList() {
     if (box) box.innerHTML = list.html;
     const c = document.getElementById('rdh-count');
     if (c) c.textContent = `${n(list.count)}줄`;
+    const b = document.getElementById('rdh-del');
+    if (b) b.outerHTML = delBtnHtml(list.shownIds);
+}
+
+function shownIds() {
+    return cache ? listHtml(cache.rows).shownIds : [];
+}
+
+/** 고른 기록 지우기 — 관리자만, 확인 창 뒤 한 묶음(최대 450줄씩)으로. 끝나면 다시 읽는다 */
+async function deletePicked(container) {
+    if (deleting || !histIsAdmin() || !cache) return;
+    const vis = new Set(shownIds());
+    const ids = [...picked].filter(id => vis.has(id));
+    if (!ids.length) return;
+    const byId = new Map(cache.rows.map(r => [r.id, r]));
+    const qty = ids.reduce((a, id) => a + Number((byId.get(id) || {}).qty || 0), 0);
+    const ok = await showConfirm(`고른 ${n(ids.length)}줄(수량 ${n(qty)}개)을 교환반품 기록에서 지웁니다. 지운 기록은 되돌릴 수 없습니다.`,
+        { title: '교환반품 기록을 삭제할까요?', okText: '삭제하기', danger: true });
+    if (!ok) return;
+    deleting = true; rerenderList();
+    let done = 0;
+    try {
+        for (let i = 0; i < ids.length; i += 450) {
+            const b = writeBatch(State.db);
+            ids.slice(i, i + 450).forEach(id => b.delete(doc(State.db, 'ReturnDefects', id)));
+            await b.commit();
+            done = Math.min(ids.length, i + 450);
+        }
+        showToast(`교환반품 기록 ${n(done)}줄을 지웠습니다.`);
+    } catch (e) {
+        console.error('[교환반품 이력] 삭제 실패:', e && e.code ? e.code : e);
+        showToast(e && e.code === 'permission-denied' ? '삭제 권한이 없습니다(관리자만 지울 수 있습니다).'
+            : `삭제하지 못했습니다${done ? `(앞 ${n(done)}줄은 지웠습니다)` : ''}. 다시 눌러 주세요.`, true);
+    } finally {
+        deleting = false;
+        picked.clear();
+        renderReturnsHistory(container, { force: true });
+    }
 }
 
 function wire(container) {
@@ -195,12 +252,23 @@ function wire(container) {
     });
     container.addEventListener('input', (e) => { if (e.target.id === 'rdh-search') { search = e.target.value; rerenderList(); } });
     container.addEventListener('click', (e) => {
-        if (e.target.closest('#rdh-refresh')) renderReturnsHistory(container, { force: true });
-        else if (e.target.closest('#rdh-excel')) downloadReturnsExcel();
+        const t = e.target;
+        if (t.closest('#rdh-refresh')) renderReturnsHistory(container, { force: true });
+        else if (t.closest('#rdh-excel')) downloadReturnsExcel();
+        else if (t.closest('#rdh-del')) deletePicked(container);
+        else if (t.id === 'rdh-pick-all') {
+            const ids = shownIds();
+            if (t.checked) ids.forEach(id => picked.add(id)); else ids.forEach(id => picked.delete(id));
+            rerenderList();
+        } else if (t.classList && t.classList.contains('rdh-pick')) {
+            const id = t.dataset.rdhId;
+            if (t.checked) picked.add(id); else picked.delete(id);
+            rerenderList();
+        }
     });
 }
 
-/** 엑셀 — '기록'(날짜 + 8열) + 묶음 시트 5개. 거래처는 관리자 PC 에서만 공급처 코드 */
+/** 엑셀 — '기록'(날짜 + 9열) + 묶음 시트 6개. 거래처는 관리자 PC 에서만 공급처 코드 */
 export async function downloadReturnsExcel() {
     if (exporting) return;
     if (!cache || loading) { showToast('기록을 불러오는 중입니다. 다 불러온 뒤 다시 눌러 주세요.', true); return; }
@@ -217,7 +285,7 @@ export async function downloadReturnsExcel() {
         } else if (histIsAdmin()) note = ' — 거래처(공급처 코드)는 PC 에서 받을 때만 채웁니다';
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet(periodAoa(rows, supOf));
-        ws['!cols'] = [11, 10, 10, 34, 24, 12, 6, 10, 24].map(w => ({ wch: w }));
+        ws['!cols'] = [11, 10, 10, 34, 24, 12, 6, 10, 24, 9].map(w => ({ wch: w }));
         XLSX.utils.book_append_sheet(wb, ws, '기록');
         BYS.forEach(([k, l]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(groupAoa(groupRows(rows, k), k)), l));
         const [f, t] = cache.key.split('|');

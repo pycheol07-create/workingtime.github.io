@@ -15,7 +15,7 @@ import { can } from './lib/perm.js?v=4fb933156899-7ac181cd';
 import { REFILL_TASK } from './lib/feature-catalog.js?v=31ae6a9c48f3-d4ee44f8';
 import { isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { dayKey, dayStatus, dashProgress } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
-import { memberNameFor } from './app-shell-data.js?v=c0969c70b4dc-5c2d130c';
+import { memberNameFor } from './app-shell-data.js?v=96cd17e8a025-205f88dd';
 
 // 이 화면의 Firebase·권한·이름·안내 — 처음 창을 만들기(load) 전에만 바꾼다(store·표 창은 한 탭에 하나)
 let deps = {

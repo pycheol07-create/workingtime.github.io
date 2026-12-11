@@ -444,7 +444,7 @@
             if (scanWorkerLoading) return;
             scanWorkerLoading = true;
             try {
-                const { memberNameFor } = await import('./js/app-shell-data.js?v=c0969c70b4dc-5c2d130c');
+                const { memberNameFor } = await import('./js/app-shell-data.js?v=96cd17e8a025-205f88dd');
                 const snap = await getDoc(doc(db, 'artifacts/team-work-logger-v2/config/mainConfig'));
                 const cu = getAuth(app).currentUser;
                 if (cu && cu.uid === user.uid) { scanWorkerName = memberNameFor(snap.exists() ? snap.data().memberEmails : null, user.email) || ''; scanWorkerRead = true; }
@@ -1744,6 +1744,6 @@
         setInterval(checkVersion, 10 * 60 * 1000);
     </script>
     <script type="module" src="js/page-gate.js?v=01d7139ca877-61542127" data-perm-page="scan.view" data-perm-app="scanApp"></script>
-    <script type="module" src="js/app-shell.js?v=c168a99241eb-e36ce7bc"></script>
+    <script type="module" src="js/app-shell.js?v=65f04f0b184e-e36ce7bc"></script>
 </body>
 </html>

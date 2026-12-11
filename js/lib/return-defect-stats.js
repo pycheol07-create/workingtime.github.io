@@ -1,15 +1,17 @@
 // === js/lib/return-defect-stats.js — 데이터 관리 '교환반품 이력'(js/ui-history-returns.js, 2026-12-11) 순수 함수 ===
 // ReturnDefects 줄(js/lib/return-defect.js rowOf)을 기간 단위로 묶어 센다. 수량 0 줄(되돌린 것)은 모든 곳에서 뺀다.
-//   묶기: 일자별 · 상품별(코드) · 사유별(reasonId — 이름은 가장 최근 날짜 줄) · 박스별(날짜+박스 — 박스번호는 날마다 다시 쓰임) · 분류별.
-//   엑셀 '기록' 시트 = 날짜 + 하루치 엑셀과 같은 8열(exportAoa) — 지금 쓰는 불량파일에 붙여 넣을 수 있게.
+//   묶기: 일자별 · 상품별(코드) · 사유별(reasonId — 이름은 가장 최근 날짜 줄) · 박스별(날짜+박스 — 박스번호는 날마다 다시 쓰임) · 분류별
+//         · 수선별(2026-12-11 — 수선가능·수선불가, 옛 줄은 '미기록').
+//   엑셀 '기록' 시트 = 날짜 + 하루치 엑셀과 같은 9열(exportAoa — 앞 8열은 지금 불량파일, 끝 '수선') — 지금 쓰는 불량파일에 붙여 넣을 수 있게.
 // 기록한 사람(email·by)은 화면·엑셀 어디에도 내지 않는다. 거래처는 supOf 가 준 공급처 코드(AA9999 모양)만.
-import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS } from './return-defect.js?v=f0b73f5e0f63-c5340479';
+import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel } from './return-defect.js?v=74c524ba3ccd-6723f7de';
 
 const str = (v) => (v == null ? '' : String(v));
 
 export const RANGES = Object.freeze([7, 30, 90, 180]);
 export const DEFAULT_RANGE = 30;
-export const BYS = Object.freeze([['day', '일자별'], ['product', '상품별'], ['reason', '사유별'], ['box', '박스별'], ['cls', '분류별']]);
+export const BYS = Object.freeze([['day', '일자별'], ['product', '상품별'], ['reason', '사유별'], ['box', '박스별'], ['cls', '분류별'], ['repair', '수선별']]);
+export const REPAIR_NONE = '미기록';   // 수선 여부가 없는 옛 줄(2단계 전 기록)
 export const PERIOD_LIMIT = 3000;   // 한 번에 읽는 최대 줄 수(넘으면 안내)
 
 /** 보일 줄 — 수량 0 뺌, 날짜 내림차순, 같은 날 안은 하루치 엑셀 순서(sortRows) */
@@ -22,26 +24,33 @@ export function periodRows(rows) {
     return [...byDate.keys()].sort((a, b) => b.localeCompare(a)).flatMap(d => sortRows(byDate.get(d)));
 }
 
-/** 요약 — 총 수량·분류별 수량·줄 수·상품 수·기록한 날 수 */
+// 줄 하나를 묶음 합계에 더한다 — 분류별(ddm·make) · 수선별(rok·rno) 수량
+function addQty(t, r) {
+    t.qty += r.qty;
+    if (r.cls === 'ddm') t.ddm += r.qty; else if (r.cls === 'make') t.make += r.qty;
+    if (r.repair === 'ok') t.rok += r.qty; else if (r.repair === 'no') t.rno += r.qty;
+}
+
+/** 요약 — 총 수량·분류별 수량·수선가능/불가 수량·줄 수·상품 수·기록한 날 수 */
 export function totalsOf(rows) {
     const v = visibleRows(rows);
-    const t = { qty: 0, ddm: 0, make: 0, lines: v.length, codes: new Set(v.map(r => r.code)).size, days: new Set(v.map(r => r.date)).size };
-    for (const r of v) { t.qty += r.qty; if (r.cls === 'ddm') t.ddm += r.qty; else if (r.cls === 'make') t.make += r.qty; }
+    const t = { qty: 0, ddm: 0, make: 0, rok: 0, rno: 0, lines: v.length, codes: new Set(v.map(r => r.code)).size, days: new Set(v.map(r => r.date)).size };
+    for (const r of v) addQty(t, r);
     return t;
 }
 
 const keyOf = (r, by) => by === 'day' ? r.date : by === 'product' ? r.code : by === 'reason' ? r.reasonId
-    : by === 'box' ? `${r.date}|${r.box}` : by === 'cls' ? r.cls : '';
+    : by === 'box' ? `${r.date}|${r.box}` : by === 'cls' ? r.cls : by === 'repair' ? (r.repair || '') : '';
 
-/** 묶기 → [{key, label, sub, lines, qty, ddm, make, codes}] (일자·박스는 최근 날짜 먼저, 나머지는 수량 많은 순) */
+/** 묶기 → [{key, label, sub, lines, qty, ddm, make, rok, rno, codes}] (일자·박스는 최근 날짜 먼저, 분류·수선은 정한 순서, 나머지는 수량 많은 순) */
 export function groupRows(rows, by) {
     const m = new Map();
     for (const r of visibleRows(rows)) {
         const k = keyOf(r, by);
         let g = m.get(k);
-        if (!g) { g = { key: k, label: '', sub: '', lines: 0, qty: 0, ddm: 0, make: 0, _codes: new Set(), _at: '' }; m.set(k, g); }
-        g.lines += 1; g.qty += r.qty;
-        if (r.cls === 'ddm') g.ddm += r.qty; else if (r.cls === 'make') g.make += r.qty;
+        if (!g) { g = { key: k, label: '', sub: '', lines: 0, qty: 0, ddm: 0, make: 0, rok: 0, rno: 0, _codes: new Set(), _at: '' }; m.set(k, g); }
+        g.lines += 1;
+        addQty(g, r);
         g._codes.add(r.code);
         // 이름은 가장 최근 날짜 줄 것(사유 이름을 관리자가 바꿨을 수 있음)
         if (r.date >= g._at) {
@@ -51,20 +60,22 @@ export function groupRows(rows, by) {
             else if (by === 'reason') g.label = r.reasonLabel || r.reasonId;
             else if (by === 'box') { g.label = r.box; g.sub = r.date; }
             else if (by === 'cls') g.label = clsLabel(r.cls) || r.cls;
+            else if (by === 'repair') g.label = repairLabel(r.repair) || REPAIR_NONE;
         }
     }
     const out = [...m.values()].map(({ _codes, _at, ...g }) => ({ ...g, codes: _codes.size }));
     if (by === 'day') return out.sort((a, b) => b.key.localeCompare(a.key));
     if (by === 'box') return out.sort((a, b) => b.sub.localeCompare(a.sub) || a.label.localeCompare(b.label, 'ko', { numeric: true }));
     if (by === 'cls') { const ci = (id) => { const i = CLS.findIndex(c => c.id === id); return i < 0 ? 9 : i; }; return out.sort((a, b) => ci(a.key) - ci(b.key)); }
+    if (by === 'repair') { const ri = (id) => { const i = REPAIR.findIndex(c => c.id === id); return i < 0 ? 9 : i; }; return out.sort((a, b) => ri(a.key) - ri(b.key)); }
     return out.sort((a, b) => b.qty - a.qty || a.label.localeCompare(b.label, 'ko'));
 }
 
-/** 검색 — 상품코드·상품명·옵션·박스·사유·메모(대소문자·공백 무시). 빈 검색어는 전부 */
+/** 검색 — 상품코드·상품명·옵션·박스·사유·메모·수선(대소문자·공백 무시). 빈 검색어는 전부 */
 export function matchSearch(r, q) {
     const t = str(q).toLowerCase().replace(/\s+/g, '');
     if (!t) return true;
-    return [r.code, r.name, r.option, r.box, r.reasonLabel, r.memo].some(v => str(v).toLowerCase().replace(/\s+/g, '').includes(t));
+    return [r.code, r.name, r.option, r.box, r.reasonLabel, r.memo, repairLabel(r.repair)].some(v => str(v).toLowerCase().replace(/\s+/g, '').includes(t));
 }
 
 /** 엑셀 '기록' 시트 — ['날짜', ...EXPORT_HEAD]. supOf(code) → 공급처 코드(아니면 null — 거래처 빈칸). AA9999 모양만 넣는다 */
@@ -73,7 +84,7 @@ export function periodAoa(rows, supOf = null) {
     for (const r of periodRows(rows)) {
         let sup = '';
         if (typeof supOf === 'function') { const s = str(supOf(r.code)).trim(); if (SUP_CODE_RE.test(s)) sup = s; }
-        out.push([r.date, clsLabel(r.cls), sup, r.name, optionCell(r.option), r.code, r.qty, r.box, detailText(r)]);
+        out.push([r.date, clsLabel(r.cls), sup, r.name, optionCell(r.option), r.code, r.qty, r.box, detailText(r), repairLabel(r.repair)]);
     }
     return out;
 }
@@ -82,10 +93,10 @@ export function periodAoa(rows, supOf = null) {
 export function groupAoa(groups, by) {
     const name = (BYS.find(b => b[0] === by) || [, '구분'])[1].replace('별', '');
     const head = by === 'box' ? ['날짜', '박스번호'] : by === 'product' ? ['상품명', '옵션·상품코드'] : [name];
-    const out = [[...head, '줄 수', '수량', '동대문', '제작(폐기)', '상품 수']];
+    const out = [[...head, '줄 수', '수량', '동대문', '제작(폐기)', '수선가능', '수선불가', '상품 수']];
     for (const g of groups) {
         const lead = by === 'box' ? [g.sub, g.label] : by === 'product' ? [g.label, g.sub] : [g.label];
-        out.push([...lead, g.lines, g.qty, g.ddm, g.make, g.codes]);
+        out.push([...lead, g.lines, g.qty, g.ddm, g.make, g.rok, g.rno, g.codes]);
     }
     return out;
 }

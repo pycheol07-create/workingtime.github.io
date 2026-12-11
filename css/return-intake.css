@@ -1,0 +1,91 @@
+/* === css/return-intake.css — 교환반품 입고 스캔(return-intake.html) 전용 (2026-12-11) ===
+   - 토큰은 css/d-theme.css 의 --c-*. 접두어 ri- . d-btn·d-card 는 d-theme.css 것을 그대로 쓴다(css/return-defect.css 와 같은 모양).
+   - 휴대폰 우선(390px 에서 가로 넘침 없게), PC 도 같은 모양. */
+
+body { margin: 0; }
+[hidden] { display: none !important; }
+
+.ri-wrap { max-width: 640px; margin: 0 auto; padding: 12px 12px 40px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
+.ri-wrap > * { min-width: 0; }
+.ri-pad { padding: 14px; }
+.ri-center { text-align: center; }
+.ri-grow { flex: 1; }
+.ri-h { font-size: 14px; font-weight: 700; margin: 0 0 10px; color: var(--c-text); }
+.ri-sub-h { margin: 16px 0 8px; padding-top: 12px; border-top: 1px solid var(--c-line); }
+.ri-small { font-size: 12px; margin: 6px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+.ri-loading { padding: 60px 16px; text-align: center; color: var(--c-text-2); }
+.ri-label { font-size: 13px; font-weight: 700; color: var(--c-text-2); white-space: nowrap; }
+.ri-field-label { display: block; font-size: 13px; font-weight: 700; color: var(--c-text-2); margin: 12px 0 4px; }
+
+.ri-head { display: flex; flex-direction: column; gap: 10px; border-color: var(--c-accent-light); }
+.ri-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ri-row > .ri-input { flex: 1; min-width: 0; }
+.ri-row-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ri-row-head .ri-h { margin: 0; }
+.ri-tag { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--c-warn-soft); color: var(--c-warn-text); }
+
+.ri-input { box-sizing: border-box; width: 100%; min-height: 46px; padding: 0 14px; font: inherit; font-size: 16px;
+    border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-surface); color: var(--c-text); }
+.ri-input:focus { outline: none; border-color: var(--c-accent); box-shadow: 0 0 0 3px var(--c-accent-soft); }
+.ri-input[readonly] { background: var(--c-surface-2); }
+.ri-box { font-size: 22px; font-weight: 700; text-align: center; letter-spacing: .02em; }
+.ri-box.empty { border-color: var(--c-warn); background: var(--c-warn-soft); }
+.ri-wb { font-size: 22px; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.ri-wb.check { border-color: var(--c-warn); background: var(--c-warn-soft); }
+
+.ri-shot-row { display: flex; }
+.ri-shot { flex: 1; min-height: 52px; font-size: 16px; }
+#ri-scan { min-height: 46px; flex: none; }
+#ri-scan[aria-pressed="true"] { background: var(--c-accent-soft); border-color: var(--c-accent); color: var(--c-accent-deep); font-weight: 600; }
+
+.ri-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ri-chip { min-height: 44px; padding: 0 12px; border: 1px solid var(--c-accent); border-radius: var(--r-inner); background: var(--c-surface);
+    color: var(--c-accent-deep); font: inherit; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ri-chip:active { background: var(--c-accent-soft); }
+
+.ri-alert { border-radius: var(--r-sm); padding: 10px 14px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.ri-alert.risk { background: var(--c-risk-soft); color: var(--c-risk-text); white-space: pre-line; }
+.ri-alert.warn { background: var(--c-warn-soft); color: var(--c-warn-text); font-weight: 600; }
+#ri-dup { margin-top: 8px; }
+
+.ri-reader-wrap { margin-top: 8px; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-card); padding: 10px; }
+.ri-reader { width: 100%; min-height: 200px; border-radius: var(--r-inner); overflow: hidden; }
+
+.ri-msg { margin: 8px 0 0; font-size: 13px; color: var(--c-warn-text); overflow-wrap: anywhere; }
+.ri-msg.ok { color: var(--c-ok-text); }
+
+.ri-cands { margin-top: 8px; border: 1px solid var(--c-line); border-radius: var(--r-sm); max-height: 45vh; overflow: auto; }
+.ri-cand { display: block; width: 100%; min-height: 46px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--c-line-soft);
+    background: var(--c-surface); color: var(--c-text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.ri-cand:last-child { border-bottom: 0; }
+.ri-cand:hover { background: var(--c-accent-row); }
+.ri-cand small { display: block; color: var(--c-text-2); font-size: 12px; }
+
+.ri-items { list-style: none; margin: 8px 0 0; padding: 0; }
+.ri-item { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--c-line-soft); }
+.ri-item:last-child { border-bottom: 0; }
+.ri-item-main { flex: 1; min-width: 0; }
+.ri-item-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ri-item-sub { font-size: 12px; color: var(--c-text-2); overflow-wrap: anywhere; }
+.ri-item-sub .warn { color: var(--c-warn-text); }
+.ri-item-qty { min-width: 28px; text-align: center; font-size: 17px; font-weight: 700; }
+.ri-item .d-btn { min-width: 40px; min-height: 40px; padding: 0 8px; flex: none; }
+.ri-empty { padding: 10px 0; font-size: 13px; color: var(--c-text-2); }
+
+.ri-save-row { margin-top: 12px; }
+.ri-save { flex: 1; min-height: 52px; font-size: 16px; }
+
+.ri-result { border-radius: var(--r-sm); padding: 10px 14px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.ri-result.ok { background: var(--c-ok-soft); color: var(--c-ok-text); }
+.ri-result.bad { background: var(--c-risk-soft); color: var(--c-risk-text); }
+
+.ri-list { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; }
+.ri-group { border: 1px solid var(--c-line); border-radius: var(--r-sm); overflow: hidden; }
+.ri-group-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--c-surface-2); font-size: 14px; font-weight: 700; }
+.ri-group-head .t-2 { font-weight: 500; font-size: 12px; }
+.ri-parcel { padding: 8px 12px; border-top: 1px solid var(--c-line-soft); display: flex; gap: 8px; align-items: flex-start; }
+.ri-parcel-main { flex: 1; min-width: 0; }
+.ri-parcel-wb { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ri-parcel-items { font-size: 13px; overflow-wrap: anywhere; }
+.ri-parcel-sub { font-size: 12px; color: var(--c-text-2); overflow-wrap: anywhere; }
+.ri-parcel .d-btn { flex: none; min-height: 36px; }

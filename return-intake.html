@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <script src="js/theme-boot.js?v=cc87c43d70fe-c7b53f24"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <title>교환반품 입고</title>
+    <!-- 교환반품 입고 스캔(2026-12-11 1차) — 반품 박스를 열며 건(택배)마다 라벨을 찍어 송장번호·보내는분을 읽고, 든 상품을 바코드로 찍어 한 건으로 저장한다.
+         저장 ReturnParcels/{송장 해시 16자리}(송장번호는 문서 이름에 넣지 않음 · 같은 송장은 한 번만 — transaction). 보내는분은 가린 이름만.
+         글자 인식은 폰 안(js/ocr-engine.js, vendor/tesseract — 사진은 어디에도 보내지 않고 읽은 뒤 바로 버림).
+         [엑셀 받기] = 하루치 상품마다 한 줄(박스·구분·송장·상품정보·상품코드·하루 합계). 계산은 js/lib/return-intake.js(시험 tests/return-intake.test.js).
+         권한 dash.defect(보기·받기) · dash.defectEdit(기록) — 교환반품 불량 기록과 같은 기능. -->
+    <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
+    <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
+    <link rel="stylesheet" href="css/return-intake.css?v=70bbe83017f2-db2967eb">
+    <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
+</head>
+<body data-shell="return-intake">
+    <div id="ri-loading" class="ri-loading">불러오는 중…</div>
+
+    <div id="ri-gate" class="ri-wrap" hidden>
+        <div class="d-card ri-pad ri-center">
+            <b>로그인이 필요합니다</b>
+            <p class="t-2">메인 앱(업무관리)에서 먼저 로그인한 뒤 이 페이지를 열어 주세요.</p>
+        </div>
+    </div>
+
+    <main id="ri-main" class="ri-wrap" hidden>
+        <div id="ri-offline" class="ri-alert warn" role="alert" hidden>연결 필요 — 인터넷이 끊겼습니다. 연결되면 저장할 수 있습니다.</div>
+        <div id="ri-error" class="ri-alert risk" role="alert" hidden></div>
+
+        <!-- 박스번호 — 바꿀 때까지 유지(이 기기에 기억 — 송장·이름은 기기에 남기지 않음) -->
+        <section class="d-card ri-pad ri-head" aria-label="박스번호">
+            <div class="ri-row">
+                <label for="ri-box" class="ri-label">박스번호</label>
+                <input id="ri-box" class="ri-input ri-box" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                       maxlength="20" placeholder="예: 10-4" enterkeyhint="done">
+            </div>
+            <p id="ri-head-msg" class="ri-small t-2"></p>
+        </section>
+
+        <!-- 한 건(택배 하나) -->
+        <section id="ri-parcel" class="d-card ri-pad" aria-labelledby="ri-parcel-title">
+            <div class="ri-row-head">
+                <h2 id="ri-parcel-title" class="ri-h">이 건</h2>
+                <span id="ri-edit-tag" class="ri-tag" hidden>수정 중</span>
+                <div class="ri-grow"></div>
+                <button type="button" id="ri-reset" class="d-btn d-btn-sm">새 건</button>
+            </div>
+
+            <div data-edit-only class="ri-shot-row">
+                <button type="button" id="ri-shot" class="d-btn d-btn-primary ri-shot">라벨 찍기</button>
+                <!-- 사진은 폰 안에서만 글자 인식(js/ocr-engine.js) — 어디에도 올리지 않고, 읽은 뒤 바로 버린다 -->
+                <input type="file" id="ri-file" accept="image/*" capture="environment" hidden>
+            </div>
+            <p id="ri-ocr-msg" class="ri-small t-2" role="status" aria-live="polite"></p>
+            <div id="ri-wb-cands" class="ri-chips" hidden></div>
+
+            <label for="ri-wb" class="ri-field-label">송장번호</label>
+            <input id="ri-wb" class="ri-input ri-wb" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                   maxlength="14" placeholder="0000-0000-0000" enterkeyhint="next">
+            <div id="ri-dup" class="ri-alert risk" role="alert" hidden></div>
+
+            <label for="ri-sender" class="ri-field-label">보내는분 <span class="t-2">(가려서 저장 — 예: 홍*동)</span></label>
+            <input id="ri-sender" class="ri-input" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="라벨에서 읽거나 직접 입력" enterkeyhint="next">
+
+            <h3 class="ri-h ri-sub-h">상품</h3>
+            <div class="ri-row">
+                <input id="ri-search" class="ri-input" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"
+                       placeholder="바코드 · 상품코드(S…) · 상품명 — Enter" aria-label="상품 찾기">
+                <button type="button" id="ri-scan" class="d-btn" aria-pressed="false" title="휴대폰 카메라로 상품 바코드 읽기">스캔</button>
+            </div>
+            <div id="ri-reader-wrap" class="ri-reader-wrap" hidden>
+                <div id="ri-reader" class="ri-reader"></div>
+                <p class="ri-small t-2">상품 라벨의 바코드를 네모 안에 비추세요.</p>
+            </div>
+            <p id="ri-find-msg" class="ri-msg" role="status" aria-live="polite" hidden></p>
+            <div id="ri-cands" class="ri-cands" hidden></div>
+            <ul id="ri-items" class="ri-items"></ul>
+
+            <div class="ri-row ri-save-row">
+                <button type="button" id="ri-save" class="d-btn d-btn-primary ri-save" disabled>이 건 저장</button>
+            </div>
+            <p id="ri-save-msg" class="ri-small t-2"></p>
+        </section>
+
+        <div id="ri-result" class="ri-result" role="status" aria-live="polite" hidden></div>
+
+        <!-- 오늘 기록 — 같은 날짜 실시간(다른 사람 기록 포함), 박스별 -->
+        <section class="d-card ri-pad" aria-labelledby="ri-list-title">
+            <h2 id="ri-list-title" class="ri-h">오늘 기록</h2>
+            <div id="ri-sum" class="ri-small t-2"></div>
+            <div id="ri-list" class="ri-list"></div>
+        </section>
+
+        <!-- 엑셀 받기 -->
+        <section class="d-card ri-pad" aria-labelledby="ri-exp-title">
+            <h2 id="ri-exp-title" class="ri-h">엑셀 받기</h2>
+            <div class="ri-row">
+                <input id="ri-exp-date" class="ri-input" type="date" aria-label="받을 날짜">
+                <button type="button" id="ri-exp" class="d-btn d-btn-primary">엑셀 받기</button>
+            </div>
+            <p id="ri-exp-msg" class="ri-small t-2">상품마다 한 줄(박스번호·구분(보내는분)·송장번호·상품정보·상품코드)로 받습니다. 하루 합계(박스 수·건수·상품 수)는 첫 줄에만 있습니다.</p>
+        </section>
+    </main>
+
+    <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
+    <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
+    <script type="module" src="js/return-intake.js?v=e4516cfc134d-b6f4b754"></script>
+    <script type="module" src="js/page-gate.js?v=01d7139ca877-61542127" data-perm-page="dash.defect"></script>
+    <script type="module" src="js/app-shell.js?v=65f04f0b184e-e36ce7bc"></script>
+</body>
+</html>

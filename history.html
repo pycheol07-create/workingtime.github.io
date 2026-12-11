@@ -219,11 +219,11 @@
 
             try {
                 const State = await import('./js/state.js?v=c7f5fc984ef9-a2ce38c0');
-                try { await import('./js/app.js?v=e4f07f95b744-5e4b478c'); } catch(e) {} 
+                try { await import('./js/app.js?v=a0609805186e-5e4b478c'); } catch(e) {} 
                 
-                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=00924600a690-ef63fd43');
+                const { loadAndRenderHistoryList } = await import('./js/app-history-logic.js?v=da37e709607b-ef63fd43');
                 const { restoreHistoryView } = await import('./js/view-state.js?v=57add542cb9e-0da8b754');
-                const { showSection, markFirstScreenDone } = await import('./js/listeners-history-tabs.js?v=00924600a690-ef452770');
+                const { showSection, markFirstScreenDone } = await import('./js/listeners-history-tabs.js?v=da37e709607b-ef452770');
 
                 const revealModal = () => {
                     const modal = document.getElementById('history-modal');
@@ -343,6 +343,6 @@
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <script type="module" src="js/page-gate.js?v=01d7139ca877-61542127" data-perm-page="data.view"></script>
-    <script type="module" src="js/app-shell.js?v=c168a99241eb-e36ce7bc"></script>
+    <script type="module" src="js/app-shell.js?v=65f04f0b184e-e36ce7bc"></script>
 </body>
 </html>

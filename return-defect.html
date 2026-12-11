@@ -13,7 +13,7 @@
          계산은 js/lib/return-defect.js(시험 tests/return-defect.test.js). 권한 dash.defect(보기·받기) · dash.defectEdit(기록). -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/return-defect.css?v=6bb5d93645a6-64b7e870">
+    <link rel="stylesheet" href="css/return-defect.css?v=2bb5afbd23a5-13039942">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
 </head>
 <body data-shell="return-defect">
@@ -61,8 +61,17 @@
                     <button type="button" class="d-seg-btn" data-cls="make" aria-pressed="false">제작(폐기)</button>
                 </nav>
                 <p id="rd-cls-msg" class="rd-small t-2"></p>
-                <div class="rd-small t-2">사유를 누르면 바로 1개 기록됩니다.</div>
+                <div class="rd-small t-2" id="rd-reason-hint">사유 → 수선 여부를 누르면 1개 기록됩니다.</div>
                 <div id="rd-reasons" class="rd-reasons"></div>
+                <!-- 수선 여부 묻기(2026-12-11) — 사유를 누르면 그 자리에서 바뀐다(모달 없음). 둘 중 하나를 눌러야 1개 기록 -->
+                <div id="rd-ask" class="rd-ask" role="group" aria-labelledby="rd-ask-title" hidden>
+                    <div id="rd-ask-title" class="rd-ask-title"></div>
+                    <div class="rd-ask-row">
+                        <button type="button" class="rd-ask-btn ok" data-repair="ok">수선가능</button>
+                        <button type="button" class="rd-ask-btn no" data-repair="no">수선불가</button>
+                    </div>
+                    <button type="button" id="rd-ask-cancel" class="d-btn d-btn-sm rd-ask-cancel">취소</button>
+                </div>
                 <input id="rd-memo" class="rd-input rd-memo" type="text" maxlength="60" autocomplete="off" placeholder="메모(선택 — 예: 주머니 구멍) · 기타는 필수" aria-label="메모">
             </div>
         </section>
@@ -90,7 +99,7 @@
                 <input id="rd-exp-date" class="rd-input" type="date" aria-label="받을 날짜">
                 <button type="button" id="rd-exp" class="d-btn d-btn-primary">엑셀 받기</button>
             </div>
-            <p id="rd-exp-msg" class="rd-small t-2">지금 쓰는 불량파일과 같은 열(분류·거래처·상품명·옵션·상품코드·수량·박스번호·상세 사유)로 받습니다. 거래처는 관리자가 받을 때만 공급처 코드로 채워집니다.</p>
+            <p id="rd-exp-msg" class="rd-small t-2">지금 쓰는 불량파일과 같은 열(분류·거래처·상품명·옵션·상품코드·수량·박스번호·상세 사유) + 맨 끝 '수선' 열로 받습니다. 거래처는 관리자가 받을 때만 공급처 코드로 채워집니다.</p>
         </section>
 
         <!-- 사유 목록(관리자) -->
@@ -115,8 +124,8 @@
 
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/return-defect.js?v=c37d240dc57d-a2a156fd"></script>
+    <script type="module" src="js/return-defect.js?v=ac0065b8e5cc-4290c26b"></script>
     <script type="module" src="js/page-gate.js?v=01d7139ca877-61542127" data-perm-page="dash.defect"></script>
-    <script type="module" src="js/app-shell.js?v=c168a99241eb-e36ce7bc"></script>
+    <script type="module" src="js/app-shell.js?v=65f04f0b184e-e36ce7bc"></script>
 </body>
 </html>

@@ -11,8 +11,8 @@
 // 색·모양은 css/dash-d.css(#quick-menu-*) — 토큰을 쓰므로 다크 모드는 html.dark 토큰을 따른다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { can } from './lib/perm.js?v=4fb933156899-7ac181cd';
-import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=629a6069c330-5325a933';
-import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=ed3b3bf0f512-50f7cb12';
+import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=c2d783d25ee4-5325a933';
+import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=d7e2b2660e9c-50f7cb12';
 
 const BTN_ID = 'quick-menu-btn';
 const SHEET_ID = 'quick-menu-sheet';
@@ -53,7 +53,10 @@ const ITEMS = [
       icon: svg('<path d="M4 4v5h5"/><path d="M20 20v-5h-5"/><path d="M5.5 15A7 7 0 0 0 18 17.5M18.5 9A7 7 0 0 0 6 6.5"/>') },
     // 교환반품 불량 기록(2026-12-10) — 휴대폰 스캔 화면(js/app-shell-data.js SHELL_QUICK_ITEMS 와 같은 항목)
     { key: 'return-defect', label: '교환반품 불량', href: 'return-defect.html', ok: () => has('dash.defect'),
-      icon: svg('<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M12 8v5M12 16v.5"/>') }
+      icon: svg('<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M12 8v5M12 16v.5"/>') },
+    // 교환반품 입고 스캔(2026-12-11) — 라벨 찍기·상품 스캔 화면(js/app-shell-data.js SHELL_QUICK_ITEMS 와 같은 항목)
+    { key: 'return-intake', label: '교환반품 입고', href: 'return-intake.html', ok: () => has('dash.defect'),
+      icon: svg('<path d="M3 8l9-5 9 5v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>') }
 ];
 
 const signedIn = () => !!(State.auth && State.auth.currentUser);

@@ -48,6 +48,10 @@
   "title": "교환반품 불량"
  },
  {
+  "file": "return-intake.html",
+  "title": "교환반품 입고"
+ },
+ {
   "file": "scan.html",
   "title": "입고 스캐너"
  },

@@ -1,7 +1,8 @@
 // === js/lib/return-defect.js — 교환반품 불량 기록(return-defect.html, 2026-12-10) 순수 함수 ===
-// 휴대폰으로 불량 상품 바코드를 찍고 박스번호·분류·사유를 골라 기록 → 하루치를 지금 쓰는 엑셀과 같은 8열로 받는다.
-// 저장: ReturnDefects/{date}_{code}_{8자리 hex} — 한 줄 = 날짜·박스·분류·사유·메모·상품코드가 같은 것. qty 는 increment(±1).
-//   칸 14개(docOf) — firestore.rules 'ReturnDefects' 의 rdShapeOk 와 같은 목록·모양(tests/return-defect.test.js · 규칙테스트.js).
+// 휴대폰으로 불량 상품 바코드를 찍고 박스번호·분류·사유·수선 여부를 골라 기록 → 하루치를 지금 쓰는 엑셀과 같은 8열 + '수선' 열로 받는다.
+// 저장: ReturnDefects/{date}_{code}_{8자리 hex} — 한 줄 = 날짜·박스·분류·사유·메모·수선 여부·상품코드가 같은 것. qty 는 increment(±1).
+//   칸 14개(DOC_KEYS) + 수선 여부 repair(OPT_KEYS, 2026-12-11 2단계 — 'ok' 수선가능 | 'no' 수선불가) = 15칸.
+//   옛 화면·옛 기록은 repair 칸이 없다(14칸 — 엑셀·이력에선 빈칸). firestore.rules rdShapeOk 가 14칸·15칸 둘 다 받는다(tests/return-defect.test.js · 규칙테스트.js).
 // 거래처 칸은 저장하지 않는다. 엑셀 받기를 관리자가 할 때만 원가 정보의 공급처(코드 AA9999 모양만)를 채운다 — 이름 모양 값은 넣지 않는다(CLAUDE.md 3절).
 import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
 import { isCodeLike, normHeader } from './sensitive-cols.js?v=e134acbb436b-50d4f3cd';
@@ -18,6 +19,15 @@ export const BY_MAX = 40;
 export const QTY_MAX = 9999;
 export const REASONS_MAX = 30;
 export const DOC_KEYS = Object.freeze(['v', 'date', 'code', 'box', 'cls', 'reasonId', 'reasonLabel', 'memo', 'name', 'option', 'qty', 'at', 'email', 'by']);
+export const OPT_KEYS = Object.freeze(['repair']);   // 값이 있을 때만 들어가는 칸(옛 기록엔 없음)
+
+// 수선 여부(2026-12-11 사용자 결정) — 사유를 누른 뒤 둘 중 하나를 눌러야 1개 기록된다
+export const REPAIR = Object.freeze([
+    Object.freeze({ id: 'ok', label: '수선가능' }),
+    Object.freeze({ id: 'no', label: '수선불가' }),
+]);
+export const isRepair = (id) => REPAIR.some(r => r.id === id);
+export const repairLabel = (id) => { const r = REPAIR.find(x => x.id === id); return r ? r.label : ''; };
 
 export const CLS = Object.freeze([
     { id: 'ddm', label: '동대문' },
@@ -80,26 +90,32 @@ export function kstDate(ms = Date.now()) {
     return d.toISOString().slice(0, 10);
 }
 
-/** 한 줄의 문서 이름 — 날짜·상품코드가 보이고, 박스·분류·사유·메모는 해시 8자리 */
-export function docIdOf({ date, code, box, cls, reasonId, memo }) {
-    const h = fnv1a32([box, cls, reasonId, memo].map(str).join('\u0001')).toString(16).padStart(8, '0');
+/** 한 줄의 문서 이름 — 날짜·상품코드가 보이고, 박스·분류·사유·메모(·수선 여부)는 해시 8자리.
+ *  수선 여부는 값이 있을 때만 해시에 넣는다 — 없으면 옛 이름과 같다(옛 줄 ±1 이 그대로 같은 문서로, tests 고정값) */
+export function docIdOf({ date, code, box, cls, reasonId, memo, repair }) {
+    const parts = [box, cls, reasonId, memo].map(str);
+    if (isRepair(repair)) parts.push(repair);
+    const h = fnv1a32(parts.join('\u0001')).toString(16).padStart(8, '0');
     return `${date}_${code}_${h}`;
 }
 
-/** 기록 입력 검사 → 오류 글(없으면 '') */
-export function checkEntry(x) {
+/** 기록 입력 검사 → 오류 글(없으면 ''). needRepair = 수선 여부까지 골라야 함(기록 직전).
+ *  사유를 누른 순간(수선 여부 묻기 전)은 needRepair 없이 — 박스·분류·메모가 틀리면 묻지 않고 바로 안내 */
+export function checkEntry(x, { needRepair = false } = {}) {
     if (!DATE_RE.test(str(x && x.date))) return '날짜가 이상합니다.';
     if (!CODE_RE.test(str(x.code))) return '상품코드 모양이 이상합니다(영문·숫자·하이픈 40자까지).';
     if (!BOX_RE.test(str(x.box))) return '박스번호를 먼저 정해 주세요(예: 10-4).';
     if (!CLS.some(c => c.id === x.cls)) return '분류(동대문/제작)를 골라 주세요.';
     if (!REASON_ID_RE.test(str(x.reasonId))) return '사유를 골라 주세요.';
     if (x.reasonId === ETC_ID && !normMemo(x.memo)) return '기타는 메모에 사유를 적어 주세요.';
+    if (needRepair ? !isRepair(x.repair) : (x.repair != null && x.repair !== '' && !isRepair(x.repair))) return '수선 여부(수선가능/수선불가)를 골라 주세요.';
     return '';
 }
 
-/** 저장할 칸(qty·at 제외 — 화면이 increment·serverTimestamp 를 넣는다). DOC_KEYS 중 12개 */
+/** 저장할 칸(qty·at 제외 — 화면이 increment·serverTimestamp 를 넣는다). DOC_KEYS 중 12개 + 수선 여부(ok|no 일 때만).
+ *  repair 가 없으면 칸을 만들지 않는다 — 옛 14칸 줄을 ±1(merge) 해도 빈 repair 칸이 생기지 않게 */
 export function docOf(x, { by = '', email = '' } = {}) {
-    return {
+    const d = {
         v: 1,
         date: str(x.date),
         code: str(x.code),
@@ -113,6 +129,8 @@ export function docOf(x, { by = '', email = '' } = {}) {
         email: str(email).toLowerCase(),
         by: oneLine(by).slice(0, BY_MAX),
     };
+    if (isRepair(x.repair)) d.repair = x.repair;
+    return d;
 }
 
 /** 문서 데이터 → 화면 줄(모양이 틀리면 null) */
@@ -124,6 +142,7 @@ export function rowOf(id, d) {
         id: str(id), date: str(d.date), code: str(d.code), box: str(d.box), cls: str(d.cls),
         reasonId: str(d.reasonId), reasonLabel: str(d.reasonLabel), memo: str(d.memo),
         name: str(d.name), option: str(d.option), qty, email: str(d.email), by: str(d.by),
+        repair: isRepair(d.repair) ? d.repair : '',   // 옛 기록·이상값은 빈칸
         atMs: d.at && typeof d.at.toMillis === 'function' ? d.at.toMillis() : 0,
     };
 }
@@ -133,12 +152,13 @@ export const visibleRows = (rows) => (rows || []).filter(r => r && r.qty > 0);
 
 // 박스번호 자연순 — '10-4' < '10-12' < '11-1'
 const boxCmp = (a, b) => str(a).localeCompare(str(b), 'ko', { numeric: true });
-/** 엑셀 순서: 박스 → 분류(동대문 먼저) → 상품명 → 옵션 → 사유 */
+/** 엑셀 순서: 박스 → 분류(동대문 먼저) → 상품명 → 옵션 → 사유 → 수선(가능·불가·빈칸) */
 export function sortRows(rows) {
     const ci = (id) => { const i = CLS.findIndex(c => c.id === id); return i < 0 ? 9 : i; };
+    const ri = (id) => { const i = REPAIR.findIndex(c => c.id === id); return i < 0 ? 9 : i; };
     return [...(rows || [])].sort((a, b) => boxCmp(a.box, b.box) || ci(a.cls) - ci(b.cls)
         || a.name.localeCompare(b.name, 'ko') || a.option.localeCompare(b.option, 'ko')
-        || a.reasonLabel.localeCompare(b.reasonLabel, 'ko') || a.code.localeCompare(b.code));
+        || a.reasonLabel.localeCompare(b.reasonLabel, 'ko') || ri(a.repair) - ri(b.repair) || a.code.localeCompare(b.code));
 }
 
 /** 상세 사유 — '사유' 또는 '사유 / 메모'(기타는 메모만) */
@@ -151,7 +171,8 @@ export function detailText(r) {
 /** 옵션 칸 — 지금 엑셀처럼 [옵션]. 이미 [ ] 로 싸여 있으면 그대로 */
 export const optionCell = (o) => { const s = str(o).trim(); return !s ? '' : (/^\[.*\]$/.test(s) ? s : `[${s}]`); };
 
-export const EXPORT_HEAD =Object.freeze(['분류', '거래처', '상품명', '옵션', '상품코드', '수량', '박스번호', '상세 사유']);
+// 앞 8열은 지금 쓰는 불량파일 그대로, 수선 여부는 맨 끝 9번째(2026-12-11 사용자 결정 — 옛 기록은 빈칸)
+export const EXPORT_HEAD =Object.freeze(['분류', '거래처', '상품명', '옵션', '상품코드', '수량', '박스번호', '상세 사유', '수선']);
 
 /** 엑셀 표(머리 + 줄). supOf(code) → 공급처 코드 또는 '' (관리자가 아니면 null — 거래처 빈칸). 코드 모양(AA9999)이 아니면 넣지 않는다 */
 export function exportAoa(rows, supOf = null) {
@@ -162,7 +183,7 @@ export function exportAoa(rows, supOf = null) {
             const s = str(supOf(r.code)).trim();
             if (SUP_CODE_RE.test(s)) sup = s;
         }
-        out.push([clsLabel(r.cls), sup, r.name, optionCell(r.option), r.code, r.qty, r.box, detailText(r)]);
+        out.push([clsLabel(r.cls), sup, r.name, optionCell(r.option), r.code, r.qty, r.box, detailText(r), repairLabel(r.repair)]);
     }
     return out;
 }

@@ -3,6 +3,7 @@
 #   tesseract.js@5.1.1             dist/tesseract.min.js, dist/worker.min.js, LICENSE.md  (Apache-2.0)
 #   tesseract.js-core@5.1.1        tesseract-core-simd-lstm.wasm.js, tesseract-core-lstm.wasm.js, LICENSE  (Apache-2.0)
 #                                  (5.1.1 이 부르는 core 버전. LSTM 전용 — SIMD 되는 기기는 simd-lstm, 아니면 lstm 하나만 받는다)
+#   @tesseract.js-data/kor@1.0.0   4.0.0_best_int/kor.traineddata.gz  (교환반품 입고 스캔 js/ocr-engine.js, 2026-12-11)
 #   @tesseract.js-data/eng@1.0.0   4.0.0_best_int/eng.traineddata.gz  (패키지 MIT, 원 자료 tesseract-ocr tessdata_best 정수화본 Apache-2.0)
 #                                  (LSTM 전용(oem 1) 기본 자료. npm 공식 패키지에 fast 판은 없다)
 # 바꿀 때: 새 tarball 에서 꺼내 이 표를 다시 만들고 js/scan-boxcheck.js 의 TESS_SRI(tesseract.min.js)도 같이 바꾼다.
@@ -12,3 +13,4 @@ aca1229639fc9907d86f96e825955a2b7c5716d17f3bc3acd71f9c7ab66181fc *worker.min.js
 ce20eda9533cbed1e6c2b4276fbae1e0adc61b6754b5513084be601787b457cf *core/tesseract-core-simd-lstm.wasm.js
 8f04aa0cc81e7bde33f80e92fa01a7a665f0b4884d098acf5de9c7104a11dfaa *core/tesseract-core-lstm.wasm.js
 45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91 *lang/eng.traineddata.gz
+78c21276ab14c9bb734d83be1055d9fe5469a4e7e977c51ad385be5737e61126 *lang/kor.traineddata.gz
