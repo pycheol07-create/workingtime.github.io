@@ -11,6 +11,7 @@ import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, sy
 import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=1390a1aa5e6e-d5cf8dd8';
 import { isReworkTask, reworkAllowed } from './rework-dash.js?v=2a38b297b87e-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
+import { can } from './lib/perm.js?v=4fb933156899-7ac181cd';
 import { setupQuickMenu } from './quick-menu.js?v=f3868f91493e-49484420';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
@@ -348,6 +349,9 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
     const refillProgHtml = () => `<span data-refill-progress data-tone="${escapeHtml(refillProgressTone())}" class="refill-dash-prog">${escapeHtml(refillProgressText())}</span>`;
     // '로케이션 동선관리' 업무 카드의 [변경추천] 버튼 — 기능 location.locrec 이 있을 때만. 진행률 없음, 누를 때만 표를 읽는다(js/locrec-dash.js)
     const showLocRec = locRecAllowed() && tasksToRender.some(isLocRecTask);
+    // '교환반품' 업무 카드의 [불량 스캔] 버튼 → 교환반품 불량 기록 화면(return-defect.html). 기능 dash.defect 가 있을 때만(2026-12-11)
+    const showDefect = can(State.appState && State.appState.perm, 'dash.defect');
+    const isDefectTask = (task) => showDefect && isT(task, TASK.return);
 
     // 업무 카드 1개 생성 (공통/그외 두 줄에서 공용으로 사용)
     const buildTaskCard = (task) => {
@@ -439,6 +443,15 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
                         </button>
                     </div>
                 `;
+            } else if (isDefectTask(task)) {
+                specialButtonHtml = `
+                    <div class="px-3 pt-3 pb-3 shrink-0 border-b d-line">
+                        <button type="button" data-action="open-defect" class="w-full d-btn d-btn-accent flex justify-center items-center gap-1" title="교환반품 불량 기록(바코드 스캔) 화면 열기">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8" /></svg>
+                            불량 스캔
+                        </button>
+                    </div>
+                `;
             } else if (reworkAllowed() && isReworkTask(task)) {   // 권한 먼저 — 권한 없는 직원은 설정을 읽지 않는다
                 specialButtonHtml = `
                     <div class="px-3 pt-3 pb-3 shrink-0 border-b d-line">
@@ -485,6 +498,9 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
                     : ''}
                 ${isT(task, TASK.full)
                     ? `<button type="button" data-action="open-total-inspection" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 전량검수 창을 엽니다">전량검수 창</button>`
+                    : ''}
+                ${isDefectTask(task)
+                    ? `<button type="button" data-action="open-defect" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 교환반품 불량 기록(스캔) 화면을 엽니다">불량 스캔</button>`
                     : ''}
                 ${reworkAllowed() && isReworkTask(task)
                     ? `<button type="button" data-action="open-rework" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 재작업 창을 엽니다">재작업 창</button>`

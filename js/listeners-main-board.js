@@ -3,12 +3,12 @@
 
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { render } from './app.js?v=6bd8ce535416-5e4b478c';
+import { render } from './app.js?v=adaf13b691e6-5e4b478c';
 import { showToast, formatTimeTo24H, showConfirm, getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { renderLeaveTypeModalOptions } from './ui.js?v=2b6dc2e61e90-a84d3554';
+import { renderLeaveTypeModalOptions } from './ui.js?v=87f1a0ffbbf7-a84d3554';
 import { nameWithRankPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { openTeamSelectForTask } from './listeners-form-team.js?v=6bd8ce535416-b3ccf5fa';
+import { openTeamSelectForTask } from './listeners-form-team.js?v=adaf13b691e6-b3ccf5fa';
 import {
     stopWorkIndividual, pauseWorkGroup, resumeWorkGroup,
     pauseWorkIndividual, resumeWorkIndividual,
@@ -16,7 +16,7 @@ import {
     startWorkGroup,
     addMembersToWorkGroup,
     pauseWorkByTask, resumeWorkByTask
-} from './app-logic.js?v=413beaeeec75-5cd27cd7';
+} from './app-logic.js?v=5e7cb4ea8dc5-5cd27cd7';
 
 import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=2a38b297b87e-4c39e921';
 import { openTotalInspection } from './total-inspection-logic.js?v=ec2a5aaf530c-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
@@ -270,6 +270,14 @@ export function setupMainBoardListeners() {
         if (openTotalInspectionBtn) {
             e.stopPropagation();
             openTotalInspection();
+            return;
+        }
+
+        // '불량 스캔' 버튼(교환반품 업무 카드) → 교환반품 불량 기록 화면으로 이동. 카드 클릭(업무 시작·인원 추가)으로 이어지지 않게
+        const openDefectBtn = e.target.closest('button[data-action="open-defect"]');
+        if (openDefectBtn) {
+            e.stopPropagation();
+            window.location.href = 'return-defect.html';
             return;
         }
 
