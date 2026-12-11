@@ -4,7 +4,7 @@
 //   칸 13개(PARCEL_KEYS) — firestore.rules 'ReturnParcels' 의 rpShapeOk 와 같은 목록·모양(tests/return-intake.test.js · 규칙테스트.js).
 //   보내는분은 가린 이름(maskName)만, 숫자는 넣지 않는다(전화번호가 섞이지 않게 — 규칙도 숫자를 막는다). 공급처·원가 칸은 없다.
 //   expireAt(90일 뒤)는 TTL 정책용 — 콘솔에서 TTL 을 켜야 실제로 지워진다.
-// 반품서 OCR(3차) 자리: 반품서 사진 글자 → 상품 줄 후보(parseReturnSlip 같은 함수를 여기에 더한다). 그때 줄의 s = 'ocr'.
+// 반품서(교환반품서) 사진 글자 → 상품 줄(parseSlipLines, 2026-12-11). 그 줄의 s = 'ocr'. 상품 DB 에 있는 코드만, 이름·옵션은 DB 값.
 import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
 import { normBox, normCode, kstDate, DATE_RE, BOX_RE } from './return-defect.js?v=74c524ba3ccd-6723f7de';
 
@@ -54,17 +54,26 @@ const DASH_BEFORE = /[0-9][ \t]*[-‐‑‒–—−][ \t]*$/;
 const DASH_AFTER = /^[ \t]*[-‐‑‒–—−][ \t]*[0-9]/;
 const ALNUM = /[0-9A-Za-z]/;
 const LABEL_NEAR = /운\s*송\s*장|송\s*장/;
+// '원운송장번호' 라벨(2026-12-11 사용자 실사 — 메인 송장이 아니라 라벨 오른쪽에 작게 있는 원운송장번호를 넣는다).
+//   글자 인식이 헷갈리는 모양도 받는다: 원/윈/웜/월 + (운)송장·운장, 글자 사이 띄어쓰기('원 운 송 장', '원송장', '윈운송장', '원운장')
+//   앞에 한글·숫자·쉼표가 붙은 '원' 은 라벨이 아니다(3,000원 운송장번호 · 수원\n운송장 — 2026-12-11 리뷰). 숫자 뒤 띄어쓰기 하나(3,000 원)도 같다.
+//   글자 사이에 줄바꿈은 안 받는다.
+const ORIG_LABEL = /(?<![가-힣0-9,])(?<![0-9,][ \t])[원윈웜월][ \t]*(?:운[ \t]*[송솜숑]?|[송솜숑])[ \t]*장/g;
+export const ORIG_BONUS = 30;
 
 /**
- * 글자 인식 결과 → 송장번호 후보 [{wb(숫자 12자리), text('0000-0000-0000'), fixed(고친 글자 수), score}] (점수 높은 순, 최대 max개)
+ * 글자 인식 결과 → 송장번호 후보 [{wb(숫자 12자리), text('0000-0000-0000'), fixed(고친 글자 수), score, orig}] (점수 높은 순, 최대 max개)
  * 정규식 \d{4}[-\s]?\d{4}[-\s]?\d{4} 에 숫자 자리 헷갈림 보정. 앞뒤에 숫자·영문이 붙은 것(더 긴 번호의 일부)은 뺀다.
- * 고친 글자가 3개를 넘으면 버린다. '운송장'·'송장' 글자가 같은 줄·윗줄에 있으면 점수를 더 준다. 자동 확정은 화면이 하지 않는다.
+ * 고친 글자가 3개를 넘으면 버린다. '운송장'·'송장' 글자가 같은 줄·윗줄에 있으면 점수를 더 준다.
+ * orig = '원운송장(번호)' 라벨 바로 뒤의 번호 — 같은 줄 라벨 뒤, 또는 라벨 바로 다음 줄(빈 줄은 건너뜀)의 첫 번호(라벨 하나가 번호 하나만 가진다).
+ *   그 번호 앞(같은 줄)에 메인 '운송장(번호)' 라벨이 따로 있으면 메인 송장이라 orig 가 아니다(원운송장 번호를 못 읽었을 때 메인이 가져가지 않게).
+ *   orig 는 ORIG_BONUS 만큼 점수를 더 받는다. 자동으로 칸에 넣는 것은 pickWaybill 이 정한다(orig 일 때만).
  */
 export function parseWaybill(text, max = 5) {
     const t = str(text).normalize('NFC');
     const lines = t.split(/\r?\n/);
     const lineAt = (idx) => { let n = 0, acc = 0; for (; n < lines.length; n++) { acc += lines[n].length + 1; if (acc > idx) break; } return n; };
-    const best = new Map();
+    const found = [];   // 받은 번호 {wb, fixed, score, start, ln}
     const re = new RegExp(WB_FIND.source, 'g');
     let m;
     while ((m = re.exec(t))) {
@@ -80,10 +89,50 @@ export function parseWaybill(text, max = 5) {
         const ln = lineAt(start);
         const near = LABEL_NEAR.test(lines[ln] || '') || (ln > 0 && LABEL_NEAR.test(lines[ln - 1] || ''));
         const score = 10 + (dashes >= 2 ? 5 : dashes) + (near ? 8 : 0) - fixed * 2;
-        const was = best.get(wb);
-        if (!was || was.score < score) best.set(wb, { wb, text: fmtWaybill(wb), fixed, score });
+        found.push({ wb, fixed, score, start, ln, orig: false });
     }
-    return [...best.values()].sort((a, b) => (b.score - a.score) || a.wb.localeCompare(b.wb)).slice(0, max);
+    // 원운송장 라벨마다 그 뒤 첫 번호(같은 줄 또는 바로 다음 줄)를 orig 로
+    const ore = new RegExp(ORIG_LABEL.source, 'g');
+    const lineStart = (n) => { let acc = 0; for (let i = 0; i < n; i++) acc += lines[i].length + 1; return acc; };
+    const mainBefore = (x, from) => {   // 번호 앞 글자(같은 줄이면 원운송장 라벨 뒤부터)에 원운송장이 아닌 '운송장'·'송장' 라벨이 있나
+        const pre = t.slice(from, x.start).replace(new RegExp(ORIG_LABEL.source, 'g'), ' ');
+        return LABEL_NEAR.test(pre);
+    };
+    let o;
+    while ((o = ore.exec(t))) {
+        const end = o.index + o[0].length, ln = lineAt(o.index);
+        let next = ln + 1;
+        while (next < lines.length && !lines[next].trim()) next++;
+        const f = found.find(x => x.start >= end && (x.ln === ln || x.ln === next));
+        if (f && !f.orig && !mainBefore(f, f.ln === ln ? end : lineStart(f.ln))) { f.orig = true; f.score += ORIG_BONUS; }
+    }
+    return mergeWaybill(found, [], max);
+}
+
+/** 후보 목록 둘 합치기(판마다 읽은 것) — 같은 번호는 하나로(점수 높은 것, orig 는 어느 쪽이든 있으면) → 점수 높은 순 max개 */
+export function mergeWaybill(a, b = [], max = 5) {
+    const best = new Map();
+    for (const x of [...(a || []), ...(b || [])]) {
+        if (!x || !WB_RE.test(str(x.wb))) continue;
+        const was = best.get(x.wb);
+        const orig = !!(x.orig || (was && was.orig));
+        const pick = !was || was.score < x.score ? x : was;
+        best.set(x.wb, { wb: x.wb, text: fmtWaybill(x.wb), fixed: pick.fixed || 0, score: Math.max(pick.score, orig && !pick.orig ? pick.score + ORIG_BONUS : pick.score), orig });
+    }
+    return [...best.values()].sort((p, q) => (q.score - p.score) || p.wb.localeCompare(q.wb)).slice(0, max);
+}
+
+/**
+ * 칸에 자동으로 넣을 번호 고르기 → { auto: 후보|null, list: 단추로 보일 후보 }
+ * 원운송장번호(orig)가 하나면 그것을 넣는다. orig 가 없으면(메인 송장만 읽힘 등) 1개라도 자동으로 넣지 않고 단추만.
+ * 서로 다른 orig 가 여럿이면 넣지 않고 orig 들만 단추로.
+ */
+export function pickWaybill(cands) {
+    const list = Array.isArray(cands) ? cands.filter(x => x && WB_RE.test(str(x.wb))) : [];
+    const origs = list.filter(x => x.orig);
+    if (origs.length === 1) return { auto: origs[0], list: [] };
+    if (origs.length > 1) return { auto: null, list: origs };
+    return { auto: null, list };
 }
 
 /** 송장번호(숫자 12자리) → 문서 이름 16자리 hex(fnv1a32 두 번). 송장번호를 이름에 드러내지 않는다. 모양이 틀리면 '' */
@@ -96,15 +145,21 @@ export function parcelIdOf(wb) {
 
 // ───────── 보내는분 ─────────
 // 이름 뒤에 오는 전화번호·주소를 끊는다 — 숫자·괄호·'전화'·'주소'·'받는' 에서 자른다
-const SENDER_CUT = /[0-9０-９(（]|tel|전\s*화|연\s*락|주\s*소|받\s*는|☎/i;
-const SENDER_LABEL = /보\s*내\s*는\s*(?:분|사\s*람|이)\s*[:：.\-]?\s*/;
+// 표 칸 옆 다른 칸 글자(운송장·번호·주문)가 같은 줄에 이어 읽혀도 끊는다(2026-12-11)
+const SENDER_CUT = /[0-9０-９(（]|tel|전\s*화|연\s*락|주\s*소|받\s*는|☎|[원윈웜월]?\s*운\s*송|송\s*장|번\s*호|주\s*문/i;
+// '보내는분' 라벨 — 글자 인식 헷갈림(보/브/부 · 내/네 · 는/늘/능 · 분/붙/븐/뷴)·띄어쓰기·사이 잡음(| : · .)을 받는다.
+//   첫 글자가 보/브/부 라야 해서 '받는분' 은 잡지 않는다. 라벨 뒤 표 칸 경계선(|)·쌍점도 먹는다
+const SJ = '[\\s|:：·.]*';
+const SENDER_LABEL = new RegExp(`[보브부]${SJ}[내네]${SJ}[는늘능]${SJ}(?:[분붙븐뷴]|사${SJ}람|이)[\\s|:：.\\-·]*`);
 /** 보내는분 글자 정리 — 숫자부터 뒤는 버리고 한글·영문·* 만, 20자. 글자 사이 띄어쓰기만 있는 것(인식이 '테 * 트' 처럼 띄움)은 붙인다 */
 export function cleanSender(v) {
     let s = oneLine(v);
     const cut = SENDER_CUT.exec(s);
     if (cut) s = s.slice(0, cut.index);
     s = s.replace(/＊/g, '*').replace(/[^가-힣A-Za-z* ]/g, ' ').replace(/\s+/g, ' ').trim();
-    const toks = s.split(' ').filter(Boolean);
+    let toks = s.split(' ').filter(Boolean);
+    // 표 칸 경계선(|)이 영문 I·l 로 읽혀 이름 앞뒤에 붙은 것 — 한글 이름이 있을 때만 뗀다
+    if (toks.some(x => /[가-힣]/.test(x))) { toks = toks.filter(x => !/^[Il]+$/.test(x)); s = toks.join(' '); }
     if (toks.length > 1 && toks.every(x => Array.from(x).length <= 2)) s = toks.join('');
     return Array.from(s).slice(0, SENDER_MAX).join('');
 }
@@ -159,12 +214,16 @@ export function normItem(x) {
         s: SOURCES.includes(x.s) ? x.s : 'manual',
     };
 }
-/** 줄 더하기 — 같은 상품코드가 있으면 수량 +1(넣은 방법은 처음 것 그대로). → { items(새 목록), ok, why } */
+/**
+ * 줄 더하기 — 같은 상품코드가 있으면 수량 +1(넣은 방법은 처음 것 그대로). → { items(새 목록), ok, why, confirmed }
+ *   반품서로 넣은 줄(s 'ocr')에 같은 코드를 바코드·검색으로 또 넣으면 수량을 늘리지 않는다(confirmed — 반품서 수량이 이미 그 상품 전체).
+ */
 export function addItem(items, x) {
     const list = (Array.isArray(items) ? items : []).map(it => ({ ...it }));
     const it = normItem({ ...x, q: 1 });
     if (!it) return { items: list, ok: false, why: '상품코드 모양이 이상합니다.' };
     const same = list.find(y => y.c === it.c);
+    if (same && same.s === 'ocr' && it.s !== 'ocr') return { items: list, ok: true, why: '', confirmed: true };
     if (same) {
         if (same.q >= ITEM_Q_MAX) return { items: list, ok: false, why: `한 줄 수량은 ${ITEM_Q_MAX}개까지입니다.` };
         same.q += 1;
@@ -184,6 +243,166 @@ export function bumpItem(items, idx, delta) {
 export const removeItem = (items, idx) => (Array.isArray(items) ? items : []).filter((_, i) => i !== idx).map(it => ({ ...it }));
 /** 줄 수량 합 */
 export const itemsQty = (items) => (Array.isArray(items) ? items : []).reduce((s, it) => s + (Number(it && it.q) || 0), 0);
+
+// ───────── 반품서 읽기(2026-12-11) ─────────
+// 반품서 양식은 매번 같고 줄마다 상품코드(S…)·상품명·옵션·수량이 인쇄돼 있다(실제 양식은 못 봄 — 합성 그림으로 시험).
+//   상품코드 = S + 숫자 4~12자리. 글자 인식 헷갈림: 첫 S 가 5·$ 로, 숫자 자리가 O·I·l·|·S·B 로. 'S 100001' 처럼 S 뒤 띄어쓰기도.
+//   앞에 영문·숫자·-·, 가 붙은 것은 코드가 아니다(주문번호 20261211-5123456·금액 1,512,000 의 일부).
+const SLIP_CODE = /(?<![0-9A-Za-z,\-])(S ?|[5$])([0-9OoIl|SB]{4,12})(?![0-9A-Za-z])/g;
+// 5·$ 로 시작하는 코드(S 가 잘못 읽힘)는 아래 셋 중 하나일 때만 넣는다 — '주문 5123456' 같은 숫자를 상품으로 잡지 않게
+//   ① 줄 머리(앞에 줄 번호 1~3자리, 표 선이 I·l·!·[·]·| 로 읽힌 잡음만 있어도 됨) ② 표 칸 경계(|) 바로 뒤
+//   ③ 표 줄 모양 — 그 줄에 코드 모양이 하나뿐이고, 상품명(한글·영문 글자)과 코드 뒤 수량 칸이 있고, 앞 글자에 주문·번호·송장·전화·금액·합계 같은 말이 없음
+//   셋 다 아니어도 S 로 바꿔 상품 DB 에 있으면 넣지는 않고 '못 읽은 줄'로 센다(바코드로 찍으라는 안내에 들어감 — 2026-12-11 재검토).
+const SLIP_HEAD = /^[\s|Il!\[\]]*(?:[0-9]{1,3}[\s.|Il!\[\]]+)?[\s|Il!\[\]]*$/;
+const SLIP_CELL = /\|\s*$/;
+const SLIP_NOT_ROW = /주\s*문|번\s*호|송\s*장|전\s*화|연\s*락|금\s*액|합\s*계|결\s*제|tel|no\.?\s*$/i;
+function slipRowShape(line, m) {
+    const n = (line.match(new RegExp(SLIP_CODE.source, 'g')) || []).length;
+    if (n !== 1) return false;
+    const pre = line.slice(0, m.index), rest = line.slice(m.index + m[0].length);
+    if (SLIP_NOT_ROW.test(pre)) return false;
+    if (!/[가-힣]|[A-Za-z]{1,}/.test(pre + ' ' + rest)) return false;
+    return new RegExp(SLIP_QTY.source, 'g').test(rest);
+}
+// 수량 = 코드 뒤 같은 줄의 1~3자리 숫자(앞뒤에 영문·숫자·-·.·/·:·, 가 붙지 않은 것, 뒤에 '원' 이 아닌 것 — 12,900 · 900원 같은 가격은 수량 아님).
+//   '개'·'EA' 가 붙은 것이 먼저, 없으면 맨 뒤 것. 옵션 글자 속 숫자(3개입·160)는 먼저 뺀다.
+const SLIP_QTY = /(?<![0-9A-Za-z.\-/:,])([0-9]{1,3})(?![0-9A-Za-z.\-/:,])(?!\s*원)\s*(개|EA|ea|Ea|pcs|PCS)?/g;
+export const SLIP_MAX = ITEMS_MAX;
+
+/** 코드 뒤 글자 → 수량(못 찾으면 0). 옵션 글자가 그대로 있으면 잘라 내고, 아니면 옵션 속 숫자를 그 개수만큼 건너뛴다 */
+function slipQty(rest, opt) {
+    let s = rest;
+    const o = oneLine(opt);
+    const opt0 = new Map();
+    if (o && s.includes(o)) s = s.replace(o, ' ');
+    else for (const d of (o.match(/[0-9]+/g) || [])) opt0.set(d, (opt0.get(d) || 0) + 1);
+    let q = 0, unitQ = 0;
+    const re = new RegExp(SLIP_QTY.source, 'g');
+    let k;
+    while ((k = re.exec(s))) {
+        const v = Number(k[1]);
+        if (opt0.get(k[1])) { opt0.set(k[1], opt0.get(k[1]) - 1); continue; }   // 옵션 속 숫자 — 단위(개)가 붙어도(3개입) 수량 아님
+        if (!v) continue;
+        if (k[2]) { if (!unitQ) unitQ = v; continue; }
+        q = v;
+    }
+    return unitQ || q;
+}
+
+/**
+ * 반품서 글자 → { items: [{c, n, o, q, fixed}], unread, found, rows }
+ *   lookup(code) → { n, o } | null — 상품 DB(옵션 코드). 있는 코드만 넣고 이름·옵션은 DB 값.
+ *   그대로 없으면 헷갈리는 글자 하나만 바꿔 본다(첫 5·$→S 또는 숫자 자리 하나) → 있으면 넣는다.
+ *     fixed(보정됨 표시) = 숫자 자리를 고친 것만. 첫 글자 5·$→S 는 늘 그렇게 읽혀 표시하지 않는다(2026-12-11 결정).
+ *   못 넣은 줄(unread) = 'S' 로 시작하는 코드 모양인데 DB 에 없거나 두 글자 이상 고쳐야 하는 것.
+ *     5·$ 로 시작하는 것은 같은 반품서에서 찾은 코드와 길이가 같을 때만 센다(금액·주문번호 등은 빼려고).
+ *   같은 코드가 두 줄이면 수량을 더한다(한 반품서 안). 머리글·합계 줄은 코드가 없어 지나간다. 최대 max 줄.
+ *   rows = 읽은 순서의 줄 [{k(코드 또는 못 읽은 글자), c, q, n, o, fixed, miss?}] — 위·아래 판 합치기(mergeSlip)용.
+ */
+export function parseSlipLines(text, { lookup = null, max = SLIP_MAX } = {}) {
+    const rows = [];
+    const look = typeof lookup === 'function' ? lookup : () => null;
+    for (const line of str(text).normalize('NFC').split(/\r?\n/)) {
+        const re = new RegExp(SLIP_CODE.source, 'g');
+        let m;
+        while ((m = re.exec(line))) {
+            const lead = m[1].trim(), body = m[2];
+            let posOk = true;
+            if (lead !== 'S') {
+                const pre = line.slice(0, m.index);
+                posOk = SLIP_HEAD.test(pre) || SLIP_CELL.test(pre) || slipRowShape(line, m);
+            }
+            const exact = lead === 'S' && /^[0-9]+$/.test(body) ? 'S' + body : '';
+            let code = '', hit = null, fixed = false;
+            if (exact) { hit = look(exact); if (hit) code = exact; }
+            if (!hit) {
+                // 헷갈리는 글자를 모두 바꾼 모양 — 바꾼 글자(첫 글자 포함)가 하나일 때만 받는다
+                let nd = 0;
+                const digits = body.replace(/[^0-9]/g, (ch) => { nd++; return CONF[ch] || ch; });
+                const fix = 'S' + digits;
+                if ((lead === 'S' ? 0 : 1) + nd === 1 && /^S[0-9]+$/.test(fix)) { hit = look(fix); if (hit) { code = fix; fixed = nd > 0; } }
+            }
+            if (!posOk) {   // 자리가 코드 칸 같지 않음 — DB 에 있는 코드면 넣지 않고 못 읽은 줄로만
+                if (hit) rows.push({ k: '?' + lead + body, c: '', miss: 'S', len: 1 + body.length });
+                continue;
+            }
+            if (!hit) { rows.push({ k: '?' + lead + body, c: '', miss: lead === 'S' ? 'S' : '5', len: 1 + body.length }); continue; }
+            const q = Math.min(slipQty(line.slice(m.index + m[0].length), hit.o) || 1, ITEM_Q_MAX);
+            rows.push({ k: code, c: code, q, n: oneLine(hit.n).slice(0, NAME_MAX), o: oneLine(hit.o).slice(0, NAME_MAX), fixed });
+        }
+    }
+    return slipOfRows(rows, max);
+}
+/** 줄 목록 → 결과(같은 코드 수량 합산, 못 읽은 줄 세기) */
+function slipOfRows(rows, max = SLIP_MAX) {
+    const out = new Map();
+    let unread = 0, found = 0;
+    const lens = new Set(rows.filter(r => r.c).map(r => r.c.length));
+    for (const r of rows) {
+        if (!r.c) { if (r.miss === 'S' || lens.has(r.len)) unread++; continue; }
+        found++;
+        const was = out.get(r.c);
+        if (was) { was.q = Math.min(was.q + r.q, ITEM_Q_MAX); was.fixed = was.fixed || r.fixed; }
+        else if (out.size < max) out.set(r.c, { c: r.c, n: r.n, o: r.o, q: r.q, fixed: r.fixed });
+        else unread++;
+    }
+    return { items: [...out.values()], unread, found, rows };
+}
+/**
+ * 판(위·아래 확대) 둘의 반품서 결과 합치기.
+ *   겹친 구간 = 위 판의 끝 코드 줄들과 아래 판의 첫 코드 줄들이 같은 코드 순서(못 읽은 줄은 비교에서 뺀다 — 잘린 잡음 줄 하나에 겹침이 깨지지 않게).
+ *   겹침을 찾으면 아래 판의 그 줄들(과 그 앞의 못 읽은 줄)은 빼고 잇는다 — 따로 있는 같은 코드 두 줄은 수량을 더한다.
+ *   겹침을 못 찾으면 같은 코드는 더하지 않고 큰 수량 하나(두 번 세는 것보다 덜 세는 쪽 — 사람이 ± 로 고친다). 못 읽은 줄은 같은 글자면 한 번.
+ */
+export function mergeSlip(a, b) {
+    // rows 가 없는 결과(items 만)도 받는다 — 줄 하나 = 항목 하나로 본다
+    const rowsOf = (x) => (x && Array.isArray(x.rows)) ? x.rows
+        : ((x && Array.isArray(x.items)) ? x.items.filter(it => it && it.c).map(it => ({ k: it.c, c: it.c, q: it.q, n: it.n || '', o: it.o || '', fixed: !!it.fixed })) : []);
+    const ra = rowsOf(a), rb = rowsOf(b);
+    const ca = ra.filter(r => r.c), cb = rb.filter(r => r.c);
+    let k = Math.min(ca.length, cb.length);
+    for (; k > 0; k--) {
+        let same = true;
+        for (let i = 0; i < k && same; i++) same = ca[ca.length - k + i].c === cb[i].c;
+        if (same) break;
+    }
+    if (k > 0) {
+        const cut = rb.indexOf(cb[k - 1]) + 1;   // 아래 판에서 겹친 마지막 코드 줄까지(그 사이 못 읽은 줄 포함) 뺀다
+        return slipOfRows([...ra, ...rb.slice(cut)]);
+    }
+    // 겹침 없음 — 판마다 따로 센 뒤 같은 코드는 큰 수량, 못 읽은 줄은 글자가 같으면 한 번
+    const sa = slipOfRows(ra), sb = slipOfRows(rb);
+    const m = new Map(sa.items.map(x => [x.c, { ...x }]));
+    for (const x of sb.items) {
+        const was = m.get(x.c);
+        if (!was) m.set(x.c, { ...x });
+        else { was.q = Math.max(was.q, x.q); was.fixed = was.fixed || x.fixed; }
+    }
+    const lensA = new Set(ca.map(r => r.c.length)), lensB = new Set(cb.map(r => r.c.length));
+    const missKeys = new Set(ra.filter(r => !r.c && (r.miss === 'S' || lensA.has(r.len))).map(r => r.k));
+    const extra = rb.filter(r => !r.c && (r.miss === 'S' || lensB.has(r.len)) && !missKeys.has(r.k)).length;
+    return { items: [...m.values()].slice(0, SLIP_MAX), unread: sa.unread + extra, found: sa.found + sb.found, rows: [...ra, ...rb] };
+}
+/**
+ * 지금 줄에 반품서 결과 넣기 → { items, added, replaced, kept, full }
+ *   같은 코드가 이미 있으면 수량을 더하지 않고 반품서 값으로 덮는다(이중 입력 방지 — 묻지 않음). 새 코드는 s 'ocr' 로 끝에. 30줄 넘으면 full.
+ *   keep = 사람이 ±·✕ 로 직접 고친 코드(Set) — 그 줄은 덮지 않고(뺀 줄은 다시 넣지 않고) kept 로 센다.
+ */
+export function applySlip(items, slipItems, { keep = null } = {}) {
+    const list = (Array.isArray(items) ? items : []).map(it => ({ ...it }));
+    const hand = keep instanceof Set ? keep : new Set(Array.isArray(keep) ? keep : []);
+    let added = 0, replaced = 0, kept = 0, full = 0;
+    for (const r of (Array.isArray(slipItems) ? slipItems : [])) {
+        const it = normItem({ c: r.c, n: r.n, o: r.o, q: r.q, s: 'ocr' });
+        if (!it) continue;
+        if (hand.has(it.c)) { kept++; continue; }
+        const i = list.findIndex(y => y.c === it.c);
+        if (i >= 0) { list[i] = { ...list[i], n: it.n || list[i].n, o: it.o || list[i].o, q: it.q, s: 'ocr' }; replaced++; }
+        else if (list.length < ITEMS_MAX) { list.push(it); added++; }
+        else full++;
+    }
+    return { items: list, added, replaced, kept, full };
+}
 
 // ───────── 한 건 ─────────
 /** 저장 전 검사 → 오류 글(없으면 '') */

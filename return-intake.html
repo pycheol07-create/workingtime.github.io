@@ -14,7 +14,7 @@
          권한 dash.defect(보기·받기) · dash.defectEdit(기록) — 교환반품 불량 기록과 같은 기능. -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/return-intake.css?v=70bbe83017f2-db2967eb">
+    <link rel="stylesheet" href="css/return-intake.css?v=9ade1158bd6b-fd28ea8e">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
 </head>
 <body data-shell="return-intake">
@@ -67,6 +67,13 @@
             <input id="ri-sender" class="ri-input" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="라벨에서 읽거나 직접 입력" enterkeyhint="next">
 
             <h3 class="ri-h ri-sub-h">상품</h3>
+            <!-- 1차: 반품서(교환반품서) 사진 → 상품코드·수량(폰 안 글자 인식, 사진은 읽은 뒤 바로 버림). 반품서가 없으면 아래 바코드·검색 -->
+            <div class="ri-shot-row">
+                <button type="button" id="ri-slip" class="d-btn d-btn-primary ri-shot">반품서 찍기</button>
+                <input type="file" id="ri-slip-file" accept="image/*" capture="environment" hidden>
+            </div>
+            <p id="ri-slip-msg" class="ri-small t-2" role="status" aria-live="polite"></p>
+            <p class="ri-small t-2 ri-alt">반품서가 없거나 못 읽은 상품은 — 바코드 스캔·검색으로 넣어 주세요.</p>
             <div class="ri-row">
                 <input id="ri-search" class="ri-input" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"
                        placeholder="바코드 · 상품코드(S…) · 상품명 — Enter" aria-label="상품 찾기">
@@ -108,7 +115,7 @@
 
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/return-intake.js?v=e4516cfc134d-b6f4b754"></script>
+    <script type="module" src="js/return-intake.js?v=fc334c98bd61-ff34490a"></script>
     <script type="module" src="js/page-gate.js?v=01d7139ca877-61542127" data-perm-page="dash.defect"></script>
     <script type="module" src="js/app-shell.js?v=65f04f0b184e-e36ce7bc"></script>
 </body>

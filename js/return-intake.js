@@ -4,8 +4,12 @@
 //   저장: ReturnParcels/{parcelIdOf(송장)}(js/lib/return-intake.js) — runTransaction 으로 '없을 때만 만들기'(같은 송장 두 번 못 넣음).
 //     연결이 없으면 transaction 이 안 되므로 '연결 필요'로 멈춘다(대기열에 쌓지 않음 — 중복 검사를 서버에서 해야 해서).
 //   송장을 넣으면 먼저 오늘 목록·서버 문서로 '이미 기록됨(날짜·박스)'을 알리고 멈춘다.
-//   사진: 파일 칸에서 받은 Blob → canvas(js/ocr-engine.js photoCanvas) → 인식 → canvas 비움·파일 칸 비움. 어디에도 보내지 않는다.
-//     글자 인식 1판 = kor+eng 전체(쪽 나누기 자동). 송장을 못 찾으면 2판 = 같은 worker 에 숫자·하이픈만 + PSM 6(줄마다).
+//   사진: 파일 칸에서 받은 Blob → 원본 canvas(js/ocr-engine.js photoSource, 긴 변 2400 까지) → 판마다 영역 canvas(ocrView) → 인식
+//     → canvas 비움·파일 칸 비움. 어디에도 보내지 않는다.
+//     넣을 번호는 '원운송장번호'(2026-12-11 실사) — 최대 3판(readLabel 위 설명). 원운송장을 못 찾으면 자동으로 넣지 않고 후보 단추만.
+//   상품: 1차 = [반품서 찍기](교환반품서 사진 → 상품코드·수량, readSlip) — 상품 DB 에 있는 코드만 s 'ocr' 줄로(자동 저장 없음, 줄마다 확인·±·빼기).
+//     반품서가 없거나 못 읽은 줄은 바코드 스캔·검색(대체 길). 같은 코드가 이미 있으면 더하지 않고 반품서 수량으로 덮는다(이중 입력 방지).
+//     사람이 ±·✕ 로 고친 줄은 반품서를 다시 찍어도 덮지 않는다. 반품서 줄에 같은 코드 바코드를 찍으면 수량은 그대로(확인만). 읽는 동안 저장 막음.
 //     인식 도구는 [라벨 찍기]를 처음 누를 때 받는다(화면을 열 때 미리 받지 않음).
 //   기기에 남기는 것은 박스번호뿐(localStorage 'returnIntake.box') — 송장·이름은 남기지 않는다. 인식 글자는 콘솔에도 찍지 않는다.
 //   오늘 목록: 오늘(한국 날짜) 문서를 onSnapshot, 박스별 묶음. 기록 권한이면 같은 날 건을 [수정](송장·날짜는 못 바꿈), 관리자는 [지우기].
@@ -19,11 +23,11 @@ import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=65bb3512
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import {
-    normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, parseSender, normSender,
+    normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, pickWaybill, parseSender, normSender, parseSlipLines, mergeSlip, applySlip,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
-    groupByBox, dayTotals, itemText, exportAoa, exportFileName, WB_WHITELIST, ITEMS_MAX
-} from './lib/return-intake.js?v=27183faff3ab-175cb2b7';
-import { recognize, photoCanvas, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=e15f882c7f72-5c41cb1c';
+    groupByBox, dayTotals, itemText, exportAoa, exportFileName, ITEMS_MAX
+} from './lib/return-intake.js?v=150d80dd2cd7-4d08ef5e';
+import { recognize, photoSource, ocrView, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=d50f6c495f9e-5960f649';
 import {
     doc, getDoc, getDocs, deleteDoc, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -174,33 +178,53 @@ function onShot() {
     $('ri-file').value = '';
     $('ri-file').click();
 }
+// 라벨 읽기 판(2026-12-11 실사 뒤) — 최대 3판. 넣을 번호는 '원운송장번호'(라벨 오른쪽 작은 글씨)이고 메인 송장번호가 아니다.
+//   ⓐ 전체(psm 11 — 흩어진 글자: 합성 라벨 3종에서 psm 3 은 오른쪽 칸을 놓치거나 통째로 빈 글자, psm 6 은 보내는분에 옆 칸 글자가 붙었다) → 송장 후보·보내는분 ⓑ 원운송장을 못 찾으면 오른쪽 영역 확대 → 후보 합치기 ⓒ 보내는분을 못 찾았으면 왼쪽~가운데 확대.
+//   영역은 원본 비율(js/ocr-engine.js ocrView). 판마다 [새 건]·[수정]이 눌렸는지(parcelSeq) 보고, 바뀌었으면 남은 판은 건너뛴다.
+const PASS_RIGHT = { x0: 0.45, x1: 1 };
+const PASS_LEFT = { x0: 0, x1: 0.65 };
+const PSM_ALL = '11';
+const PSM_RIGHT = '6';
+const PSM_LEFT = '6';
+const PASS_N = 3;
+async function readPass(src, area, psm, tag, n, mySeq, onProg, say = setOcrMsg, what = '글자 읽는 중', viewOpt = {}) {
+    if (mySeq === parcelSeq && ocrReady('kor+eng')) say(`${what}… (${n}/${PASS_N})`);
+    let view = null;
+    try {
+        view = ocrView(src, area, viewOpt);
+        return await recognize(view, { lang: 'kor+eng', psm, onProg, tag });
+    } finally { releaseCanvas(view); view = null; }
+}
 async function readLabel(file) {
     if (!file || ocrBusy) return;
     ocrBusy = true;
     const mySeq = parcelSeq;
-    $('ri-shot').disabled = true;
+    setOcrButtons(true);
     cur.wbCands = []; renderWbCands();
     // 인식 도구(약 9MB)는 화면을 열 때 받지 않고 처음 누를 때 받는다(저사양 폰·데이터 아끼기, 2026-12-11 리뷰)
     setOcrMsg(ocrReady('kor+eng') ? '글자 읽는 중…' : '글자 인식 도구를 처음 한 번 받습니다(약 9MB, 이 기기에 저장 — 다음부터는 빠름)…');
-    let cv = null;
+    let src = null;
     let wbs = [], sender = '', failed = false;
     try {
-        cv = await photoCanvas(file);
+        src = await photoSource(file);
         file = null;
         $('ri-file').value = '';   // 사진은 canvas 로 옮긴 뒤 바로 놓는다
         const onProg = (m) => {
             if (mySeq === parcelSeq && m && typeof m.progress === 'number' && /load|init/i.test(m.status || '')) setOcrMsg(`글자 인식 도구 받는 중(처음 한 번)… ${Math.round(m.progress * 100)}%`);
         };
-        let text = await recognize(cv, { lang: 'kor+eng', psm: '3', onProg });
-        if (mySeq === parcelSeq) setOcrMsg('글자 읽는 중…');
+        let text = await readPass(src, null, PSM_ALL, 'all', 1, mySeq, onProg);
         wbs = parseWaybill(text);
         sender = parseSender(text);
         text = '';
-        // 2판 — 같은 kor+eng worker 에 숫자·하이픈만 + 줄 나누기(6 = 글자 덩어리 하나로, 라벨 전체에서 줄마다). 끝나면 ocr-engine 이 기본으로 되돌린다
-        if (!wbs.length && mySeq === parcelSeq) {
-            let t2 = await recognize(cv, { lang: 'kor+eng', whitelist: WB_WHITELIST, psm: '6', onProg });
-            wbs = parseWaybill(t2);
+        if (!wbs.some(x => x.orig) && mySeq === parcelSeq) {
+            let t2 = await readPass(src, PASS_RIGHT, PSM_RIGHT, 'right', 2, mySeq, onProg);
+            wbs = mergeWaybill(wbs, parseWaybill(t2));
             t2 = '';
+        }
+        if (!sender && mySeq === parcelSeq) {
+            let t3 = await readPass(src, PASS_LEFT, PSM_LEFT, 'left', 3, mySeq, onProg);
+            sender = parseSender(t3);
+            t3 = '';
         }
     } catch (e) {
         console.warn('[교환반품 입고] 글자 인식 실패:', e && e.message);
@@ -209,27 +233,112 @@ async function readLabel(file) {
             : '연결 필요 — 글자 인식 도구를 처음 받을 때는 인터넷이 필요합니다. 송장번호를 직접 넣어도 됩니다.');
         wbs = [];
     } finally {
-        releaseCanvas(cv);
-        cv = null;
+        releaseCanvas(src);
+        src = null;
         $('ri-file').value = '';
         ocrBusy = false;
-        $('ri-shot').disabled = false;
+        setOcrButtons(false);
     }
     if (mySeq !== parcelSeq) return;   // 인식하는 사이 [새 건]·[수정] — 다른 건에 끼우지 않고 버린다
     if (sender && !$('ri-sender').value.trim()) $('ri-sender').value = normSender(sender);
-    if (wbs.length === 1) {
-        setWb(wbs[0].wb, { check: true });
-        setOcrMsg(`송장 ${wbs[0].fixed ? '(헷갈리는 글자 보정) ' : ''}읽음 — 라벨과 같은지 확인하세요. 다르면 고쳐 주세요.`);
+    if (failed) return;
+    // 원운송장번호가 하나 읽혔을 때만 칸에 넣는다. 메인 송장번호만 읽혔으면 1개라도 넣지 않고 단추로(사람이 라벨과 맞춰 누름)
+    const pk = pickWaybill(wbs);
+    if (pk.auto) {
+        setWb(pk.auto.wb, { check: true });
+        setOcrMsg(`원운송장번호 ${pk.auto.fixed ? '(헷갈리는 글자 보정) ' : ''}읽음 — 라벨과 같은지 확인하세요. 다르면 고쳐 주세요.`);
         buzz();
-    } else if (wbs.length > 1) {
-        cur.wbCands = wbs;
+    } else if (pk.list.length) {
+        cur.wbCands = pk.list;
         renderWbCands();
-        setOcrMsg(`송장 후보 ${wbs.length}개 — 라벨과 같은 번호를 누르세요.`);
+        setOcrMsg('원운송장번호를 찾지 못했습니다 — 라벨 오른쪽의 원운송장번호와 같은 번호를 누르거나 직접 넣어 주세요.');
         buzz();
-    } else if (!failed) {
-        setOcrMsg('송장번호를 찾지 못했습니다 — 라벨을 가까이·밝게 다시 찍거나 직접 넣어 주세요.');
+    } else {
+        setOcrMsg('송장번호를 찾지 못했습니다 — 라벨을 가까이·밝게 다시 찍거나 원운송장번호를 직접 넣어 주세요.');
         $('ri-wb').focus();
     }
+}
+
+// ───────── 반품서 읽기(상품 1차, 2026-12-11) ─────────
+// 반품서는 표 — kor+eng psm 6 + 표 칸 선 지우기(ocrView lines — 선 옆 한 자리 수량이 빠지던 것). 1판 전체에서 상품코드를 하나도 못 찾으면 위·아래 반씩(10% 겹침) 확대해 2·3판.
+//   상품 DB 에 있는 코드만 넣는다(이름·옵션은 DB 값). 헷갈리는 글자 하나를 고쳐 맞은 코드는 '보정됨'.
+const SLIP_PSM = '6';
+const SLIP_TOP = { y0: 0, y1: 0.55 };
+const SLIP_BOTTOM = { y0: 0.45, y1: 1 };
+const SLIP_VIEW = { lines: true };
+const slipFixed = new Set();   // 이 건에서 반품서 보정으로 넣은 코드(표시만 — 저장하지 않음)
+const handEdited = new Set();  // 이 건에서 사람이 ±·✕ 로 고친 코드 — 반품서를 다시 찍어도 덮지 않는다(2026-12-11 리뷰)
+const setSlipMsg = (text) => { $('ri-slip-msg').textContent = text || ''; };
+function lookupCode(code) {
+    const pid = PS.owner && PS.owner.get(code);
+    const p = pid && PS.products.get(pid);
+    const o = p && Array.isArray(p.o) ? p.o.find(x => x && x[0] === code) : null;
+    return o ? { n: p.name || '', o: o[1] || '' } : null;
+}
+function setOcrButtons(dis) { $('ri-shot').disabled = dis; $('ri-slip').disabled = dis; renderSave(); }   // 읽는 동안 저장도 막는다
+function onSlip() {
+    if (!editOk('dash.defectEdit') || ocrBusy || cur.editing) return;
+    $('ri-slip-file').value = '';
+    $('ri-slip-file').click();
+}
+async function readSlip(file) {
+    if (!file || ocrBusy) return;
+    ocrBusy = true;
+    const mySeq = parcelSeq;
+    setOcrButtons(true);
+    setSlipMsg(ocrReady('kor+eng') ? '반품서 읽는 중…' : '글자 인식 도구를 처음 한 번 받습니다(약 9MB, 이 기기에 저장 — 다음부터는 빠름)…');
+    let src = null, res = null, failed = '';
+    try {
+        try { await ensureCatalog(); } catch (e) { failed = 'catalog'; throw e; }
+        src = await photoSource(file);
+        file = null;
+        $('ri-slip-file').value = '';
+        const onProg = (m) => {
+            if (mySeq === parcelSeq && m && typeof m.progress === 'number' && /load|init/i.test(m.status || '')) setSlipMsg(`글자 인식 도구 받는 중(처음 한 번)… ${Math.round(m.progress * 100)}%`);
+        };
+        let t = await readPass(src, null, SLIP_PSM, 'slip', 1, mySeq, onProg, setSlipMsg, '반품서 읽는 중', SLIP_VIEW);
+        res = parseSlipLines(t, { lookup: lookupCode });
+        t = '';
+        if (!res.items.length && mySeq === parcelSeq) {
+            let t2 = await readPass(src, SLIP_TOP, SLIP_PSM, 'slipTop', 2, mySeq, onProg, setSlipMsg, '반품서 읽는 중', SLIP_VIEW);
+            const a = parseSlipLines(t2, { lookup: lookupCode });
+            t2 = '';
+            let t3 = mySeq === parcelSeq ? await readPass(src, SLIP_BOTTOM, SLIP_PSM, 'slipBottom', 3, mySeq, onProg, setSlipMsg, '반품서 읽는 중', SLIP_VIEW) : '';
+            const b = parseSlipLines(t3, { lookup: lookupCode });
+            t3 = '';
+            res = mergeSlip(a, b);
+        }
+    } catch (e) {
+        console.warn('[교환반품 입고] 반품서 읽기 실패:', e && (e.code || e.message));
+        if (!failed) failed = 'ocr';
+    } finally {
+        releaseCanvas(src);
+        src = null;
+        $('ri-slip-file').value = '';
+        ocrBusy = false;
+        setOcrButtons(false);
+    }
+    if (mySeq !== parcelSeq) return;   // 읽는 사이 [새 건]·[수정] — 다른 건에 끼우지 않는다
+    if (failed) {
+        setSlipMsg(failed === 'catalog' ? '상품 DB 를 읽지 못해 반품서 줄을 맞출 수 없습니다 — 바코드로 찍거나 검색해 주세요.'
+            : (isOnline() ? '반품서를 읽지 못했습니다 — 다시 찍거나 바코드로 찍어 주세요.'
+                : '연결 필요 — 글자 인식 도구를 처음 받을 때는 인터넷이 필요합니다. 바코드로 찍어도 됩니다.'));
+        return;
+    }
+    const r = applySlip(cur.items, res.items, { keep: handEdited });
+    cur.items = r.items;
+    for (const it of res.items) { if (it.fixed) slipFixed.add(it.c); else slipFixed.delete(it.c); }
+    const parts = [];
+    if (r.added + r.replaced) parts.push(`반품서에서 ${r.added + r.replaced}줄 읽음 — 줄마다 반품서와 같은지 확인하세요(수량 ± 로 고침).`);
+    else if (r.kept) parts.push('반품서에서 새로 넣을 줄이 없습니다.');
+    else parts.push('반품서에서 상품을 찾지 못했습니다 — 바코드로 찍거나 검색해 주세요.');
+    if (r.replaced) parts.push(`이미 넣은 ${r.replaced}줄은 더하지 않고 반품서 수량으로 맞췄습니다.`);
+    if (r.kept) parts.push(`직접 고친 ${r.kept}줄은 그대로 두었습니다.`);
+    if (res.unread) parts.push(`반품서에서 ${res.unread}줄을 못 읽었습니다 — 바코드로 찍어 주세요.`);
+    if (r.full) parts.push(`${ITEMS_MAX}줄이 넘어 ${r.full}줄은 넣지 못했습니다.`);
+    setSlipMsg(parts.join(' '));
+    renderItems();
+    if (r.added + r.replaced) buzz();
 }
 
 // ───────── 상품 찾기(js/return-defect.js 와 같은 방식) ─────────
@@ -291,6 +400,12 @@ function pick(x) {
     cur.items = r.items;
     if (x.known === false) unknownCodes.add(normCode(x.c));
     const it = cur.items.find(y => y.c === normCode(x.c));
+    if (r.confirmed && it) {   // 반품서로 넣은 줄 — 수량을 늘리지 않고 확인만
+        setFindMsg(`${itemText(it)} — 반품서 수량 ${it.q} · 바코드 확인됨(수량은 그대로, 더 있으면 + 를 누르세요).`, true);
+        renderItems();
+        buzz();
+        return;
+    }
     setFindMsg(`${it ? itemText(it) : ''} — 넣었습니다.`, true);
     renderItems();
     buzz();
@@ -302,13 +417,14 @@ function renderItems() {
     $('ri-items').innerHTML = list.length ? list.map((it, i) => `<li class="ri-item">
         <div class="ri-item-main">
             <div class="ri-item-name">${esc(it.n || it.c)}</div>
-            <div class="ri-item-sub">${esc(it.o || '옵션 없음')} · ${esc(it.c)}${unknownCodes.has(it.c) && !it.n ? ' · <span class="warn">상품 DB 에 없는 코드</span>' : ''}</div>
+            <div class="ri-item-sub">${esc(it.o || '옵션 없음')} · ${esc(it.c)}${unknownCodes.has(it.c) && !it.n ? ' · <span class="warn">상품 DB 에 없는 코드</span>' : ''}${it.s === 'ocr'
+                ? ` · <span class="ri-ocr-tag">반품서에서 읽음${slipFixed.has(it.c) ? '(보정됨)' : ''}, 확인</span>` : ''}</div>
         </div>
         <button type="button" class="d-btn" data-dec="${i}" aria-label="1개 빼기"${it.q <= 1 ? ' disabled' : ''}>−</button>
         <span class="ri-item-qty num">${it.q}</span>
         <button type="button" class="d-btn" data-inc="${i}" aria-label="1개 더하기">+</button>
         <button type="button" class="d-btn" data-del="${i}" aria-label="이 줄 빼기">✕</button>
-    </li>`).join('') : `<li class="ri-empty">상품 바코드를 찍거나 검색해서 넣어 주세요(${ITEMS_MAX}줄까지).</li>`;
+    </li>`).join('') : `<li class="ri-empty">반품서를 찍거나, 상품 바코드를 찍거나 검색해서 넣어 주세요(${ITEMS_MAX}줄까지).</li>`;
     renderSave();
 }
 
@@ -318,6 +434,7 @@ function renderSave() {
     const wb = curWb();
     let why = '';
     if (!canEdit()) why = '기록 권한이 없습니다.';
+    else if (ocrBusy) why = '글자 읽는 중 — 끝나면 저장할 수 있습니다.';
     else if (!isOnline()) why = '연결 필요 — 인터넷이 연결되면 저장할 수 있습니다.';
     else if (!(cur.editing ? cur.editing.box : curBox())) why = '박스번호를 먼저 적어 주세요.';
     else if (!wb) why = '송장번호 12자리를 넣어 주세요.';
@@ -329,7 +446,7 @@ function renderSave() {
     $('ri-offline').hidden = isOnline();
 }
 async function save() {
-    if (saving || !editOk('dash.defectEdit')) return;
+    if (saving || ocrBusy || !editOk('dash.defectEdit')) return;
     if (!isOnline()) { renderSave(); showResult('bad', '<b>연결 필요</b> — 인터넷이 연결되면 다시 눌러 주세요.'); return; }
     const editing = cur.editing;
     // 고칠 때는 그 건의 박스 그대로(작업 박스 칸은 지금 여는 박스 — 건드리지 않는다)
@@ -389,10 +506,15 @@ function resetParcel({ keepResult = false } = {}) {
     $('ri-edit-tag').hidden = true;
     $('ri-edit-tag').textContent = '수정 중';
     $('ri-shot').hidden = false;
+    $('ri-slip').hidden = false;
     $('ri-search').value = '';
     $('ri-cands').hidden = true;
     setFindMsg('');
     setOcrMsg('');
+    setSlipMsg('');
+    slipFixed.clear();
+    handEdited.clear();
+    $('ri-slip-file').value = '';
     if (!keepResult) showResult('', '');
     renderWbCands();
     renderDup();
@@ -411,6 +533,7 @@ function startEdit(id) {
     $('ri-edit-tag').textContent = `${r.box} 박스 건 수정 중`;
     $('ri-edit-tag').hidden = false;
     $('ri-shot').hidden = true;
+    $('ri-slip').hidden = true;   // 수정 때는 라벨 찍기처럼 반품서 찍기도 숨긴다(바코드·검색·± 로 고침)
     setOcrMsg(`송장번호·박스(${r.box})는 바꿀 수 없습니다 — 틀렸으면 관리자에게 지워 달라고 한 뒤 새로 넣어 주세요. 위 박스번호 칸은 지금 작업 박스 그대로입니다.`);
     renderItems();
     $('ri-parcel').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -588,6 +711,11 @@ function wire() {
     $('ri-box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitBox(); $('ri-box').blur(); } });
     $('ri-box').addEventListener('input', () => { renderHead(); renderSave(); });
     $('ri-shot').addEventListener('click', onShot);
+    $('ri-slip').addEventListener('click', onSlip);
+    $('ri-slip-file').addEventListener('change', () => {
+        const f = $('ri-slip-file').files && $('ri-slip-file').files[0];
+        if (f) readSlip(f);
+    });
     $('ri-file').addEventListener('change', () => {
         const f = $('ri-file').files && $('ri-file').files[0];
         if (f) readLabel(f);
@@ -620,9 +748,10 @@ function wire() {
     });
     $('ri-cands').addEventListener('click', (e) => { const b = e.target.closest('[data-cand]'); if (b && cands[Number(b.dataset.cand)]) pick(cands[Number(b.dataset.cand)]); });
     $('ri-items').addEventListener('click', (e) => {
-        const i = e.target.closest('[data-inc]'); if (i) { cur.items = bumpItem(cur.items, Number(i.dataset.inc), 1); renderItems(); return; }
-        const d = e.target.closest('[data-dec]'); if (d) { cur.items = bumpItem(cur.items, Number(d.dataset.dec), -1); renderItems(); return; }
-        const x = e.target.closest('[data-del]'); if (x) { cur.items = removeItem(cur.items, Number(x.dataset.del)); renderItems(); }
+        const hand = (idx) => { const it = cur.items[idx]; if (it) handEdited.add(it.c); };
+        const i = e.target.closest('[data-inc]'); if (i) { hand(Number(i.dataset.inc)); cur.items = bumpItem(cur.items, Number(i.dataset.inc), 1); renderItems(); return; }
+        const d = e.target.closest('[data-dec]'); if (d) { hand(Number(d.dataset.dec)); cur.items = bumpItem(cur.items, Number(d.dataset.dec), -1); renderItems(); return; }
+        const x = e.target.closest('[data-del]'); if (x) { hand(Number(x.dataset.del)); cur.items = removeItem(cur.items, Number(x.dataset.del)); renderItems(); }
     });
     $('ri-save').addEventListener('click', save);
     $('ri-reset').addEventListener('click', () => resetParcel());

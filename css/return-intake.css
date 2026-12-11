@@ -89,3 +89,6 @@ body { margin: 0; }
 .ri-parcel-items { font-size: 13px; overflow-wrap: anywhere; }
 .ri-parcel-sub { font-size: 12px; color: var(--c-text-2); overflow-wrap: anywhere; }
 .ri-parcel .d-btn { flex: none; min-height: 36px; }
+/* 반품서 읽기(2026-12-11) — 반품서에서 읽은 줄 표시 */
+.ri-ocr-tag { color: var(--c-accent-deep); font-weight: 600; }
+.ri-alt { margin: 6px 0 8px; }

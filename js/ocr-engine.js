@@ -78,9 +78,10 @@ export function stopOcr() {
  * canvas → 읽은 글자.
  * opts: lang('kor+eng' 기본 | 'eng') · whitelist(쓸 글자, 기본 '' = 제한 없음) · psm(쪽 나누기, 기본 '3' 자동 · '7' 한 줄 · '11' 흩어진 글자)
  *       · onProg({status, progress}) = 처음 불러오는 동안 진행률
+ *       · tag = 몇째 판인지 이름(시험용 가짜 엔진에만 넘긴다 — Tesseract 는 안 씀)
  */
-export async function recognize(canvas, { lang = 'kor+eng', whitelist = '', psm = '3', onProg = null } = {}) {
-    if (override) return String(await override(canvas, { lang, whitelist, psm }) || '');
+export async function recognize(canvas, { lang = 'kor+eng', whitelist = '', psm = '3', onProg = null, tag = '' } = {}) {
+    if (override) return String(await override(canvas, { lang, whitelist, psm, tag }) || '');   // tag = 몇째 판인지(시험 엔진만 본다)
     progress = onProg;
     try {
         const w = await withTimeout(getWorker(lang), LOAD_MS, '글자 인식 준비');
@@ -95,35 +96,116 @@ export async function recognize(canvas, { lang = 'kor+eng', whitelist = '', psm 
     } finally { progress = null; }
 }
 
-// 사진을 펼칠 때 폭 상한 — 폰 원본(4000px 넘음)을 그대로 펼치지 않고 브라우저가 줄여서 펼치게(높이는 비율대로).
-//   세로 사진이면 긴 변이 1600 을 조금 넘을 수 있는데, 아래 canvas 에서 다시 1000~1600 으로 맞춘다.
-const DECODE_W = 1200;
-/** 사진(Blob) → 축소·흑백·대비 올린 canvas(긴 변 1000~1600). 폰 안에서만. 다 쓰면 releaseCanvas 로 비운다 */
-export async function photoCanvas(blob) {
-    let src = null, url = '';
+// 사진 펼치기(2026-12-11 실사 뒤 바꿈) — 예전엔 폭 1200 으로 줄여 펼쳐 라벨의 작은 글씨(원운송장번호·보내는분)가 뭉개졌다.
+//   photoSource: 긴 변 SRC_MAX(2400) 까지만 펼친 원본 canvas(흑백 처리 전). 그보다 크게는 펼치지 않는다(저사양 폰 메모리).
+//   ocrView: 그 원본에서 영역(비율 0~1)을 잘라 긴 변 1000~1600(lib/box-check.js ocrScale)으로 맞춘 흑백 canvas — 인식에 넘기는 것.
+//     오른쪽 절반만 자르면 같은 1600 안에서 글씨가 거의 원본 크기로 남는다(= 확대).
+//   둘 다 다 쓰면 바로 releaseCanvas 로 비운다.
+export const SRC_MAX = 2400;
+/** 사진 크기만 먼저(<img> — 픽셀은 그릴 때 펼치므로 여기서는 머리만 읽는다). 못 읽으면 null */
+async function photoSize(blob) {
+    let url = '';
     try {
-        // 1) 줄여서 펼치기(resizeWidth) → 2) 안 되면 원래 크기로 → 3) 그것도 안 되면 <img>
-        try { src = await createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: DECODE_W, resizeQuality: 'high' }); }
-        catch (e0) { src = null; }
-        if (!src) try { src = await createImageBitmap(blob, { imageOrientation: 'from-image' }); }
-        catch (e) {
-            url = URL.createObjectURL(blob);
-            src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('사진을 열지 못함')); im.src = url; });
-        }
-        const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight;
-        const k = ocrScale(w0, h0);
+        url = URL.createObjectURL(blob);
+        const im = await new Promise((res, rej) => { const x = new Image(); x.onload = () => res(x); x.onerror = () => rej(new Error('크기 못 읽음')); x.src = url; });
+        const w = im.naturalWidth, h = im.naturalHeight;
+        im.src = '';
+        return w > 0 && h > 0 ? { w, h } : null;
+    } catch (e) { return null; }
+    finally { if (url) URL.revokeObjectURL(url); }
+}
+async function decodeBitmap(blob) {
+    // 1) 크기를 먼저 보고 긴 변 쪽(가로면 폭, 세로면 높이)만 SRC_MAX 로 줄여 한 번에 펼치기(2026-12-11 리뷰 — 세로 사진을 두 번 펼치던 것)
+    //    작은 사진은 키우지 않는다. 회전(EXIF) 때문에 가로·세로가 바뀌어 보여도 photoSource 가 canvas 에서 한 번 더 줄인다.
+    // 2) 크기를 못 읽으면 폭 기준 → 3) 줄이기 옵션이 안 되면 원래 크기 → 4) <img>
+    const sz = await photoSize(blob);
+    let opt = { resizeWidth: SRC_MAX };
+    if (sz) {
+        if (Math.max(sz.w, sz.h) <= SRC_MAX) opt = {};
+        else opt = sz.h > sz.w ? { resizeHeight: SRC_MAX } : { resizeWidth: SRC_MAX };
+    }
+    try { return { src: await createImageBitmap(blob, { imageOrientation: 'from-image', resizeQuality: 'high', ...opt }), url: '' }; }
+    catch (e0) { /* 아래로 */ }
+    try { return { src: await createImageBitmap(blob, { imageOrientation: 'from-image' }), url: '' }; }
+    catch (e) {
+        const url = URL.createObjectURL(blob);
+        const im = await new Promise((res, rej) => { const x = new Image(); x.onload = () => res(x); x.onerror = () => rej(new Error('사진을 열지 못함')); x.src = url; });
+        return { src: im, url };
+    }
+}
+export async function photoSource(blob) {
+    let d = null;
+    try {
+        d = await decodeBitmap(blob);
+        const w0 = d.src.width || d.src.naturalWidth, h0 = d.src.height || d.src.naturalHeight;
+        const k = Math.min(1, SRC_MAX / Math.max(w0, h0, 1));   // 줄이기 옵션이 안 된 기기 — 여기서 줄인다(키우지는 않음)
         const cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.round(w0 * k)); cv.height = Math.max(1, Math.round(h0 * k));
-        const g = cv.getContext('2d', { willReadFrequently: true });
-        g.drawImage(src, 0, 0, cv.width, cv.height);
-        const im = g.getImageData(0, 0, cv.width, cv.height);
-        enhanceGray(im.data);
-        g.putImageData(im, 0, 0);
+        cv.getContext('2d').drawImage(d.src, 0, 0, cv.width, cv.height);
         return cv;
     } finally {
-        if (src && src.close) { try { src.close(); } catch (e) { /* 무시 */ } }
-        if (url) URL.revokeObjectURL(url);
+        if (d && d.src && d.src.close) { try { d.src.close(); } catch (e) { /* 무시 */ } }
+        if (d && d.url) URL.revokeObjectURL(d.url);
     }
+}
+/**
+ * 원본 canvas → 영역을 잘라 긴 변 1000~1600 으로 맞춘 흑백·대비 올린 canvas(인식용). 다 쓰면 releaseCanvas.
+ * area = { x0, x1, y0, y1 } 비율(0~1, 기본 전체). 이상한 값은 0~1 로 자르고, 너무 좁으면(5% 미만) 전체.
+ */
+export function ocrView(src, area = null, { lines = false } = {}) {
+    const { x0 = 0, x1 = 1, y0 = 0, y1 = 1 } = area || {};   // null·빈칸 = 전체
+    const W = src.width, H = src.height;
+    const c = (v, d) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : d);
+    let a = c(x0, 0), b = c(x1, 1), p = c(y0, 0), q = c(y1, 1);
+    if (b - a < 0.05) { a = 0; b = 1; }
+    if (q - p < 0.05) { p = 0; q = 1; }
+    const sx = Math.round(W * a), sy = Math.round(H * p);
+    const sw = Math.max(1, Math.round(W * b) - sx), sh = Math.max(1, Math.round(H * q) - sy);
+    const k = ocrScale(sw, sh);
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.drawImage(src, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    const im = g.getImageData(0, 0, cv.width, cv.height);
+    enhanceGray(im.data);
+    if (lines) eraseLines(im.data, cv.width, cv.height);
+    g.putImageData(im, 0, 0);
+    return cv;
+}
+/**
+ * 표 칸 선 지우기(반품서 — 2026-12-11 합성 반품서에서 선 옆 한 자리 수량이 통째로 빠졌다). 회색(enhanceGray 뒤) RGBA 를 그 자리에서 고친다.
+ *   가로로 폭 12%(최소 40px) 넘게 · 세로로 높이 6%(최소 40px) 넘게 이어진 어두운 줄을 흰색으로. 글자 획은 그보다 짧다(글자 높이 ≈ 1.5~3%).
+ *   먼저 둘 다 찾고 나서 지운다(가로를 지워 세로가 끊기지 않게). → 지운 픽셀 수
+ */
+export function eraseLines(px, w, h, dark = 110) {
+    const n = w * h;
+    if (!px || px.length < n * 4 || w < 2 || h < 2) return 0;
+    const kill = new Uint8Array(n);
+    const minH = Math.max(40, Math.round(w * 0.12)), minV = Math.max(40, Math.round(h * 0.06));
+    for (let y = 0; y < h; y++) {
+        let run = 0;
+        for (let x = 0; x <= w; x++) {
+            if (x < w && px[(y * w + x) * 4] < dark) { run++; continue; }
+            if (run >= minH) for (let k = x - run; k < x; k++) kill[y * w + k] = 1;
+            run = 0;
+        }
+    }
+    for (let x = 0; x < w; x++) {
+        let run = 0;
+        for (let y = 0; y <= h; y++) {
+            if (y < h && px[(y * w + x) * 4] < dark) { run++; continue; }
+            if (run >= minV) for (let k = y - run; k < y; k++) kill[k * w + x] = 1;
+            run = 0;
+        }
+    }
+    let m = 0;
+    for (let i = 0; i < n; i++) if (kill[i]) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255; m++; }
+    return m;
+}
+/** (옛 이름) 사진(Blob) → 전체 영역 인식용 canvas. 원본은 바로 비운다 */
+export async function photoCanvas(blob) {
+    const src = await photoSource(blob);
+    try { return ocrView(src); } finally { releaseCanvas(src); }
 }
 /** canvas 비우기 — 사진 픽셀을 메모리에 남기지 않는다 */
 export function releaseCanvas(cv) {
