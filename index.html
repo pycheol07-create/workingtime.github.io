@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="css/dash-d.css?v=1678e605e85a-96b8bb61">
     <link rel="stylesheet" href="css/form-d.css?v=8c64e0d6908c-582aa67a">
     <link rel="stylesheet" href="css/refill-modal.css?v=31a039b85c99-84b6c019">
-    <link rel="stylesheet" href="css/locrec-modal.css?v=34f84b88df70-bd7a4708">
+    <link rel="stylesheet" href="css/locrec-modal.css?v=040e396eabef-9676d7d8">
 </head>
 <body class="overflow-hidden transition-colors duration-200" data-shell="index" data-shell-bar="off">
     <div id="toast-container" class="fixed bottom-24 md:bottom-20 right-5 z-[200] space-y-2 w-full max-w-xs"></div>
@@ -569,7 +569,7 @@
             ]);
 
             try {
-                await import('./js/app.js?v=adaf13b691e6-5e4b478c');
+                await import('./js/app.js?v=e4f07f95b744-5e4b478c');
             } catch (e) {
                 console.error("메인 앱 스크립트 로딩 실패:", e);
             }
@@ -657,10 +657,10 @@
     <script type="module">
         import { appState } from './js/state.js?v=c7f5fc984ef9-a2ce38c0';
         import { addNotice, toggleNotice, deleteNotice, editNotice, noticeMemberNames } from './js/notice-logic.js?v=0a61d15f8495-c08a5845';
-        import { renderNoticeWidget } from './js/ui-main.js?v=87f1a0ffbbf7-d7b62405';
+        import { renderNoticeWidget } from './js/ui-main.js?v=614d5072ea70-d7b62405';
         import { initIncomingScheduleWidget } from './js/widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
-        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=c8ff85530c84-e2bff3e0';
-        import { initDashInsights } from './js/dash-insights.js?v=75f1791b11dc-8750fc39';
+        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=478ca2f7206c-e2bff3e0';
+        import { initDashInsights } from './js/dash-insights.js?v=f6f9f4bafe48-8750fc39';
         initDashInsights();   // 하단 세 카드 — 오늘 진행 띠가 자료를 다 실은 뒤 그린다('dash-forecast-ready')
 
         // 🚚 입고 예정 위젯 — 캐시부터 그림. 데이터 구독은 로그인 후 app.js 가 시작
@@ -887,6 +887,6 @@
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <!-- 공통 상단바(대시보드는 바 없이 메뉴 캐시만 채운다 — data-shell-bar="off") -->
     <script type="module" src="js/app-shell.js?v=c168a99241eb-e36ce7bc"></script>
-    <script src="js/app-version.js?v=5e717ad2b404-1b518a6f"></script>
+    <script src="js/app-version.js?v=b4ca69f64294-e11ad1c5"></script>
 </body>
 </html>

@@ -38,13 +38,13 @@ let fromQuick = false;  // 퀵메뉴(카드 없이)로 연 창 — 사람이 닫
 async function load() {
     if (mods) return mods;
     if (!loading) {
-        loading = Promise.all([import('./locrec-store.js?v=d4434f50bb45-bd971fd0'), import('./locrec-table.js?v=0da83fb67870-f46ab729'), ensureCss('css/locrec-modal.css')]).then(([s, t]) => {
+        loading = Promise.all([import('./locrec-store.js?v=d4434f50bb45-bd971fd0'), import('./locrec-table.js?v=d8ffbe6df59a-8cff4eb8'), ensureCss('css/locrec-modal.css')]).then(([s, t]) => {
             const db = deps.getDb();
             const store = s.getLocRecStore({
                 db, auth: deps.getAuth(),
                 getMemberName: () => deps.getMemberName()
             });
-            const table = t.mountLocRecTable({ store, db });   // db: 공급처상품명 칸(2026-11-27)
+            const table = t.mountLocRecTable({ store, db });
             table.onClose(() => {                   // 닫으면 구독 해제 + 처리량 카드 완료 건수를 다시 읽게
                 fromQuick = false;
                 store.stop();

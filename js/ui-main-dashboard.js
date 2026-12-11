@@ -1,5 +1,5 @@
 // === js/ui-main-dashboard.js ===
-import { getAllDashboardDefinitions } from './ui.js?v=87f1a0ffbbf7-a84d3554';
+import { getAllDashboardDefinitions } from './ui.js?v=614d5072ea70-a84d3554';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getRegularMembersForCount, formatHM, escapeHtml, showToast, getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
@@ -12,7 +12,7 @@ import { checkMissingQuantities } from './analysis-logic.js?v=57ac82db966c-7bdf1
 import { minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
 import { taskPace, combinePace, expectedRatio, rowsForDashboard, paceDoneQty, endedLooksDone } from './lib/task-pace.js?v=da341b20b6b9-41f49a23';
 import { subscribeShipAuto, morningAutoToday, morningForecastToday } from './ship-auto-sync.js?v=3c1bb413a79b-249b6957';
-import { isLocRecTask } from './locrec-dash.js?v=1390a1aa5e6e-d5cf8dd8';
+import { isLocRecTask } from './locrec-dash.js?v=ed3b3bf0f512-50f7cb12';
 import { locRecDoneToday, refreshLocRecDone } from './locrec-done.js?v=0778ec46a5d7-37785663';   // 로케이션 동선관리 실적 = 변경 추천 표 오늘 완료 건수
 
 // 실시간 인원 현황 행 중 상세 펼침을 지원할 항목들
@@ -431,7 +431,7 @@ const quantityOpener = () => ['open-quantity-modal-today', 'open-quantity-modal-
  *  오늘 숫자를 받기 전에 열면 빈 칸이 저장될 수 있어 기다린다(app.js #open=quantity 와 같은 규칙). */
 const openQuantityFromCard = async () => {
     try {
-        const { whenTodayLoaded } = await import('./app-sync.js?v=87f1a0ffbbf7-2b6d8a03');
+        const { whenTodayLoaded } = await import('./app-sync.js?v=614d5072ea70-2b6d8a03');
         const ok = await Promise.race([whenTodayLoaded().then(() => true), new Promise(r => setTimeout(() => r(false), 15000))]);
         if (!ok) { showToast('오늘 데이터를 아직 받지 못해 처리량 입력 창을 열지 않았습니다. 사이드바에서 다시 눌러 주세요.', true); return; }
     } catch (e) { console.warn('[처리량 카드] 오늘 데이터 확인 실패:', e); return; }
@@ -637,7 +637,7 @@ const paintWorkloadPaceNow = () => {
     if (!paceMod) {
         if (!paceModLoading) {
             paceModLoading = true;
-            import('./ui-history-prediction.js?v=87f1a0ffbbf7-a271b770')
+            import('./ui-history-prediction.js?v=614d5072ea70-a271b770')
                 .then(m => { paceMod = m; paceLastAt = 0; schedulePace(); })
                 .catch(e => console.warn('[처리량 카드] 업무 예상 모듈 로드 실패:', e))
                 .finally(() => { paceModLoading = false; });
