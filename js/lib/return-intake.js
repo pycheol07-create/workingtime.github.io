@@ -87,9 +87,11 @@ export function parseWaybill(text, max = 5) {
         if (fixed > 3 || !WB_RE.test(wb)) { re.lastIndex = start + 1; continue; }
         const dashes = (m[0].match(/[-‐‑‒–—−]/g) || []).length;
         const ln = lineAt(start);
-        const near = LABEL_NEAR.test(lines[ln] || '') || (ln > 0 && LABEL_NEAR.test(lines[ln - 1] || ''));
+        let up = ln - 1;   // 바로 윗줄 — 빈 줄은 건너뜀(psm 11 은 낱말 사이에 빈 줄을 넣는다, 12/14 리뷰)
+        while (up >= 0 && !lines[up].trim()) up--;
+        const near = LABEL_NEAR.test(lines[ln] || '') || (up >= 0 && LABEL_NEAR.test(lines[up] || ''));
         const score = 10 + (dashes >= 2 ? 5 : dashes) + (near ? 8 : 0) - fixed * 2;
-        found.push({ wb, fixed, score, start, ln, orig: false });
+        found.push({ wb, fixed, score, start, ln, orig: false, near, d: dashes, n: 1 });
     }
     // 원운송장 라벨마다 그 뒤 첫 번호(같은 줄 또는 바로 다음 줄)를 orig 로
     const ore = new RegExp(ORIG_LABEL.source, 'g');
@@ -106,7 +108,30 @@ export function parseWaybill(text, max = 5) {
         const f = found.find(x => x.start >= end && (x.ln === ln || x.ln === next));
         if (f && !f.orig && !mainBefore(f, f.ln === ln ? end : lineStart(f.ln))) { f.orig = true; f.score += ORIG_BONUS; }
     }
+    const cnt = new Map();
+    for (const x of found) cnt.set(x.wb, (cnt.get(x.wb) || 0) + 1);
+    for (const x of found) x.n = cnt.get(x.wb);
     return mergeWaybill(found, [], max);
+}
+
+/**
+ * 원운송장 라벨 글자를 못 읽었을 때 오른쪽 확대 판의 후보로 원운송장번호 짐작(2026-12-14 실사 — 라벨 글자 '원운송장번호' 는 아주 작아 자주 못 읽는다).
+ * right = 라벨 오른쪽 판 후보, others = 다른 판 후보. 라벨 오른쪽에는 원운송장번호가 두 번(라벨 아래·바코드 옆) 찍히고 메인 송장번호는 왼쪽 위에 있다.
+ *   오른쪽 판에서 하이픈 모양(0000-0000-0000)으로 두 번 이상 읽힌 번호가 딱 하나면 그것. 한 번만 읽힌 번호는 짐작하지 않는다
+ *   (12/14 시험: 라벨 영역을 좁게 잡으면 오른쪽 판에 메인 송장번호가 한 번 들어와 그걸 넣었다).
+ *   다른 판에서 읽힌 번호·메인 '운송장' 라벨 옆에서 읽힌 번호(near)는 뺀다. 이미 orig 가 있으면 그대로. → 고른 번호를 orig 로 표시한 right 사본
+ */
+export function guessOrig(right, others = []) {
+    const list = (Array.isArray(right) ? right : []).map(x => ({ ...x }));
+    if (list.some(x => x.orig) || (others || []).some(x => x && x.orig)) return list;
+    // 다른 판(전체 판)에서 읽힌 번호는 모두 뺀다 — 원운송장은 글씨가 작아 전체 판에서 거의 안 읽히고, 거기서 읽힌 번호는 대개 큰 메인 송장번호다
+    //   (12/14 리뷰: 라벨 글자 '운송장번호' 가 다른 줄에 떨어져 near 가 안 붙으면 메인 번호가 짐작으로 자동 입력됐다)
+    const main = new Set((others || []).filter(Boolean).map(x => x.wb));
+    const ok = list.filter(x => (x.d || 0) >= 2 && !x.near && !main.has(x.wb));
+    const rep = ok.filter(x => (x.n || 1) >= 2);
+    const one = rep.length === 1 ? rep[0] : null;
+    if (one) { one.orig = true; one.score += ORIG_BONUS; one.guess = true; }
+    return list;
 }
 
 /** 후보 목록 둘 합치기(판마다 읽은 것) — 같은 번호는 하나로(점수 높은 것, orig 는 어느 쪽이든 있으면) → 점수 높은 순 max개 */
@@ -117,7 +142,10 @@ export function mergeWaybill(a, b = [], max = 5) {
         const was = best.get(x.wb);
         const orig = !!(x.orig || (was && was.orig));
         const pick = !was || was.score < x.score ? x : was;
-        best.set(x.wb, { wb: x.wb, text: fmtWaybill(x.wb), fixed: pick.fixed || 0, score: Math.max(pick.score, orig && !pick.orig ? pick.score + ORIG_BONUS : pick.score), orig });
+        // n = 읽힌 횟수(같은 판 안 — 판끼리는 큰 값), d = 하이픈 수(큰 값), near = 메인 '운송장' 라벨 옆에서 읽힌 적 있음
+        const n = Math.max(Number(x.n) || 1, was ? was.n : 0, 1), d = Math.max(Number(x.d) || 0, was ? was.d : 0), near = !!(x.near || (was && was.near));
+        best.set(x.wb, { wb: x.wb, text: fmtWaybill(x.wb), fixed: pick.fixed || 0, score: Math.max(pick.score, orig && !pick.orig ? pick.score + ORIG_BONUS : pick.score), orig, n, d, near,
+            guess: orig && !(x.orig && !x.guess) && !(was && was.orig && !was.guess) });   // guess = 라벨 글자 없이 짐작한 orig(guessOrig)
     }
     return [...best.values()].sort((p, q) => (q.score - p.score) || p.wb.localeCompare(q.wb)).slice(0, max);
 }
@@ -163,7 +191,50 @@ export function cleanSender(v) {
     if (toks.length > 1 && toks.every(x => Array.from(x).length <= 2)) s = toks.join('');
     return Array.from(s).slice(0, SENDER_MAX).join('');
 }
-/** 글자 인식 결과 → 보내는분('보내는분 / 보내는 분 / 보내는사람' 줄 뒤 글자, 그 줄이 비면 다음 줄). 없으면 '' */
+// 휴대폰 번호(끝 4자리는 가려져 * 일 수 있음 — 인식이 * 를 + x 로 읽기도). 라벨의 보내는분 줄은 '이름 + 휴대폰 번호'
+// 휴대폰 번호(끝 4자리는 가려져 * 일 수 있음 — 인식이 * 를 + x 로 읽거나 * 를 놓치거나 통째로 못 읽기도 → 앞 7~8자리만으로도). 앞뒤에 숫자가 붙으면(긴 관리번호) 아님
+const MOBILE = /(?<![0-9])01[016789][ \t.\-‐‑–—]?[0-9]{3,4}(?:[ \t.\-‐‑–—:]?[0-9*＊+xX]{1,4})?(?![0-9])/;
+const MASK_CH = /[*＊+xX]/;
+const NAME_TOK = /^[가-힣A-Za-z]*[가-힣][가-힣A-Za-z*]*$/;
+// 가린 이름 한 낱말(홍*동·홍**·홍*) — 줄에 이것만 있을 때(psm 11 은 이름과 번호를 다른 줄로 내놓는다)
+const MASKED_TOK = /^[가-힣][*＊]{1,3}[가-힣]{0,2}$/;
+// 일반 전화(02·031… — 01 로 시작하지 않는 지역번호). 받는분(회사) 줄 표시
+const LANDLINE = /(?<![0-9])0(?!1)[0-9]{1,2}[ \t.\-‐‑–—][0-9]{3,4}/;
+// 옛 라벨(처음 보낼 때 붙은 것 — 그때 받은 사람 = 지금 반품을 보낸 고객)의 '성명:' 칸
+const NAME_LABEL = /성\s*명[\s|:：.]*/;
+// 라벨 칸 이름(이름이 아님) — 번호 앞 낱말로 잡히지 않게
+const FIELD_WORD = /^(?:선불|착불|신용|반품|교환|수량|운임|품명|상품|상품명|주소|전화|성명|비고|박스|극소|소형|중형|대형|택배|접수|일자|분류|구역|세부|번지|호)$/;
+// 반품 라벨의 받는분은 우리 회사 — 그 이름이 보내는분으로 잘못 잡히면 버린다
+const OWN_NAME = /^고[고*]+싱$/;
+const nameOk = (t) => !!t && !OWN_NAME.test(t) && !FIELD_WORD.test(t.replace(/\*/g, '')) && !SENDER_LABEL.test(t);
+/** 줄 앞부분(번호 앞 글자) → 바로 앞 이름 낱말(한글 포함, 1~5자). 없으면 '' */
+function lastName(prefix) {
+    // 번호 바로 앞 이름만 — 앞쪽 다른 칸 글자(운송장번호·전화 등)는 그 마지막 끊는 글자 뒤부터
+    const cut = new RegExp(SENDER_CUT.source, 'gi');
+    let from = 0, m;
+    while ((m = cut.exec(prefix))) { from = m.index + m[0].length; if (!m[0].length) cut.lastIndex++; }
+    // 번호 바로 앞 낱말 하나만 본다 — 그게 한글 이름 모양이 아니면(이름을 잘못 읽은 것) 더 앞 낱말로 가지 않는다
+    //   (12/14 시험: 이름이 'EEE' 로 읽히자 앞에 붙은 옛 라벨 '운송장번호' 오인식을 이름으로 가져왔다)
+    //   cleanSender 의 '짧은 낱말 붙이기'(홍 길 동 → 홍길동)는 쓰지 않는다 — '중구 홍*' 가 '중구홍*' 가 되던 것(12/14 리뷰). 낱말을 먼저 나눈 뒤 마지막 것만 정리
+    const raw = str(prefix.slice(from)).split(/[\s|]+/).filter(Boolean);
+    const t = raw.length ? cleanSender(raw[raw.length - 1]) : '';
+    return t && NAME_TOK.test(t) && Array.from(t).length <= 5 && nameOk(t) ? t : '';
+}
+/** 줄 하나가 가린 이름 낱말 하나뿐이면 그 낱말(앞뒤 잡음 | : 는 뗌), 아니면 '' */
+function loneMasked(ln) {
+    const t = str(ln).replace(/＊/g, '*').replace(/^[\s|:：.\-·]+|[\s|:：.\-·]+$/g, '');
+    return t && MASKED_TOK.test(t) && nameOk(t) ? t : '';
+}
+/**
+ * 글자 인식 결과 → 보내는분. 없으면 ''. 차례대로(앞일수록 믿을 만함):
+ *  ① '보내는분 / 보내는 분 / 보내는사람' 줄 뒤 글자(그 줄이 비면 다음 줄). 한글이 없으면('ars'·'EEE' 같은 오인식) 건너뜀 — 영문 이름은 사람이 넣는다
+ *  ② 가린 휴대폰 번호(끝자리 * 등) 바로 앞 이름(같은 줄, 아니면 바로 윗줄이 가린 이름 하나) — 라벨의 '보내는분' 칸은 파란 바탕 흰 글씨라
+ *     라벨 글자가 안 읽힐 때가 많다(2026-12-14 실사). '받는' 이 있는 줄은 뺀다
+ *  ③ 옛 라벨의 '성명:' 뒤 글자
+ *  ④ 줄에 가린 이름(홍*동) 하나만 있는 것 — 다음 줄에 일반 전화가 있거나 윗줄이 '받는…' 이면(받는분) 뺀다
+ *  ⑤ 가리지 않은 휴대폰 번호 바로 앞 이름(같은 줄만, 가린 이름 먼저) — 기사·회사 번호일 수 있어 맨 나중
+ *  라벨 칸 이름(선불·착불·수량…)·'보내는분' 글자·우리 회사 이름은 어느 단계에서도 이름으로 보지 않는다.
+ */
 export function parseSender(text) {
     const lines = str(text).normalize('NFC').split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
@@ -174,9 +245,38 @@ export function parseSender(text) {
             const next = (lines.slice(i + 1).find(x => x.trim()) || '');
             if (!/받\s*는/.test(next)) s = cleanSender(next);
         }
+        if (s && /[가-힣]/.test(s) && nameOk(s)) return s;
+    }
+    const prevLine = (i) => { for (let k = i - 1; k >= 0; k--) if (lines[k].trim()) return lines[k]; return ''; };
+    const nextLine = (i) => { for (let k = i + 1; k < lines.length; k++) if (lines[k].trim()) return lines[k]; return ''; };
+    const phones = (masked, starName = false) => {
+        for (let i = 0; i < lines.length; i++) {
+            const ln = lines[i];
+            if (/받\s*는/.test(ln)) continue;
+            const m = MOBILE.exec(ln);
+            if (!m) continue;
+            // 가린 번호 = 번호 안에 가림 글자, 또는 번호 바로 뒤에 붙은 가림 글자(끝자리가 덜 읽혀도). 띄어 쓴 다음 낱말('Box' 의 x)은 보지 않는다(12/14 리뷰)
+            const isMasked = MASK_CH.test(m[0]) || /^[.\-‐‑–—:]?[*＊+xX]/.test(ln.slice(m.index + m[0].length));
+            if (isMasked !== masked) continue;
+            const pre = ln.slice(0, m.index);
+            const s = lastName(pre) || (masked && !pre.trim() && !/받\s*는/.test(prevLine(i)) ? loneMasked(prevLine(i)) : '');
+            if (s && (!starName || s.includes('*'))) return s;
+        }
+        return '';
+    };
+    let s = phones(true);
+    if (s) return s;
+    for (const ln of lines) {
+        const m = NAME_LABEL.exec(ln);
+        if (!m) continue;
+        s = lastName(ln.slice(m.index + m[0].length).replace(/^\s+/, '').split(/\s{2,}/)[0]);
         if (s) return s;
     }
-    return '';
+    for (let i = 0; i < lines.length; i++) {
+        s = loneMasked(lines[i]);
+        if (s && !LANDLINE.test(nextLine(i)) && !/받\s*는/.test(prevLine(i))) return s;
+    }
+    return phones(false, true) || phones(false);   // 가리지 않은 번호 — 가린 이름(* 있음)을 먼저
 }
 /**
  * 이름 가리기 — * 가 이미 있어도 같은 규칙(2026-12-11 리뷰: '가나다 *'·'가*나다라마' 처럼 * 가 하나만 있어도 실명이 남았다).

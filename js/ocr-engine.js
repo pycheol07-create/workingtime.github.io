@@ -6,6 +6,7 @@
 //   · 글자 자료 묶음(lang)마다 worker 하나('kor+eng', 'eng'). 처음 부를 때 만들고 이 화면 동안 다시 쓴다. stopOcr() 로 모두 끝낸다.
 //   · recognize(canvas, { lang, whitelist, psm }) — 부를 때마다 쓸 글자(whitelist, '' = 제한 없음)·쪽 나누기(psm)를 다시 정한다.
 import { ocrScale, enhanceGray } from './lib/box-check.js?v=9ea481795e93-c7b970d6';
+import { darkPoints, skewAngle } from './lib/ocr-layout.js?v=6c051cb3034a-f6a5a6d6';
 
 const TESS_BASE = new URL('../vendor/tesseract/', import.meta.url).href;
 const TESS_SRC = TESS_BASE + 'tesseract.min.js';
@@ -80,8 +81,12 @@ export function stopOcr() {
  *       · onProg({status, progress}) = 처음 불러오는 동안 진행률
  *       · tag = 몇째 판인지 이름(시험용 가짜 엔진에만 넘긴다 — Tesseract 는 안 씀)
  */
-export async function recognize(canvas, { lang = 'kor+eng', whitelist = '', psm = '3', onProg = null, tag = '' } = {}) {
-    if (override) return String(await override(canvas, { lang, whitelist, psm, tag }) || '');   // tag = 몇째 판인지(시험 엔진만 본다)
+export async function recognize(canvas, { lang = 'kor+eng', whitelist = '', psm = '3', onProg = null, tag = '', words = false } = {}) {
+    if (override) {   // 시험 엔진은 글자만(또는 {text, words}) 돌려줄 수 있다
+        const r = await override(canvas, { lang, whitelist, psm, tag, words });
+        if (!words) return String((r && typeof r === 'object' ? r.text : r) || '');
+        return r && typeof r === 'object' ? { text: String(r.text || ''), words: Array.isArray(r.words) ? r.words : [] } : { text: String(r || ''), words: [] };
+    }   // tag = 몇째 판인지(시험 엔진만 본다)
     progress = onProg;
     try {
         const w = await withTimeout(getWorker(lang), LOAD_MS, '글자 인식 준비');
@@ -89,7 +94,12 @@ export async function recognize(canvas, { lang = 'kor+eng', whitelist = '', psm 
         // 부를 때마다 쓸 글자 제한·쪽 나누기를 새로 정한다 → 되돌리기 없음(되돌리기를 기다리면 시간초과 뒤 worker 정리가 인식 끝날 때까지 막힘 — 12/11 리뷰)
         await w.setParameters({ tessedit_char_whitelist: String(whitelist || ''), tessedit_pageseg_mode: String(psm || '3') });
         const r = await withTimeout(w.recognize(canvas), READ_MS, '글자 읽기');
-        return String((r && r.data && r.data.text) || '');
+        const text = String((r && r.data && r.data.text) || '');
+        if (!words) return text;
+        // 낱말 자리(라벨 자리 찾기용) — 글자·확신도·상자만 남긴다
+        const ws = ((r && r.data && r.data.words) || []).map(x => ({ text: String(x.text || ''), conf: Number(x.confidence) || 0,
+            x0: x.bbox.x0, y0: x.bbox.y0, x1: x.bbox.x1, y1: x.bbox.y1 }));
+        return { text, words: ws };
     } catch (e) {
         if (e && /시간 초과/.test(e.message || '')) stopOcr();   // 멈춘 worker 를 남기지 않는다
         throw e;
@@ -97,11 +107,12 @@ export async function recognize(canvas, { lang = 'kor+eng', whitelist = '', psm 
 }
 
 // 사진 펼치기(2026-12-11 실사 뒤 바꿈) — 예전엔 폭 1200 으로 줄여 펼쳐 라벨의 작은 글씨(원운송장번호·보내는분)가 뭉개졌다.
-//   photoSource: 긴 변 SRC_MAX(2400) 까지만 펼친 원본 canvas(흑백 처리 전). 그보다 크게는 펼치지 않는다(저사양 폰 메모리).
-//   ocrView: 그 원본에서 영역(비율 0~1)을 잘라 긴 변 1000~1600(lib/box-check.js ocrScale)으로 맞춘 흑백 canvas — 인식에 넘기는 것.
-//     오른쪽 절반만 자르면 같은 1600 안에서 글씨가 거의 원본 크기로 남는다(= 확대).
+//   photoSource: 긴 변 SRC_MAX 까지만 펼친 원본 canvas(흑백 처리 전). 그보다 크게는 펼치지 않는다(저사양 폰 메모리 — 3200x2400 ≈ 31MB).
+//     2026-12-14 2400 → 3200: 라벨이 사진의 1/3 쯤인 세로 사진에서 확대 판의 이름·원운송장번호 글씨가 2400 으로는 뭉갰다(키워 그리는 것은 도움이 안 됨 — 원본 화소가 있어야).
+//   ocrView: 그 원본에서 영역(비율 0~1)을 잘라 긴 변 1000~1600(lib/box-check.js ocrScale, minLong·maxLong 로 바꿀 수 있음)으로 맞춘 흑백 canvas — 인식에 넘기는 것.
+//     영역을 작게 자르면 같은 1600 안에서 글씨가 거의 원본 크기로 남는다(= 확대). angle = 기울기 바로 세우기, maxGray = 색 칸 밝게.
 //   둘 다 다 쓰면 바로 releaseCanvas 로 비운다.
-export const SRC_MAX = 2400;
+export const SRC_MAX = 3200;
 /** 사진 크기만 먼저(<img> — 픽셀은 그릴 때 펼치므로 여기서는 머리만 읽는다). 못 읽으면 null */
 async function photoSize(blob) {
     let url = '';
@@ -152,7 +163,7 @@ export async function photoSource(blob) {
  * 원본 canvas → 영역을 잘라 긴 변 1000~1600 으로 맞춘 흑백·대비 올린 canvas(인식용). 다 쓰면 releaseCanvas.
  * area = { x0, x1, y0, y1 } 비율(0~1, 기본 전체). 이상한 값은 0~1 로 자르고, 너무 좁으면(5% 미만) 전체.
  */
-export function ocrView(src, area = null, { lines = false } = {}) {
+export function ocrView(src, area = null, { lines = false, minLong = 0, maxLong = 0, angle = 0, maxGray = false } = {}) {
     const { x0 = 0, x1 = 1, y0 = 0, y1 = 1 } = area || {};   // null·빈칸 = 전체
     const W = src.width, H = src.height;
     const c = (v, d) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : d);
@@ -161,16 +172,41 @@ export function ocrView(src, area = null, { lines = false } = {}) {
     if (q - p < 0.05) { p = 0; q = 1; }
     const sx = Math.round(W * a), sy = Math.round(H * p);
     const sw = Math.max(1, Math.round(W * b) - sx), sh = Math.max(1, Math.round(H * q) - sy);
-    const k = ocrScale(sw, sh);
+    const long = Math.max(sw, sh);
+    const k = (minLong || maxLong) ? Math.min(Math.max(long, minLong || 1000), maxLong || 1600) / long : ocrScale(sw, sh);
     const cv = document.createElement('canvas');
     cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
     const g = cv.getContext('2d', { willReadFrequently: true });
-    g.drawImage(src, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    if (angle) {   // 기울기 바로 세우기(measureSkew 가 잰 각도의 반대로) — 모서리 빈 곳은 흰색
+        g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+        g.save(); g.translate(cv.width / 2, cv.height / 2); g.rotate(-angle * Math.PI / 180);
+        g.drawImage(src, sx, sy, sw, sh, -cv.width / 2, -cv.height / 2, cv.width, cv.height);
+        g.restore();
+    } else g.drawImage(src, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
     const im = g.getImageData(0, 0, cv.width, cv.height);
+    if (maxGray) maxChannel(im.data);
     enhanceGray(im.data);
     if (lines) eraseLines(im.data, cv.width, cv.height);
     g.putImageData(im, 0, 0);
     return cv;
+}
+/**
+ * 색 칸을 밝게(RGBA 제자리) — 세 색 중 가장 밝은 값으로 회색을 만든다. 라벨의 파란 반전 칸(흰 글씨 '받는분'·'보내는분')·노란 딱지·빨간 안내 글이
+ * 밝아져 옆 검은 글씨(이름·번호)를 가리지 않는다. 검은 글씨는 세 값이 다 낮아 그대로 검다.
+ */
+export function maxChannel(px) {
+    for (let i = 0; i + 3 < px.length; i += 4) { const m = Math.max(px[i], px[i + 1], px[i + 2]); px[i] = px[i + 1] = px[i + 2] = m; }
+}
+/** 원본 canvas 의 영역 → 글자 줄 기울기(도, lib/ocr-layout.js skewAngle). 작게(긴 변 800) 줄여 잰다. 못 재면 0 */
+export function measureSkew(src, area = null) {
+    let v = null;
+    try {
+        v = ocrView(src, area, { minLong: 800, maxLong: 800 });
+        const g = v.getContext('2d', { willReadFrequently: true });
+        const px = g.getImageData(0, 0, v.width, v.height).data;
+        return skewAngle(darkPoints(px, v.width, v.height, { paper: true }), v.width, v.height);
+    } catch (e) { return 0; }
+    finally { releaseCanvas(v); }
 }
 /**
  * 표 칸 선 지우기(반품서 — 2026-12-11 합성 반품서에서 선 옆 한 자리 수량이 통째로 빠졌다). 회색(enhanceGray 뒤) RGBA 를 그 자리에서 고친다.

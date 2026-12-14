@@ -6,9 +6,9 @@
 //   저장: ReturnParcels/{parcelIdOf(송장)}(js/lib/return-intake.js) — runTransaction 으로 '없을 때만 만들기'(같은 송장 두 번 못 넣음).
 //     연결이 없으면 transaction 이 안 되므로 '연결 필요'로 멈춘다(대기열에 쌓지 않음 — 중복 검사를 서버에서 해야 해서).
 //   송장을 넣으면 먼저 오늘 목록·서버 문서로 '이미 기록됨(날짜·박스)'을 알리고 멈춘다.
-//   사진: 파일 칸에서 받은 Blob → 원본 canvas(js/ocr-engine.js photoSource, 긴 변 2400 까지) → 판마다 영역 canvas(ocrView) → 인식
+//   사진: 파일 칸에서 받은 Blob → 원본 canvas(js/ocr-engine.js photoSource, 긴 변 3200 까지) → 판마다 영역 canvas(ocrView) → 인식
 //     → canvas 비움·파일 칸 비움. 어디에도 보내지 않는다.
-//     넣을 번호는 '원운송장번호'(2026-12-11 실사) — 최대 3판(readLabel 위 설명). 원운송장을 못 찾으면 자동으로 넣지 않고 후보 단추만.
+//     넣을 번호는 '원운송장번호'(2026-12-11 실사) — 최대 3판(readLabel 위 설명). 원운송장 라벨 글자를 못 찾으면 라벨 오른쪽에 두 번 찍힌 번호로 짐작(guessOrig, 꼭 확인 안내), 그것도 없으면 후보 단추만.
 //   상품: 1차 = [반품서 찍기](교환반품서 사진 → 상품코드·수량, readSlip) — 상품 DB 에 있는 코드만 s 'ocr' 줄로(자동 저장 없음, 줄마다 확인·±·빼기).
 //     반품서가 없거나 못 읽은 줄은 바코드 스캔·검색(대체 길). 같은 코드가 이미 있으면 더하지 않고 반품서 수량으로 덮는다(이중 입력 방지).
 //     사람이 ±·✕ 로 고친 줄은 반품서를 다시 찍어도 덮지 않는다. 반품서 줄에 같은 코드 바코드를 찍으면 수량은 그대로(확인만). 읽는 동안 저장 막음.
@@ -26,11 +26,12 @@ import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import {
-    normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, pickWaybill, parseSender, normSender, parseSlipLines, mergeSlip, applySlip,
+    normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, guessOrig, pickWaybill, parseSender, normSender, parseSlipLines, mergeSlip, applySlip,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
     groupByBox, dayTotals, itemText, exportAoa, exportFileName, ITEMS_MAX
-} from './lib/return-intake.js?v=150d80dd2cd7-4d08ef5e';
-import { recognize, photoSource, ocrView, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=d50f6c495f9e-5960f649';
+} from './lib/return-intake.js?v=d4f38b806220-aaf5d45c';
+import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=248154dbb1a9-4f514df6';
+import { labelRoi, subArea } from './lib/ocr-layout.js?v=6c051cb3034a-f6a5a6d6';
 import {
     doc, getDoc, getDocs, deleteDoc, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -190,21 +191,32 @@ function onShot() {
     $('ri-file').value = '';
     $('ri-file').click();
 }
-// 라벨 읽기 판(2026-12-11 실사 뒤) — 최대 3판. 넣을 번호는 '원운송장번호'(라벨 오른쪽 작은 글씨)이고 메인 송장번호가 아니다.
-//   ⓐ 전체(psm 11 — 흩어진 글자: 합성 라벨 3종에서 psm 3 은 오른쪽 칸을 놓치거나 통째로 빈 글자, psm 6 은 보내는분에 옆 칸 글자가 붙었다) → 송장 후보·보내는분 ⓑ 원운송장을 못 찾으면 오른쪽 영역 확대 → 후보 합치기 ⓒ 보내는분을 못 찾았으면 왼쪽~가운데 확대.
-//   영역은 원본 비율(js/ocr-engine.js ocrView). 판마다 [새 건]·[수정]이 눌렸는지(parcelSeq) 보고, 바뀌었으면 남은 판은 건너뛴다.
-const PASS_RIGHT = { x0: 0.45, x1: 1 };
-const PASS_LEFT = { x0: 0, x1: 0.65 };
+// 라벨 읽기 판(2026-12-11 실사 → 2026-12-14 실사 다시) — 최대 3판. 넣을 번호는 '원운송장번호'(라벨 오른쪽 작은 글씨)이고 메인 송장번호가 아니다.
+//   12/14 실사: 세로로 찍은 사진에서 라벨은 가운데 1/3 쯤이고 1~2도 기울어 있다 → 송장·이름을 하나도 못 읽었다.
+//   원인 ① 기울기 — 1도만 기울어도 인식이 작은 글씨 줄을 통째로 놓친다 → 판마다 기울기를 재서 바로 세운다(ocr-engine measureSkew·ocrView angle)
+//        ② 전체를 줄여 읽어 작은 글씨가 뭉갬 → 첫 판 낱말 자리로 라벨 영역을 잡아(lib/ocr-layout.js labelRoi) 2·3판은 그 안만 확대
+//        ③ '보내는분' 칸이 파란 바탕 흰 글씨 → 회색을 세 색 중 밝은 값으로(maxGray) 만들어 파란 칸을 지우고, 이름은 휴대폰 번호 앞 글자로(parseSender ②)
+//   ⓐ 전체(psm 11 — 흩어진 글자) → 송장 후보·보내는분·라벨 영역 ⓑ 원운송장을 못 찾으면 라벨 오른쪽 확대 → 후보 합치기 ⓒ 보내는분을 못 찾았으면 라벨 왼쪽 확대.
+//   라벨 영역을 못 잡으면 세로 사진은 가운데(LABEL_GUESS), 가로 사진은 전체. 판마다 [새 건]·[수정]이 눌렸는지(parcelSeq) 보고, 바뀌었으면 남은 판은 건너뛴다.
+const PART_RIGHT = { x0: 0.45, x1: 1 };
+const PART_LEFT = { x0: 0, x1: 0.65 };
+const LABEL_GUESS = { x0: 0, x1: 1, y0: 0.2, y1: 0.85 };
 const PSM_ALL = '11';
-const PSM_RIGHT = '6';
-const PSM_LEFT = '6';
+const PSM_RETRY = '3';   // 오른쪽 판에서 번호를 하나도 못 읽었을 때 한 번 더
+const PSM_PART = '6';   // 확대 판 — 3 과 견준 실사 모양 가짜 라벨 8가지에서 6 이 원운송장을 더 잘 읽었다(12/14)
 const PASS_N = 3;
+const LABEL_VIEW = { maxGray: true, skew: true };
+const ZOOM_VIEW = { maxGray: true, skew: true };   // 억지로 키워 그리지 않는다(원본 화소 이상은 흐려질 뿐 — 12/14 시험)
+// 한 판 읽기. viewOpt.skew = 기울기를 재서 바로 세움 · viewOpt.words = 낱말 자리도 받음(→ {text, words, w, h})
 async function readPass(src, area, psm, tag, n, mySeq, onProg, say = setOcrMsg, what = '글자 읽는 중', viewOpt = {}) {
     if (mySeq === parcelSeq && ocrReady('kor+eng')) say(`${what}… (${n}/${PASS_N})`);
+    const { skew = false, words = false, ...opt } = viewOpt || {};
     let view = null;
     try {
-        view = ocrView(src, area, viewOpt);
-        return await recognize(view, { lang: 'kor+eng', psm, onProg, tag });
+        const angle = skew ? measureSkew(src, area) : 0;
+        view = ocrView(src, area, { ...opt, angle });
+        const r = await recognize(view, { lang: 'kor+eng', psm, onProg, tag, words });
+        return words ? { ...r, w: view.width, h: view.height } : r;
     } finally { releaseCanvas(view); view = null; }
 }
 async function readLabel(file) {
@@ -224,17 +236,26 @@ async function readLabel(file) {
         const onProg = (m) => {
             if (mySeq === parcelSeq && m && typeof m.progress === 'number' && /load|init/i.test(m.status || '')) setOcrMsg(`글자 인식 도구 받는 중(처음 한 번)… ${Math.round(m.progress * 100)}%`);
         };
-        let text = await readPass(src, null, PSM_ALL, 'all', 1, mySeq, onProg);
-        wbs = parseWaybill(text);
-        sender = parseSender(text);
-        text = '';
+        const r1 = await readPass(src, null, PSM_ALL, 'all', 1, mySeq, onProg, setOcrMsg, '글자 읽는 중', { ...LABEL_VIEW, words: true });
+        wbs = parseWaybill(r1.text);
+        sender = parseSender(r1.text);
+        const roi = labelRoi(r1.words, r1.w, r1.h) || (src.height > src.width * 1.15 ? LABEL_GUESS : null);
+        r1.text = ''; r1.words = [];
         if (!wbs.some(x => x.orig) && mySeq === parcelSeq) {
-            let t2 = await readPass(src, PASS_RIGHT, PSM_RIGHT, 'right', 2, mySeq, onProg);
-            wbs = mergeWaybill(wbs, parseWaybill(t2));
+            const ra = subArea(roi, PART_RIGHT);
+            let t2 = await readPass(src, ra, PSM_PART, 'right', 2, mySeq, onProg, setOcrMsg, '글자 읽는 중', ZOOM_VIEW);
+            let r2 = parseWaybill(t2);
             t2 = '';
+            // 번호를 하나도 못 읽었으면 같은 자리를 쪽 나누기만 바꿔(psm 3) 한 번 더 — 바코드 옆 줄을 6 은 통째로 놓칠 때가 있다(12/14 시험)
+            if (!r2.length && mySeq === parcelSeq) {
+                t2 = await readPass(src, ra, PSM_RETRY, 'right2', 2, mySeq, onProg, setOcrMsg, '글자 읽는 중', ZOOM_VIEW);
+                r2 = parseWaybill(t2);
+                t2 = '';
+            }
+            wbs = mergeWaybill(wbs, guessOrig(r2, wbs));   // 작은 라벨 글자를 못 읽어도 오른쪽에 두 번 찍힌 번호로 짐작
         }
         if (!sender && mySeq === parcelSeq) {
-            let t3 = await readPass(src, PASS_LEFT, PSM_LEFT, 'left', 3, mySeq, onProg);
+            let t3 = await readPass(src, subArea(roi, PART_LEFT), PSM_PART, 'left', 3, mySeq, onProg, setOcrMsg, '글자 읽는 중', ZOOM_VIEW);
             sender = parseSender(t3);
             t3 = '';
         }
@@ -258,7 +279,8 @@ async function readLabel(file) {
     const pk = pickWaybill(wbs);
     if (pk.auto) {
         setWb(pk.auto.wb, { check: true });
-        setOcrMsg(`원운송장번호 ${pk.auto.fixed ? '(헷갈리는 글자 보정) ' : ''}읽음 — 라벨과 같은지 확인하세요. 다르면 고쳐 주세요.`);
+        setOcrMsg(pk.auto.guess ? `원운송장번호로 보이는 번호 읽음${pk.auto.fixed ? '(헷갈리는 글자 보정)' : ''} — 라벨 오른쪽 원운송장번호와 같은지 꼭 확인하세요.`
+            : `원운송장번호 ${pk.auto.fixed ? '(헷갈리는 글자 보정) ' : ''}읽음 — 라벨과 같은지 확인하세요. 다르면 고쳐 주세요.`);
         buzz();
     } else if (pk.list.length) {
         cur.wbCands = pk.list;
@@ -277,7 +299,7 @@ async function readLabel(file) {
 const SLIP_PSM = '6';
 const SLIP_TOP = { y0: 0, y1: 0.55 };
 const SLIP_BOTTOM = { y0: 0.45, y1: 1 };
-const SLIP_VIEW = { lines: true };
+const SLIP_VIEW = { lines: true, skew: true };   // 반품서도 기울기 바로 세우기(2026-12-14 — 라벨과 같은 까닭)
 const slipFixed = new Set();   // 이 건에서 반품서 보정으로 넣은 코드(표시만 — 저장하지 않음)
 const handEdited = new Set();  // 이 건에서 사람이 ±·✕ 로 고친 코드 — 반품서를 다시 찍어도 덮지 않는다(2026-12-11 리뷰)
 const setSlipMsg = (text) => { $('ri-slip-msg').textContent = text || ''; };
