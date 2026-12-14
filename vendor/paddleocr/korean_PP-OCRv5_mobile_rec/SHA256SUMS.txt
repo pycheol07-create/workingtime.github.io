@@ -1,0 +1,8 @@
+# vendor/paddleocr/korean_PP-OCRv5_mobile_rec — 교환반품 입고 스캔 이름 줄 인식(js/paddle-engine.js)용 PaddleOCR 한국어 인식 모델(2026-12-14).
+# 출처 = Hugging Face PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx(inference.onnx 의 sha256 이 저장소 LFS oid 와 같음을 확인). 파일은 고치지 않고 그대로 복사했다.
+#   inference.onnx  입력 x float32 [N,3,48,W] → 출력 [N, W/8, 11947](blank + 사전 11945 + 공백)
+#   inference.yml   글자 사전(character_dict 11945개). 줄바꿈은 LF 그대로 — 바꾸면 sha256 이 달라져 화면이 이 모델을 끈다
+# 바꿀 때: 이 표와 js/lib/paddle-rec.js 의 REC_FILES(sha256·크기)를 같이 바꾼다(tests/paddle-rec.test.js 가 대조).
+# 확인: (bash) cd vendor/paddleocr/korean_PP-OCRv5_mobile_rec && sha256sum -c SHA256SUMS.txt
+92f0b7785e64fc9090106a241cf4c1eb97472824558272751b88a2a4476d3a08 *inference.onnx
+f757fa1c40e99edcf27e9cce879b93eb2a51fa46f5ef39095689b8c37dd75998 *inference.yml

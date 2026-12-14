@@ -6,7 +6,7 @@
 //   · 글자 자료 묶음(lang)마다 worker 하나('kor+eng', 'eng'). 처음 부를 때 만들고 이 화면 동안 다시 쓴다. stopOcr() 로 모두 끝낸다.
 //   · recognize(canvas, { lang, whitelist, psm }) — 부를 때마다 쓸 글자(whitelist, '' = 제한 없음)·쪽 나누기(psm)를 다시 정한다.
 import { ocrScale, enhanceGray } from './lib/box-check.js?v=9ea481795e93-c7b970d6';
-import { darkPoints, skewAngle } from './lib/ocr-layout.js?v=aa22a9a73b49-5323aa2d';
+import { darkPoints, skewAngle } from './lib/ocr-layout.js?v=d9d5bf623cc5-84192587';
 
 const TESS_BASE = new URL('../vendor/tesseract/', import.meta.url).href;
 const TESS_SRC = TESS_BASE + 'tesseract.min.js';

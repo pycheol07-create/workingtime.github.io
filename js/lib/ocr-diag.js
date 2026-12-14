@@ -109,10 +109,10 @@ export function countText(text) {
 }
 
 const yn = (b) => (b ? '있음' : '없음');
-/** 판 하나 진단 → 글(사람이 복사해 넘김). p = {n, tag, psm, w, h, angle, conf, text} */
+/** 판 하나 진단 → 글(사람이 복사해 넘김). p = {n, tag, psm, w, h, angle, conf, text, eng?} — eng 'paddle' = PaddleOCR 한 줄 판(쪽 나누기 없음, conf 0~100) */
 export function passReport(p, kind = 'label') {
     const c = countText(p.text);
-    const head = `[${p.n}판 ${p.tag} psm${p.psm}] ${p.w}x${p.h} 기울기 ${Number(p.angle || 0).toFixed(1)}°${p.conf != null ? ` 확신 ${Math.round(p.conf)}` : ''}`;
+    const head = `[${p.n}판 ${p.tag} ${p.eng === 'paddle' ? 'paddle' : 'psm' + p.psm}] ${p.w}x${p.h} 기울기 ${Number(p.angle || 0).toFixed(1)}°${p.conf != null ? ` 확신 ${Math.round(p.conf)}` : ''}`;
     const base = `글자 ${c.chars}(한글 ${c.hangul}·숫자 ${c.digits}) 줄 ${c.lines}`;
     const what = kind === 'slip'
         ? `상품코드칸 ${yn(c.codeLabel)} · 수량칸 ${yn(c.qtyLabel)} · S코드 모양 ${c.codeS} · 5로 시작 ${c.code5}`

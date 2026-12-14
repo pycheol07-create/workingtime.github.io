@@ -199,6 +199,23 @@ export function lineScaleLong(area, srcW, srcH, { target = 48, maxK = 2.5, maxLo
     const k = Math.min(maxK, Math.max(1, target / lhPx));
     return Math.max(1, Math.min(maxLong, Math.round(Math.max(w, h) * k)));
 }
+/**
+ * 판 그림(W×H 픽셀 — 원본의 parentArea 를 잘라 angle 도만큼 바로 세운 그림, ocrView)의 상자 → 원본 비율 영역 { x0, x1, y0, y1, lh }.
+ *   senderLines 의 되돌리기(가운데 축으로 +angle)와 subArea 를 합친 것(2026-12-14 — 누르기 판의 줄 상자를 PaddleOCR 한 줄로 다시 읽으려고).
+ *   padY = 위아래로 상자 높이의 몇 배 더. lh = 상자 높이(원본 높이 비율, lineScaleLong 에 넘김). 상자가 이상하면 null.
+ */
+export function viewToArea(box, W, H, angle = 0, parentArea = null, { padY = 0 } = {}) {
+    if (!box || !(W > 0) || !(H > 0) || ![box.x0, box.x1, box.y0, box.y1].every(Number.isFinite) || !(box.x1 > box.x0) || !(box.y1 > box.y0)) return null;
+    const a = (Number(angle) || 0) * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+    const back = (x, y) => { const dx = x - W / 2, dy = y - H / 2; return [(dx * cos - dy * sin + W / 2) / W, (dx * sin + dy * cos + H / 2) / H]; };
+    const pts = [back(box.x0, box.y0), back(box.x1, box.y0), back(box.x0, box.y1), back(box.x1, box.y1)];
+    const cl = (v) => Math.min(1, Math.max(0, v));
+    const lh = (box.y1 - box.y0) / H, pad = lh * (Number(padY) || 0);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const part = { x0: cl(Math.min(...xs)), x1: cl(Math.max(...xs)), y0: cl(Math.min(...ys) - pad), y1: cl(Math.max(...ys) + pad) };
+    const A = parentArea || { x0: 0, x1: 1, y0: 0, y1: 1 };
+    return { ...subArea(A, part), lh: Math.round(lh * (A.y1 - A.y0) * 10000) / 10000 };
+}
 /** 영역(비율) 안의 일부(그 영역에 대한 비율) → 사진 전체에 대한 비율 */
 export function subArea(a, part) {
     const A = a || { x0: 0, x1: 1, y0: 0, y1: 1 }, P = part || {};

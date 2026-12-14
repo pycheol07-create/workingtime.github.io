@@ -30,9 +30,11 @@ import {
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
     groupByBox, dayTotals, itemText, exportAoa, exportFileName, ITEMS_MAX
 } from './lib/return-intake.js?v=07a6e08a546b-52ec2f06';
-import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=030caf9d70c5-83a247db';
-import { labelRoi, subArea, senderLines, lineScaleLong, wordLines, medianLineH } from './lib/ocr-layout.js?v=aa22a9a73b49-5323aa2d';
-import { passReport, areaText, errKind } from './lib/ocr-diag.js?v=19a323dfac9f-c5287fd3';
+import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=cfca843d291e-83a247db';
+import { labelRoi, subArea, senderLines, lineScaleLong, wordLines, medianLineH, viewToArea, LINE_PAD } from './lib/ocr-layout.js?v=d9d5bf623cc5-84192587';
+import { preloadRec, waitRec, recEnabled, recReady, readRecLine, stopRec, recStored, recDiag, recMB, REC_WAIT_MS, REC_LINE_WAIT_MS } from './paddle-engine.js?v=681d494a087b-75b67c5e';
+import { nameConf, nameMinConf, shouldSwapName, recGood, pickLineName } from './lib/paddle-rec.js?v=9b31d928e173-2b8f7efd';
+import { passReport, areaText, errKind } from './lib/ocr-diag.js?v=cce6bcc350be-618cd3db';
 import {
     doc, getDoc, getDocs, deleteDoc, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -257,6 +259,18 @@ async function readPass(src, area, psm, tag, n, mySeq, onProg, say = setOcrMsg, 
         return words ? { ...r, w: view.width, h: view.height, angle } : r;
     } finally { releaseCanvas(view); view = null; }
 }
+// PaddleOCR 한 줄 판(2026-12-14, js/paddle-engine.js) — 이름 줄 다시 읽기·이름 자리 누르기에서 tesseract 한 줄 판보다 먼저.
+//   pick = 읽은 글자 → 이름(nameFromLine·nameFromTap). → { name, conf, min } — conf = 이름 글자 확률 평균, min = 가장 낮은 글자 확률(0~1, lib/paddle-rec.js).
+//   고르는 규칙은 lib/paddle-rec.js pickLineName(믿을 만하면 paddle → 아니면 tesseract → 둘 다 못 읽으면 낮은 확률 paddle). 글자는 진단 모양으로만.
+async function readRecPass(src, area, angle, tag, n, mySeq, say, what, pick) {
+    if (say && mySeq === parcelSeq) say(`${what}… (${n}/${PASS_N})`);
+    const log = diagLog;
+    const r = await readRecLine(src, area, { angle, maxGray: true, tag });
+    if (log) log.push({ n, tag, eng: 'paddle', psm: '', w: r.w, h: r.h, angle, conf: r.conf * 100, text: r.text });
+    const name = pick(r.text);
+    return { name, conf: name ? nameConf(r.chars, name) : 0, min: name ? nameMinConf(r.chars, name) : 0 };
+}
+const SRC_TEXT = { paddle: 'paddle', tesseract: 'tesseract', 'paddle-low': 'paddle-낮음' };
 // ───────── ① 사진에서 이름 자리 누르기(2026-12-14) ─────────
 // 라벨 읽기가 끝나면 원본에서 라벨 영역만(원본 해상도, 회전 없이) 새 canvas 로 옮겨 화면에 둔다 — 원본 전체(약 30MB)는 지금처럼 바로 버린다.
 //   사람이 이름 위를 누르면 그 둘레(라벨 폭 ±25%, 줄 높이 ×5)를 크게 잘라 psm 6 + 낱말 자리로 읽고, 누른 높이에 가장 가까운 줄에서 이름을 고른다
@@ -266,6 +280,8 @@ const PEEK_MS = 3 * 60 * 1000;
 const PEEK_X = 0.25;    // 누른 자리 좌우로 라벨 폭의 몇
 const PEEK_LINES = 5;   // 위아래로 줄 높이 몇 개만큼
 const PSM_TAP = '6';
+const TAP_REC_MAX = 2;  // PaddleOCR 로 다시 읽을 가까운 줄 수(2026-12-14)
+const TAP_BAND = 0.8;   // 줄을 못 찾았을 때 누른 높이 ± 줄 높이의 몇 배를 PaddleOCR 로
 let peek = null;        // { cv, seq, angle, lh, timer }
 const setPeekMsg = (t) => { const m = $('ri-peek-msg'); if (m) m.textContent = t || ''; };
 function hidePeekUi() {
@@ -329,7 +345,7 @@ async function onPeekTap(e) {
     setOcrButtons(true);
     setPeekMsg('이름 자리 읽는 중…');
     diagLog = diagOn() ? [] : null;
-    let name = '', nLines = 0, failed = false;
+    let name = '', nLines = 0, failed = false, from = '';
     try {
         if (pk.angle == null) pk.angle = measureSkew(pk.cv, null);   // 이름을 바로 읽은 건은 라벨 사진을 남길 때 기울기를 재지 않았다
         const L = lineScaleLong(area, pk.cv.width, pk.cv.height);
@@ -342,7 +358,27 @@ async function onPeekTap(e) {
         const dist = (l) => Math.abs((l.y0 + l.y1) / 2 - ty);
         const lines = all.filter(l => dist(l) <= Math.max(lhV * 1.2, 8)).sort((a, b) => dist(a) - dist(b));
         nLines = lines.length;
-        for (const ln of lines) { name = nameFromTap(ln.text); if (name) break; }
+        // 줄 자리는 위 tesseract 낱말로 찾고, 가까운 줄(TAP_REC_MAX 개)은 PaddleOCR 한 줄로 먼저 읽는다(2026-12-14 — 고르는 기준은 이름 줄 다시 읽기와 같음)
+        //   tesseract 가 줄을 하나도 못 찾으면 누른 높이 ± 줄 높이 TAP_BAND 배 띠를 PaddleOCR 로
+        const live = () => mySeq === parcelSeq && peek === pk;
+        const recOk = recEnabled() && await waitRec(REC_WAIT_MS, (pct) => setPeekMsg(`이름 인식 도구 받는 중… ${pct}%`), () => !live());
+        const rs = [];
+        const recTap = async (la) => {
+            try { return await readRecPass(pk.cv, la, pk.angle, 'tap-line', 2, mySeq, null, '', nameFromTap); }
+            catch (e) { console.warn('[교환반품 입고] 이름 자리(paddle) 읽기 실패:', e && e.message); return null; }
+        };
+        for (let i = 0; i < lines.length; i++) {
+            const x = { p: null, t: nameFromTap(lines[i].text) };
+            const la = recOk && i < TAP_REC_MAX && live() ? viewToArea(lines[i], r.w, r.h, pk.angle, area, { padY: LINE_PAD }) : null;
+            if (la) x.p = await recTap(la);
+            rs.push(x);
+            if (['paddle', 'tesseract'].includes(pickLineName(rs).src)) break;
+        }
+        if (!all.length && recOk && live()) {
+            const lhF = pk.lh / pk.cv.height;
+            rs.push({ p: await recTap({ x0: area.x0, x1: area.x1, y0: Math.max(0, fy - lhF * TAP_BAND), y1: Math.min(1, fy + lhF * TAP_BAND), lh: lhF }), t: '' });
+        }
+        ({ name, src: from } = pickLineName(rs));
         if (!name && !all.length) name = nameFromTap(r.text);   // 낱말 자리가 없을 때만(시험 엔진 등)
     } catch (err) {
         console.warn('[교환반품 입고] 이름 자리 읽기 실패:', err && err.message);
@@ -354,7 +390,8 @@ async function onPeekTap(e) {
     const log = diagLog;
     diagLog = null;
     if (log && $('ri-diag-text') && !$('ri-diag').hidden) {
-        $('ri-diag-text').value += '\n\n' + ['이름 자리 누름 진단', `결과: 이름 ${name ? '읽음' : '없음'}${failed ? ' · 실패' : ''} · 줄 ${nLines}`, ...log.map(p => passReport(p, 'label'))].join('\n');
+        $('ri-diag-text').value += '\n\n' + ['이름 자리 누름 진단', `결과: 이름 ${name ? '읽음' : '없음'}${name && SRC_TEXT[from] ? `(${SRC_TEXT[from]})` : ''}${failed ? ' · 실패' : ''} · 줄 ${nLines}`,
+            recDiag(), ...log.map(p => passReport(p, 'label'))].join('\n');
     }
     if (mySeq !== parcelSeq || peek !== pk) return;   // 읽는 사이 [새 건]·[수정]·다른 사진 — 버린다
     if (name) {
@@ -373,8 +410,13 @@ async function readLabel(file) {
     cur.wbCands = []; renderWbCands();
     // 인식 도구(약 9MB)는 화면을 열 때 받지 않고 처음 누를 때 받는다(저사양 폰·데이터 아끼기, 2026-12-11 리뷰)
     setOcrMsg(ocrReady('kor+eng') ? '글자 읽는 중…' : '글자 인식 도구를 처음 한 번 받습니다(약 9MB, 이 기기에 저장 — 다음부터는 빠름)…');
+    // 이름 인식 도구(PaddleOCR, 2026-12-14)도 같이 받기 시작한다(기다리지 않음). 저장분이 없을 때만 진행 문구 뒤에 '처음 한 번' 안내를 붙인다
+    let recNote = '';
+    const say = (t) => setOcrMsg(recNote && t ? `${t} · ${recNote}` : t);
+    preloadRec();
+    if (recEnabled()) recStored().then((ok) => { if (!ok && ocrBusy && mySeq === parcelSeq) recNote = `이름 인식 도구도 처음 한 번 받습니다(약 ${recMB()}MB · 와이파이 권장 · 이 기기에 저장)`; });
     let src = null;
-    let wbs = [], sender = '', failed = false;
+    let wbs = [], sender = '', failed = false, nameFrom = '';
     let peekArea = null, peekAngle = 0, peekLh = 0;   // ① 이름 자리 누르기에 넘길 라벨 영역·각도·줄 높이(원본 픽셀)
     diagLog = diagOn() ? [] : null;
     const dh = [];   // 진단 머리 줄
@@ -384,29 +426,32 @@ async function readLabel(file) {
         file = null;
         $('ri-file').value = '';   // 사진은 canvas 로 옮긴 뒤 바로 놓는다
         const onProg = (m) => {
-            if (mySeq === parcelSeq && m && typeof m.progress === 'number' && /load|init/i.test(m.status || '')) setOcrMsg(`글자 인식 도구 받는 중(처음 한 번)… ${Math.round(m.progress * 100)}%`);
+            if (mySeq === parcelSeq && m && typeof m.progress === 'number' && /load|init/i.test(m.status || '')) say(`글자 인식 도구 받는 중(처음 한 번)… ${Math.round(m.progress * 100)}%`);
         };
-        const r1 = await readPass(src, null, PSM_ALL, 'all', 1, mySeq, onProg, setOcrMsg, '글자 읽는 중', { ...LABEL_VIEW, words: true });
+        const r1 = await readPass(src, null, PSM_ALL, 'all', 1, mySeq, onProg, say, '글자 읽는 중', { ...LABEL_VIEW, words: true });
         wbs = parseWaybill(r1.text);
         sender = parseSender(r1.text);
+        if (sender) nameFrom = '1판';
         const roi0 = labelRoi(r1.words, r1.w, r1.h);
         const roi = roi0 || (src.height > src.width * 1.15 ? LABEL_GUESS : null);
         dh.push(`라벨 영역: ${roi0 ? '찾음 ' + areaText(roi0) : (roi ? '못 찾음 → 가운데 짐작 ' + areaText(roi) : '못 찾음 → 전체')} · 1판 낱말 ${r1.words.length}개 · 1판 후 이름 ${sender ? '읽음' : '없음'} · 송장 후보 ${wbs.length}(원운송장 ${wbs.filter(x => x.orig).length})`);
         const lines = sender ? [] : senderLines(r1.words, r1.w, r1.h, { angle: r1.angle, roi: roi0 || roi, max: LINE_MAX });
+        // 1판에서 이름을 읽었어도 이름 인식 도구(PaddleOCR)가 이미 준비돼 있으면(기다리지 않음) 첫 이름 줄을 한 번 확인한다(2026-12-14)
+        const chk = sender && recReady() ? senderLines(r1.words, r1.w, r1.h, { angle: r1.angle, roi: roi0 || roi, max: 1 }) : [];
         // 줄을 바로 세울 각도는 라벨 영역에서 다시 잰다 — 사진 전체로 잰 값은 1% 규칙으로 0 이 되기 쉽다(1도면 긴 줄 끝이 줄 높이만큼 어긋남, 12/14 계획 점검)
-        const lineAngle = lines.length ? (roi ? measureSkew(src, roi) : (r1.angle || 0)) : null;   // 줄 판이 없으면 재지 않는다(누를 때 잰다)
+        const lineAngle = (lines.length || chk.length) ? (roi ? measureSkew(src, roi) : (r1.angle || 0)) : null;   // 줄 판이 없으면 재지 않는다(누를 때 잰다)
         peekArea = roi; peekAngle = lineAngle;
         peekLh = Math.round(medianLineH(r1.words) * src.width / Math.max(1, r1.w));
         dh.push(`이름 줄 후보 ${lines.length}(${lines.map(x => x.kind).join(',') || '없음'}) · 줄 기울기 ${lineAngle == null ? '안 잼' : lineAngle + '도'}`);
         r1.text = ''; r1.words = [];
         if (!wbs.some(x => x.orig) && mySeq === parcelSeq) {
             const ra = subArea(roi, PART_RIGHT);
-            let t2 = await readPass(src, ra, PSM_PART, 'right', 2, mySeq, onProg, setOcrMsg, '글자 읽는 중', ZOOM_VIEW);
+            let t2 = await readPass(src, ra, PSM_PART, 'right', 2, mySeq, onProg, say, '글자 읽는 중', ZOOM_VIEW);
             let r2 = parseWaybill(t2);
             t2 = '';
             // 번호를 하나도 못 읽었으면 같은 자리를 쪽 나누기만 바꿔(psm 3) 한 번 더 — 바코드 옆 줄을 6 은 통째로 놓칠 때가 있다(12/14 시험)
             if (!r2.length && mySeq === parcelSeq) {
-                t2 = await readPass(src, ra, PSM_RETRY, 'right2', 2, mySeq, onProg, setOcrMsg, '글자 읽는 중', ZOOM_VIEW);
+                t2 = await readPass(src, ra, PSM_RETRY, 'right2', 2, mySeq, onProg, say, '글자 읽는 중', ZOOM_VIEW);
                 r2 = parseWaybill(t2);
                 t2 = '';
             }
@@ -415,26 +460,61 @@ async function readLabel(file) {
         // ② 이름 줄만 크게 다시 읽기(2026-12-14) — 첫 판에서 가린 휴대폰 번호·'보내는' 글자가 보인 줄을 원본 해상도로 잘라 한 줄(psm 7)로.
         //   이름 글자가 작아 첫 판·왼쪽 판이 뭉갠다. 번호(숫자)는 이름보다 잘 읽혀 줄 자리를 알려 준다
         // 줄 판이 실패해도(시간 초과 등) 앞 판에서 읽은 송장은 그대로 — 따로 잡는다(12/14 리뷰)
-        try {
-        for (const ln of (sender ? [] : lines)) {
-            if (sender || mySeq !== parcelSeq) break;
-            const L = lineScaleLong(ln, src.width, src.height);
-            let tl = await readPass(src, ln, PSM_LINE, 'line', 3, mySeq, onProg, setOcrMsg, '이름 다시 읽는 중',
-                { maxGray: true, angle: lineAngle, minLong: L, maxLong: L, minSpan: 0.005 });
-            sender = nameFromLine(tl);
-            tl = '';
-            if (sender) dh.push(`이름 줄 다시 읽기: 읽음(${ln.kind})`);
+        //   2026-12-14 PaddleOCR: 줄마다 PaddleOCR 한 줄(이름 글자 확률 ≥ 기준이면 그 이름) → 아니면 지금처럼 tesseract 한 줄(psm 7).
+        //   그다음 왼쪽 판, 왼쪽 판도 못 읽으면 낮은 확률 PaddleOCR 이름(후보로만 들고 있다가 — 12/14 리뷰).
+        //   이름 인식 도구가 아직 받는 중이면 REC_LINE_WAIT_MS(짧게)만 기다린다 — 송장 칸이 이름 때문에 늦어지지 않게(12/14 리뷰)
+        // 1판 이름 확인 — 1판 psm 11 은 작은 이름 글자를 비슷한 글자로 잘못 읽기 쉽다. 맞는 이름을 틀린 이름으로 바꾸지 않게 엄격하게(lib/paddle-rec.js shouldSwapName:
+        //   모양(글자 수·* 자리)이 같고 다른 글자가 꼭 1개, 글자마다 확률 ≥ REC_SWAP_MIN — 빈 칸 채우기 기준보다 높다)
+        if (chk.length && mySeq === parcelSeq && recReady()) {
+            try {
+                const p = await readRecPass(src, chk[0], lineAngle, 'check', 3, mySeq, say, '이름 확인 중', nameFromLine);
+                const swap = !!p.name && shouldSwapName(sender, p);
+                if (swap) { sender = p.name; nameFrom = 'paddle 확인'; }
+                dh.push(`1판 이름 확인(paddle, ${chk[0].kind}): ${!p.name ? '이름 없음' : swap ? '바꿈' : normSender(p.name) === normSender(sender) ? '같음' : '모양 다름 또는 확률 낮음 — 그대로'}`);
+            } catch (e) { console.warn('[교환반품 입고] 1판 이름 확인(paddle) 실패:', e && e.message); dh.push(`1판 이름 확인 실패: ${errKind(e)}`); }
         }
-        if (!sender && lines.length) dh.push(`이름 줄 다시 읽기: 못 읽음(${lines.map(x => x.kind).join(',')})`);
+        const rs = [];
+        let ln0 = null;
+        try {
+        const recOk = !sender && lines.length && mySeq === parcelSeq && recEnabled()
+            ? await waitRec(REC_LINE_WAIT_MS, (pct) => { if (mySeq === parcelSeq) say(`이름 인식 도구 받는 중… ${pct}%`); }, () => mySeq !== parcelSeq) : false;
+        for (const ln of (sender ? [] : lines)) {
+            if (mySeq !== parcelSeq) break;
+            const x = { p: null, t: '' };
+            if (recOk) {
+                try { x.p = await readRecPass(src, ln, lineAngle, 'line', 3, mySeq, say, '이름 다시 읽는 중', nameFromLine); }
+                catch (e) { console.warn('[교환반품 입고] 이름 줄(paddle) 읽기 실패:', e && e.message); dh.push(`이름 줄 paddle 실패: ${errKind(e)}`); }
+            }
+            rs.push(x);
+            ln0 = ln;
+            if (!recGood(x.p) && mySeq === parcelSeq) {
+                const L = lineScaleLong(ln, src.width, src.height);
+                let tl = await readPass(src, ln, PSM_LINE, 'line', 3, mySeq, onProg, say, '이름 다시 읽는 중',
+                    { maxGray: true, angle: lineAngle, minLong: L, maxLong: L, minSpan: 0.005 });
+                x.t = nameFromLine(tl);
+                tl = '';
+            }
+            if (['paddle', 'tesseract'].includes(pickLineName(rs).src)) break;
+        }
         } catch (e) { console.warn('[교환반품 입고] 이름 줄 읽기 실패:', e && e.message); dh.push(`이름 줄 다시 읽기 실패: ${errKind(e)}`); }
+        let lowName = '';   // 확률 낮은 PaddleOCR 이름 — 왼쪽 판도 못 읽었을 때만 쓴다
+        if (!sender && lines.length) {
+            const pk1 = pickLineName(rs);   // tesseract 판이 실패해도 앞서 읽은 PaddleOCR 결과는 쓴다
+            if (pk1.src === 'paddle-low') { lowName = pk1.name; dh.push(`이름 줄 다시 읽기: 확률 낮은 이름만(${ln0 ? ln0.kind : '?'}) — 왼쪽 판 다음 후보`); }
+            else if (pk1.name) { sender = pk1.name; nameFrom = SRC_TEXT[pk1.src]; dh.push(`이름 줄 다시 읽기: 읽음(${ln0 ? ln0.kind : '?'} · ${SRC_TEXT[pk1.src]})`); }
+            else dh.push(`이름 줄 다시 읽기: 못 읽음(${lines.map(x => x.kind).join(',')})`);
+        }
+        dh.push(recDiag());
         if (!sender && mySeq === parcelSeq) {
             // 왼쪽 판도 실패해도(시간 초과 등) 앞 판에서 읽은 송장은 그대로(12/14 재리뷰 참고)
             try {
-                let t3 = await readPass(src, subArea(roi, PART_LEFT), PSM_PART, 'left', 3, mySeq, onProg, setOcrMsg, '글자 읽는 중', ZOOM_VIEW);
+                let t3 = await readPass(src, subArea(roi, PART_LEFT), PSM_PART, 'left', 3, mySeq, onProg, say, '글자 읽는 중', ZOOM_VIEW);
                 sender = parseSender(t3);
+                if (sender) nameFrom = '왼쪽 판';
                 t3 = '';
             } catch (e) { console.warn('[교환반품 입고] 왼쪽 판 실패:', e && e.message); dh.push(`왼쪽 판 실패: ${errKind(e)}`); }
         }
+        if (!sender && lowName) { sender = lowName; nameFrom = SRC_TEXT['paddle-low']; }
         // ① 사진은 라벨 부분만 화면에 잠깐 남겨 이름 자리를 누를 수 있게(저장·전송 없음, 3분·[새 건]·저장·다른 사진이면 비움)
         if (mySeq === parcelSeq && $('ri-peek')) {
             try { keepPeek(src, peekArea, peekAngle, peekLh, mySeq, !sender); }
@@ -454,7 +534,7 @@ async function readLabel(file) {
         ocrBusy = false;
         setOcrButtons(false);
     }
-    if (!failed) { const pk0 = pickWaybill(wbs); dh.push(`결과: 송장 ${pk0.auto ? (pk0.auto.guess ? '짐작 자동' : '자동') : (pk0.list.length ? `후보 ${pk0.list.length}개` : '없음')} · 이름 ${sender ? '읽음' : '없음'}`); }
+    if (!failed) { const pk0 = pickWaybill(wbs); dh.push(`결과: 송장 ${pk0.auto ? (pk0.auto.guess ? '짐작 자동' : '자동') : (pk0.list.length ? `후보 ${pk0.list.length}개` : '없음')} · 이름 ${sender ? `읽음(${nameFrom || '?'})` : '없음'}`); }
     showDiag('label', dh, mySeq !== parcelSeq);
     if (mySeq !== parcelSeq) return;   // 인식하는 사이 [새 건]·[수정] — 다른 건에 끼우지 않고 버린다
     if (sender && !$('ri-sender').value.trim()) { $('ri-sender').value = normSender(sender); emitState(); }
@@ -1004,7 +1084,7 @@ function wire() {
     $('ri-exp').addEventListener('click', exportDay);
     window.addEventListener('online', renderSave);
     window.addEventListener('offline', renderSave);
-    window.addEventListener('pagehide', () => { dropPeek(); if (scanner) stopScan(); stopOcr(); });
+    window.addEventListener('pagehide', () => { dropPeek(); if (scanner) stopScan(); stopOcr(); stopRec(); });   // 이름 인식 세션도(다음엔 저장분에서)
     // 화면을 숨기면 남긴 라벨 사진을 비운다(아이폰은 숨은 탭이 큰 그림을 쥐고 있으면 다시 불러온다)
     document.addEventListener('visibilitychange', () => { if (document.hidden) dropPeek(); });
     $('ri-peek-box')?.addEventListener('click', onPeekTap);

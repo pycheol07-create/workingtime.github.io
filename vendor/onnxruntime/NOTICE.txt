@@ -1,0 +1,8 @@
+이 폴더의 파일은 아래 공개 소프트웨어를 고치지 않고 그대로 담은 것이다.
+
+- ONNX Runtime Web 1.31.1 (https://github.com/microsoft/onnxruntime) — MIT License (LICENSE-onnxruntime.txt)
+  Copyright (c) Microsoft Corporation. npm 패키지 onnxruntime-web 1.31.1 의 dist/ 에서 세 파일만 꺼냄
+  (ort.wasm.min.mjs · ort-wasm-simd-threaded.mjs · ort-wasm-simd-threaded.wasm). npm tarball 에는 LICENSE 파일이 없어
+  패키지 package.json 의 "license": "MIT" 와 파일 머리말(Copyright (c) Microsoft Corporation, Licensed under the MIT License)대로 MIT 전문을 적었다.
+  묶음에 함께 든 다른 공개 소프트웨어의 고지는 onnxruntime 저장소의 ThirdPartyNotices.txt 를 따른다.
+- 쓰는 곳: 교환반품 입고 스캔 보내는분 이름 줄 인식(js/paddle-engine.js, 2026-12-14). 사진·글자는 폰 밖으로 보내지 않는다.

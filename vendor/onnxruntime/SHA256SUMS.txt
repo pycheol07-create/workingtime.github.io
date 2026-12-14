@@ -1,0 +1,10 @@
+# vendor/onnxruntime — 교환반품 입고 스캔 이름 줄 인식(js/paddle-engine.js)용 ONNX Runtime Web. 외부 CDN 대신 우리 배포본에서 같은 출처로 쓴다(2026-12-14).
+# 출처 = npm 공식 tarball onnxruntime-web@1.31.1(받은 tarball 의 sha512 가 레지스트리 dist.integrity 와 같음을 확인). 파일은 고치지 않고 그대로 복사했다.
+#   dist/ort.wasm.min.mjs            (WebAssembly 만 쓰는 판 — WebGPU·WebGL 없음)
+#   dist/ort-wasm-simd-threaded.mjs  (wasm 을 부르는 글루 — ort.wasm.min.mjs 가 import)
+#   dist/ort-wasm-simd-threaded.wasm (SIMD 필요. 화면은 받기 전에 WebAssembly.validate 로 SIMD 를 본다)
+# 바꿀 때: 새 tarball 에서 꺼내 이 표와 js/lib/paddle-rec.js 의 REC_FILES(sha256·크기)를 같이 바꾼다(tests/paddle-rec.test.js 가 대조).
+# 확인: (bash) cd vendor/onnxruntime && sha256sum -c SHA256SUMS.txt
+c21d9c326d453a4a61398270c804d5979e118540597cb0c07f7b3d64e6098234 *ort.wasm.min.mjs
+30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3 *ort-wasm-simd-threaded.mjs
+4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d *ort-wasm-simd-threaded.wasm
