@@ -32,6 +32,7 @@ import {
 } from './lib/return-intake.js?v=d4f38b806220-aaf5d45c';
 import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=248154dbb1a9-4f514df6';
 import { labelRoi, subArea } from './lib/ocr-layout.js?v=6c051cb3034a-f6a5a6d6';
+import { passReport, areaText, errKind } from './lib/ocr-diag.js?v=19a323dfac9f-c5287fd3';
 import {
     doc, getDoc, getDocs, deleteDoc, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -44,6 +45,9 @@ const CONFIG_REF = doc(db, 'artifacts', 'team-work-logger-v2', 'config', 'mainCo
 const BOX_KEY = 'returnIntake.box';
 const UNKNOWN_CODE_RE = /^S[0-9]{4,12}$/;   // 상품 DB 에 없을 때 이름 없이 받아 주는 모양(불량 기록과 같음)
 const SAVE_MS = 15000;                      // 저장(transaction) 한도 — 넘으면 '연결 필요'
+// 인식 진단(2026-12-14) — return-scan.html?diag=1 로 켜면 이 기기에 기억(?diag=0 끔). 읽은 글자를 모양만(이름·번호는 ㅁ·9) 화면에 보여 준다(js/lib/ocr-diag.js).
+//   실제 사진을 AI 에 보내지 않고 어디서 못 읽는지 찾으려고. 기기에 저장하거나 보내지 않는다(화면 칸에만, 사람이 복사).
+const DIAG_KEY = 'returnScan.diag';
 
 const $ = (id) => document.getElementById(id);
 const paneHidden = () => { const p = $('rs-pane-intake'); return !!(p && p.hidden); };   // 교환반품 스캔에서 [불량] 칸을 보는 중
@@ -74,6 +78,32 @@ let parcelSeq = 0;         // 건이 바뀔 때마다(새 건·수정) +1 — �
 // ───────── 작은 도구 ─────────
 const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* 저장 막힘 — 이 화면 동안만 기억 */ } };
+let diagMem = '';   // localStorage 가 막힌 기기 — 이 화면 동안만
+(() => {
+    try {
+        const v = new URLSearchParams(location.search).get('diag');
+        if (v === '1') { diagMem = '1'; lsSet(DIAG_KEY, '1'); }
+        else if (v === '0') { diagMem = '0'; try { localStorage.removeItem(DIAG_KEY); } catch (_) { /* 무시 */ } }
+    } catch (_) { /* 주소 못 읽음 — 끈 채로 */ }
+})();
+const diagOn = () => (diagMem || lsGet(DIAG_KEY)) === '1';
+let diagLog = null;   // 읽는 동안 판마다 {n, tag, psm, w, h, angle, conf, text} — 진단이 꺼져 있으면 null
+// cut = 읽는 도중 [새 건]·[수정]이 눌려 남은 판을 건너뜀(2026-12-14 리뷰 — 결과 줄을 '못 읽음'으로 오해하지 않게)
+function showDiag(kind, head, cut = false) {
+    const log = diagLog;
+    diagLog = null;
+    if (!log || !$('ri-diag')) return;   // 꺼짐, 또는 옛 화면 파일(진단 칸 없음)
+    const body = [`${kind === 'slip' ? '반품서' : '라벨'} 진단(이름·주소·번호는 ㅁ·9 로 가림)`,
+        ...(cut ? ['※ 읽는 도중 [새 건]·[수정]이 눌려 남은 판은 건너뜀 — 이 진단은 다시 찍어서 보세요'] : []),
+        ...head, '', ...log.map(p => passReport(p, kind))].join('\n');
+    $('ri-diag-text').value = body;
+    $('ri-diag-old').hidden = true;
+    $('ri-diag').hidden = false;
+    $('ri-diag').open = true;
+    $('ri-diag-msg').textContent = '';
+}
+/** [새 건]·저장 뒤 — 진단 칸은 남기되 '앞 건' 표시(지금 건 진단으로 오해하지 않게) */
+function markDiagOld() { const o = $('ri-diag-old'); if (o && $('ri-diag') && !$('ri-diag').hidden) o.hidden = false; }
 const isTouch = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (_) { return false; } };
 const hhmm = (ms) => { if (!ms) return ''; const d = new Date(ms + 9 * 3600 * 1000); return d.toISOString().slice(11, 16); };
 const errText = (e) => (e && e.code === 'permission-denied'
@@ -215,7 +245,13 @@ async function readPass(src, area, psm, tag, n, mySeq, onProg, say = setOcrMsg, 
     try {
         const angle = skew ? measureSkew(src, area) : 0;
         view = ocrView(src, area, { ...opt, angle });
+        const log = diagLog;
         const r = await recognize(view, { lang: 'kor+eng', psm, onProg, tag, words });
+        if (log) {
+            const ws = words && r && Array.isArray(r.words) ? r.words : null;
+            log.push({ n, tag, psm, w: view.width, h: view.height, angle, text: words ? r.text : r,
+                conf: ws && ws.length ? ws.reduce((a, x) => a + (Number(x.conf) || 0), 0) / ws.length : null });
+        }
         return words ? { ...r, w: view.width, h: view.height } : r;
     } finally { releaseCanvas(view); view = null; }
 }
@@ -229,8 +265,11 @@ async function readLabel(file) {
     setOcrMsg(ocrReady('kor+eng') ? '글자 읽는 중…' : '글자 인식 도구를 처음 한 번 받습니다(약 9MB, 이 기기에 저장 — 다음부터는 빠름)…');
     let src = null;
     let wbs = [], sender = '', failed = false;
+    diagLog = diagOn() ? [] : null;
+    const dh = [];   // 진단 머리 줄
     try {
         src = await photoSource(file);
+        dh.push(`사진 ${src.width}x${src.height}`);
         file = null;
         $('ri-file').value = '';   // 사진은 canvas 로 옮긴 뒤 바로 놓는다
         const onProg = (m) => {
@@ -239,7 +278,9 @@ async function readLabel(file) {
         const r1 = await readPass(src, null, PSM_ALL, 'all', 1, mySeq, onProg, setOcrMsg, '글자 읽는 중', { ...LABEL_VIEW, words: true });
         wbs = parseWaybill(r1.text);
         sender = parseSender(r1.text);
-        const roi = labelRoi(r1.words, r1.w, r1.h) || (src.height > src.width * 1.15 ? LABEL_GUESS : null);
+        const roi0 = labelRoi(r1.words, r1.w, r1.h);
+        const roi = roi0 || (src.height > src.width * 1.15 ? LABEL_GUESS : null);
+        dh.push(`라벨 영역: ${roi0 ? '찾음 ' + areaText(roi0) : (roi ? '못 찾음 → 가운데 짐작 ' + areaText(roi) : '못 찾음 → 전체')} · 1판 낱말 ${r1.words.length}개 · 1판 후 이름 ${sender ? '읽음' : '없음'} · 송장 후보 ${wbs.length}(원운송장 ${wbs.filter(x => x.orig).length})`);
         r1.text = ''; r1.words = [];
         if (!wbs.some(x => x.orig) && mySeq === parcelSeq) {
             const ra = subArea(roi, PART_RIGHT);
@@ -262,6 +303,7 @@ async function readLabel(file) {
     } catch (e) {
         console.warn('[교환반품 입고] 글자 인식 실패:', e && e.message);
         failed = true;
+        dh.push(`실패: ${errKind(e)}`);
         if (mySeq === parcelSeq) setOcrMsg(isOnline() ? '라벨을 읽지 못했습니다 — 다시 찍거나 송장번호를 직접 넣어 주세요.'
             : '연결 필요 — 글자 인식 도구를 처음 받을 때는 인터넷이 필요합니다. 송장번호를 직접 넣어도 됩니다.');
         wbs = [];
@@ -272,6 +314,8 @@ async function readLabel(file) {
         ocrBusy = false;
         setOcrButtons(false);
     }
+    if (!failed) { const pk0 = pickWaybill(wbs); dh.push(`결과: 송장 ${pk0.auto ? (pk0.auto.guess ? '짐작 자동' : '자동') : (pk0.list.length ? `후보 ${pk0.list.length}개` : '없음')} · 이름 ${sender ? '읽음' : '없음'}`); }
+    showDiag('label', dh, mySeq !== parcelSeq);
     if (mySeq !== parcelSeq) return;   // 인식하는 사이 [새 건]·[수정] — 다른 건에 끼우지 않고 버린다
     if (sender && !$('ri-sender').value.trim()) { $('ri-sender').value = normSender(sender); emitState(); }
     if (failed) return;
@@ -322,9 +366,13 @@ async function readSlip(file) {
     setOcrButtons(true);
     setSlipMsg(ocrReady('kor+eng') ? '반품서 읽는 중…' : '글자 인식 도구를 처음 한 번 받습니다(약 9MB, 이 기기에 저장 — 다음부터는 빠름)…');
     let src = null, res = null, failed = '';
+    diagLog = diagOn() ? [] : null;
+    const dh = [];
     try {
         try { await ensureCatalog(); } catch (e) { failed = 'catalog'; throw e; }
+        dh.push(`상품 DB: 상품 ${PS.products.size} · 옵션코드 ${PS.owner ? PS.owner.size : 0}`);
         src = await photoSource(file);
+        dh.push(`사진 ${src.width}x${src.height}`);
         file = null;
         $('ri-slip-file').value = '';
         const onProg = (m) => {
@@ -345,6 +393,7 @@ async function readSlip(file) {
     } catch (e) {
         console.warn('[교환반품 입고] 반품서 읽기 실패:', e && (e.code || e.message));
         if (!failed) failed = 'ocr';
+        dh.push(`실패(${failed}): ${errKind(e)}`);
     } finally {
         releaseCanvas(src);
         src = null;
@@ -352,6 +401,8 @@ async function readSlip(file) {
         ocrBusy = false;
         setOcrButtons(false);
     }
+    if (res) dh.push(`결과: 상품 DB 맞음 ${res.found}줄(상품 ${res.items.length}개) · 코드 모양인데 못 맞춤 ${res.unread}줄 · 코드 모양 전체 ${(res.rows || []).length}`);
+    showDiag('slip', dh, mySeq !== parcelSeq);
     if (mySeq !== parcelSeq) return;   // 읽는 사이 [새 건]·[수정] — 다른 건에 끼우지 않는다
     if (failed) {
         setSlipMsg(failed === 'catalog' ? '상품 DB 를 읽지 못해 반품서 줄을 맞출 수 없습니다 — 바코드로 찍거나 검색해 주세요.'
@@ -551,6 +602,7 @@ function resetParcel({ keepResult = false } = {}) {
     slipFixed.clear();
     handEdited.clear();
     $('ri-slip-file').value = '';
+    markDiagOld();
     if (!keepResult) showResult('', '');
     renderWbCands();
     renderDup();
@@ -791,6 +843,15 @@ function wire() {
         const x = e.target.closest('[data-del]'); if (x) { hand(Number(x.dataset.del)); cur.items = removeItem(cur.items, Number(x.dataset.del)); renderItems(); }
     });
     $('ri-save').addEventListener('click', save);
+    // 옛 화면 파일(진단 칸 없음)이 남은 기기에서도 아래 단추 연결이 멈추지 않게 ?. (2026-12-14 리뷰)
+    $('ri-diag-copy')?.addEventListener('click', async () => {
+        const t = $('ri-diag-text').value;
+        let ok = false;
+        try { await navigator.clipboard.writeText(t); ok = true; } catch (_) {
+            try { $('ri-diag-text').select(); ok = document.execCommand('copy'); } catch (_) { ok = false; }
+        }
+        $('ri-diag-msg').textContent = ok ? '복사했습니다 — 대화창에 붙여 넣어 주세요.' : '복사가 안 됩니다 — 글을 길게 눌러 전체 선택 후 복사해 주세요.';
+    });
     $('ri-reset').addEventListener('click', () => resetParcel());
     $('ri-list').addEventListener('click', (e) => {
         const ed = e.target.closest('[data-edit]'); if (ed) { startEdit(ed.dataset.edit); return; }

@@ -92,3 +92,10 @@ body { margin: 0; }
 /* 반품서 읽기(2026-12-11) — 반품서에서 읽은 줄 표시 */
 .ri-ocr-tag { color: var(--c-accent-deep); font-weight: 600; }
 .ri-alt { margin: 6px 0 8px; }
+
+/* 인식 진단(?diag=1) — 읽은 글자 모양 */
+.ri-diag { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--c-line); font-size: 13px; }
+.ri-diag summary { cursor: pointer; font-weight: 700; color: var(--c-text-2); }
+.ri-diag-old { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--c-warn-soft); color: var(--c-warn-text); }
+.ri-diag-text { box-sizing: border-box; width: 100%; margin: 8px 0; padding: 8px; font: 12px/1.45 ui-monospace, Consolas, monospace;
+    border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-surface-2); color: var(--c-text); resize: vertical; }
