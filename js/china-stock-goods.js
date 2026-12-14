@@ -15,13 +15,13 @@ import { emptyFillOk, emptyFillOf } from './lib/mibal2-calc.js?v=2d0e36a43bd4-e8
 let emptyFill = emptyFillOf(null);   // CONFIG.emptyFill(관리자가 [미발수량 공식 설정]에서 바꿈) — 없으면 기본 10%/50%
 import { confirmedOf } from './lib/scan-link.js?v=143bf19ba572-01119c1f'; // 입고확인 규칙(2026-11-04) — 신규 계산기와 한 벌
 import { inboundSplitOf, fixTipOf, pendingSet, batchRowsOf, batchConfirmText, runBatch, pendingAfterBatch, batchResultText, failReasonText, failLinesOf } from './lib/inbound-fix.js?v=7894fc22c949-9113d082'; // 입고확인 수동 수정(2026-11-04)
-import { readServerInboundMany, writeInboundFix as _writeInboundFix } from './inbound-fix-write.js?v=41bfd5092b81-4c9e7b0a';
+import { readServerInboundMany, writeInboundFix as _writeInboundFix } from './inbound-fix-write.js?v=090b9ee90e83-4c9e7b0a';
 import { isMibal2Live } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
 import { createFixBar, afterClick } from './inbound-fix-bar.js?v=baa4e9239f99-1009fac6';
 import { friendlyFirebaseError } from './utils.js?v=65bb3512764f-e315797c';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
 import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=96cd17e8a025-205f88dd';
+import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { createUploadStatus } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 
 const { db, auth } = initializeFirebase();

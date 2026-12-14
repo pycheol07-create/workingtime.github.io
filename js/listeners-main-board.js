@@ -3,12 +3,12 @@
 
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { render } from './app.js?v=a0609805186e-5e4b478c';
+import { render } from './app.js?v=f5ae78cba7cf-5e4b478c';
 import { showToast, formatTimeTo24H, showConfirm, getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { renderLeaveTypeModalOptions } from './ui.js?v=bbe49d3fd0dd-a84d3554';
+import { renderLeaveTypeModalOptions } from './ui.js?v=e8d4d50a4e0a-a84d3554';
 import { nameWithRankPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { openTeamSelectForTask } from './listeners-form-team.js?v=a0609805186e-b3ccf5fa';
+import { openTeamSelectForTask } from './listeners-form-team.js?v=f5ae78cba7cf-b3ccf5fa';
 import {
     stopWorkIndividual, pauseWorkGroup, resumeWorkGroup,
     pauseWorkIndividual, resumeWorkIndividual,
@@ -16,13 +16,13 @@ import {
     startWorkGroup,
     addMembersToWorkGroup,
     pauseWorkByTask, resumeWorkByTask
-} from './app-logic.js?v=977d7e82027a-5cd27cd7';
+} from './app-logic.js?v=2cf939988445-5cd27cd7';
 
-import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=2a38b297b87e-4c39e921';
-import { openTotalInspection } from './total-inspection-logic.js?v=ec2a5aaf530c-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
-import { isRefillTask, refillAllowed, openRefillFromDash } from './refill-dash.js?v=c2d783d25ee4-5325a933';
-import { openLocRecFromDash } from './locrec-dash.js?v=d7e2b2660e9c-50f7cb12';
-import { openReworkFromDash } from './rework-dash.js?v=2a38b297b87e-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
+import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=0aea4fa33c94-4c39e921';
+import { openTotalInspection } from './total-inspection-logic.js?v=164f065d077e-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
+import { isRefillTask, refillAllowed, openRefillFromDash } from './refill-dash.js?v=aac2ccf9a0a4-5325a933';
+import { openLocRecFromDash } from './locrec-dash.js?v=6e776c201874-50f7cb12';
+import { openReworkFromDash } from './rework-dash.js?v=0aea4fa33c94-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
 import { TASK, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 
 // 근태 설정 모달 열기 헬퍼 함수
@@ -273,19 +273,12 @@ export function setupMainBoardListeners() {
             return;
         }
 
-        // '불량 스캔' 버튼(교환반품 업무 카드) → 교환반품 불량 기록 화면으로 이동. 카드 클릭(업무 시작·인원 추가)으로 이어지지 않게
-        const openDefectBtn = e.target.closest('button[data-action="open-defect"]');
-        if (openDefectBtn) {
+        // '스캔' 버튼(교환반품 업무 카드, 2026-12-14) → 교환반품 스캔 화면(입고·불량 한 화면)으로 이동. 모드는 안 붙인다 — 그 기기에서 마지막에 고른 쪽.
+        //   카드 클릭(업무 시작·인원 추가)으로 이어지지 않게
+        const openReturnScanBtn = e.target.closest('button[data-action="open-return-scan"]');
+        if (openReturnScanBtn) {
             e.stopPropagation();
-            window.location.href = 'return-defect.html';
-            return;
-        }
-
-        // '입고 스캔' 버튼(교환반품 업무 카드, 2026-12-11) → 교환반품 입고 스캔 화면으로 이동. 카드 클릭으로 이어지지 않게
-        const openReturnInBtn = e.target.closest('button[data-action="open-return-in"]');
-        if (openReturnInBtn) {
-            e.stopPropagation();
-            window.location.href = 'return-intake.html';
+            window.location.href = 'return-scan.html';
             return;
         }
 

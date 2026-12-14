@@ -3,12 +3,12 @@ import { initializeFirebase, loadAppConfig, saveAppConfig, loadLeaveSchedule, up
 import { leaveKey, removeWhere } from './lib/leave-ops.js?v=00d03912bc0d-1176096f';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=96cd17e8a025-205f88dd';
+import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { menuConfigOf } from './lib/perm.js?v=4fb933156899-7ac181cd';
-import { verifyPermSave, autoAssignedCount, renameEmails } from './lib/perm-model.js?v=1c13668dfc9c-7dd4eab7';
-import { getPermModel } from './admin-perm.js?v=12823b8ea39d-72efcfec';
+import { menuConfigOf } from './lib/perm.js?v=a3c1733dd8ed-7ac181cd';
+import { verifyPermSave, autoAssignedCount, renameEmails } from './lib/perm-model.js?v=32082455ff4b-7dd4eab7';
+import { getPermModel } from './admin-perm.js?v=0d0a9ba88d42-72efcfec';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { ensureTaskIds, newTaskId, isSystemTaskId, SYSTEM_TASKS, taskIdOf } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { planTaskWidget, widgetTaskChoices, duplicateTasks, migrateDashboardTaskItems, taskWidgetId } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';
@@ -38,13 +38,13 @@ import {
     refreshMemberLeaveSummary,
     updateLeaveMigrateBar,
     localToday
-} from './admin-ui.js?v=9b66f5854ad3-5dbd31f2';
+} from './admin-ui.js?v=7ad7af53ab40-5dbd31f2';
 
 import {
     collectConfigFromDOM,
     validateConfig,
     detectEmailRenames
-} from './admin-logic.js?v=740d47085803-c614bb52';
+} from './admin-logic.js?v=752a44ca0419-c614bb52';
 
 let db, auth;
 let appConfig = {};

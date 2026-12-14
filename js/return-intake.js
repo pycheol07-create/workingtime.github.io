@@ -1,4 +1,6 @@
-// === js/return-intake.js — 교환반품 입고 스캔(return-intake.html, 2026-12-11 1차) ===
+// === js/return-intake.js — 교환반품 입고 스캔(return-scan.html 의 [입고] 칸, 2026-12-11 1차 · 2026-12-14 한 화면으로) ===
+// 교환반품 스캔(return-scan.html, js/return-scan.js)이 [입고]를 처음 고를 때 불러온다. 바꿀 때 leaveMode(카메라만 끔 — 인식·작성 중인 건은 그대로)·
+//   돌아올 때 enterMode. 작성 중·읽는 중은 'return-scan:state' 이벤트(참거짓만)로 모드 단추에 알린다. 상품 DB 는 불량 칸과 같이 받는다(js/return-catalog.js).
 // 박스번호를 정해 두고 건(택배)마다 ① [라벨 찍기] → 폰 안 글자 인식으로 송장번호·보내는분 → 사람이 확인·고침(자동 확정 없음)
 //   ② 든 상품을 바코드 스캔·검색으로 한 줄씩(수량 ±) ③ [이 건 저장] → 다음 건.
 //   저장: ReturnParcels/{parcelIdOf(송장)}(js/lib/return-intake.js) — runTransaction 으로 '없을 때만 만들기'(같은 송장 두 번 못 넣음).
@@ -18,9 +20,10 @@
 // 반품서 OCR(3차)은 아직 없다 — 그때 [반품서 찍기] 단추와 lib 의 상품 줄 후보 함수를 더한다(줄의 s = 'ocr').
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=96cd17e8a025-205f88dd';
+import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
-import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
+import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
+import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, pickWaybill, parseSender, normSender, parseSlipLines, mergeSlip, applySlip,
@@ -32,7 +35,7 @@ import {
     doc, getDoc, getDocs, deleteDoc, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=0a46999e5fad-cda21766';
+import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=9429f5ef6ff1-cda21766';
 
 const { db, auth } = initializeFirebase();
 const COL = 'ReturnParcels';
@@ -42,6 +45,14 @@ const UNKNOWN_CODE_RE = /^S[0-9]{4,12}$/;   // 상품 DB 에 없을 때 이름 �
 const SAVE_MS = 15000;                      // 저장(transaction) 한도 — 넘으면 '연결 필요'
 
 const $ = (id) => document.getElementById(id);
+const paneHidden = () => { const p = $('rs-pane-intake'); return !!(p && p.hidden); };   // 교환반품 스캔에서 [불량] 칸을 보는 중
+// 상단바 연결 — 한 화면에 입고·불량 두 모듈이 있어 늦게 불린 쪽이 {signedIn, uid} 로 덮으면 이름(memberName)이 잠깐 사라진다(12/14 리뷰).
+//   같은 계정이면 이미 있는 이름을 합쳐서 넘긴다(setShellContext 자체·다른 화면은 그대로).
+const shellCtx = (ctx) => {
+    const prev = window.__appShellCtx;
+    if (ctx && ctx.signedIn && !ctx.memberName && prev && prev.signedIn && prev.uid === ctx.uid && prev.memberName) ctx = { ...ctx, memberName: prev.memberName };
+    setShellContext(ctx);
+};
 const canView = () => canFeature('dash.defect') || canFeature('dash.defectEdit');
 const canEdit = () => canFeature('dash.defectEdit');
 const isAdmin = () => !!(currentPerm() && currentPerm().isAdmin);
@@ -75,6 +86,7 @@ function setFindMsg(text, ok = false) {
     el.hidden = !text;
 }
 function showResult(cls, html) {
+    if (html && paneHidden()) html = `<b>입고</b> · ${html}`;   // [불량] 칸을 보는 사이 끝난 입고 결과 — 돌아와 볼 때 어느 쪽 안내인지
     const box = $('ri-result');
     box.className = `ri-result ${cls}`;
     box.innerHTML = html;
@@ -98,7 +110,7 @@ if (hasSpeech()) ['touchend', 'click', 'keydown'].forEach(ev => document.addEven
 function speak(text) {
     try {
         if (!hasSpeech()) return;
-        const u = new SpeechSynthesisUtterance(text);
+        const u = new SpeechSynthesisUtterance(paneHidden() ? `입고. ${text}` : text);   // [불량] 칸에 있을 때 들리는 입고 소리는 '입고' 를 먼저
         u.lang = 'ko-KR'; u.rate = 1.1;
         lastUtter = u;
         if (speechSynthesis.speaking || speechSynthesis.pending) {
@@ -240,7 +252,7 @@ async function readLabel(file) {
         setOcrButtons(false);
     }
     if (mySeq !== parcelSeq) return;   // 인식하는 사이 [새 건]·[수정] — 다른 건에 끼우지 않고 버린다
-    if (sender && !$('ri-sender').value.trim()) $('ri-sender').value = normSender(sender);
+    if (sender && !$('ri-sender').value.trim()) { $('ri-sender').value = normSender(sender); emitState(); }
     if (failed) return;
     // 원운송장번호가 하나 읽혔을 때만 칸에 넣는다. 메인 송장번호만 읽혔으면 1개라도 넣지 않고 단추로(사람이 라벨과 맞춰 누름)
     const pk = pickWaybill(wbs);
@@ -342,12 +354,8 @@ async function readSlip(file) {
 }
 
 // ───────── 상품 찾기(js/return-defect.js 와 같은 방식) ─────────
-let catalogP = null;
-function ensureCatalog() {
-    if (!PS.db) PS.db = db;
-    if (!catalogP) catalogP = loadCatalog().then(() => true).catch(e => { catalogP = null; throw e; });
-    return catalogP;
-}
+// 상품 DB 는 불량 칸과 한 번만 받는다(loadCatalog 가 목록을 비우고 다시 채우므로 — js/return-catalog.js)
+const ensureCatalog = () => ensureSharedCatalog(db);
 async function handleCode(term, src) {
     const t = String(term || '').trim();
     if (!t) return;
@@ -444,6 +452,12 @@ function renderSave() {
     btn.textContent = cur.editing ? '고친 내용 저장' : '이 건 저장';
     $('ri-save-msg').textContent = saving ? '저장 중…' : (why || `${cur.items.length}줄 · ${itemsQty(cur.items)}개 — 저장하면 다음 건으로 넘어갑니다.`);
     $('ri-offline').hidden = isOnline();
+    emitState();
+}
+/** 모드 단추(교환반품 스캔)에 '작성 중'·'읽는 중' 알리기 — 참거짓만(송장·이름은 넣지 않는다) */
+function emitState() {
+    const dirty = !!(cur.editing || cur.items.length || $('ri-wb').value.trim() || $('ri-sender').value.trim());
+    try { window.dispatchEvent(new CustomEvent('return-scan:state', { detail: { dirty, busy: !!(ocrBusy || saving) } })); } catch (_) { /* 표시만 */ }
 }
 async function save() {
     if (saving || ocrBusy || !editOk('dash.defectEdit')) return;
@@ -665,7 +679,7 @@ async function startScan() {
     try { await loadQrLib(); } catch (e) {
         console.warn('[교환반품 입고]', e && e.message);
         if (scanner === me1) { scanner = null; setScanUi(false); }
-        showAlert('스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.', { title: '스캔', isError: true });
+        showAlert('스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.', { title: paneHidden() ? '입고 스캔' : '스캔', isError: true });
         return;
     }
     if (me1.stopped) return;
@@ -681,7 +695,7 @@ async function startScan() {
     me1.starting.catch((err) => {
         console.warn('[교환반품 입고] 카메라 시작 실패:', err && (err.name || err.message || err));
         if (scanner === me1) { scanner = null; setScanUi(false); }
-        if (!me1.stopped) showAlert('카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너는 상품 칸에 바로 읽히면 됩니다.', { title: '스캔', isError: true });
+        if (!me1.stopped) showAlert('카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너는 상품 칸에 바로 읽히면 됩니다.', { title: paneHidden() ? '입고 스캔' : '스캔', isError: true });
     });
 }
 async function stopScan() {
@@ -738,6 +752,7 @@ function wire() {
     });
     $('ri-wb').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('ri-sender').focus(); } });
     $('ri-sender').addEventListener('change', () => { const v = $('ri-sender').value; if (v.trim()) $('ri-sender').value = normSender(v); });
+    $('ri-sender').addEventListener('input', emitState);
     $('ri-sender').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('ri-search').focus(); } });
     $('ri-dup').addEventListener('click', (e) => { const b = e.target.closest('[data-dup-edit]'); if (b) startEdit(b.dataset.dupEdit); });
     $('ri-scan').addEventListener('click', () => (scanner ? stopScan() : startScan()));
@@ -777,7 +792,7 @@ function loadMemberName(user) {
         if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
         const name = memberNameFor(snap.exists() ? snap.data().memberEmails : null, user.email);
         me = { ...me, name: name || '' };
-        if (name) setShellContext({ signedIn: true, uid: user.uid, memberName: name });
+        if (name) shellCtx({ signedIn: true, uid: user.uid, memberName: name });
     }).catch((e) => console.warn('[교환반품 입고] 설정 읽기 실패:', e && e.code));
 }
 
@@ -792,7 +807,7 @@ onPerm(() => {
     renderPerm();
 });
 onAuthStateChanged(auth, async (user) => {
-    setShellContext(user ? { signedIn: true, uid: user.uid } : { signedIn: false });
+    shellCtx(user ? { signedIn: true, uid: user.uid } : { signedIn: false });
     $('ri-loading').hidden = true;
     if (!user) {
         stopWatch();
@@ -810,5 +825,20 @@ onAuthStateChanged(auth, async (user) => {
     if (canView() && !unwatch) startWatch();
     renderPerm();
     ensureCatalog().catch(() => { /* 찾을 때 다시 시도 */ });   // 첫 스캔 전에 미리 받아 둔다
-    if (!isTouch() && canEdit()) { if ($('ri-box').value) $('ri-search').focus(); else $('ri-box').focus(); }
+    focusStart();
 });
+
+// ───────── 교환반품 스캔 모드(js/return-scan.js 가 부른다) ─────────
+function focusStart() {
+    if (paneHidden() || isTouch() || !canEdit() || $('ri-main').hidden) return;
+    if ($('ri-box').value) $('ri-search').focus(); else $('ri-box').focus();
+}
+/** [불량]으로 바꿀 때 — 카메라만 끈다. 글자 인식·작성 중인 건·저장은 그대로(돌아오면 이어서) */
+export function leaveMode() {
+    if (scanner) stopScan();
+}
+/** [입고]로 돌아올 때 — 저장 단추 다시 판정(그 사이 연결·인식 끝남), PC 는 입력칸에 커서 */
+export function enterMode() {
+    renderSave();
+    focusStart();
+}

@@ -15,9 +15,9 @@
 
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome, onBeforeLeaveSave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=96cd17e8a025-205f88dd';
+import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { escapeHtml as esc, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
-import { onPerm, canFeature } from './feature-gate.js?v=0a46999e5fad-cda21766';
+import { onPerm, canFeature } from './feature-gate.js?v=9429f5ef6ff1-cda21766';
 import { doc, getDoc, setDoc, collection, getDocs, query, orderBy, startAt, endAt, documentId, FieldPath, deleteField }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";

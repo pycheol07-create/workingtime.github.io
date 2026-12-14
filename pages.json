@@ -45,11 +45,15 @@
  },
  {
   "file": "return-defect.html",
-  "title": "교환반품 불량"
+  "title": "교환반품 스캔으로 이동"
  },
  {
   "file": "return-intake.html",
-  "title": "교환반품 입고"
+  "title": "교환반품 스캔으로 이동"
+ },
+ {
+  "file": "return-scan.html",
+  "title": "교환반품 스캔"
  },
  {
   "file": "scan.html",

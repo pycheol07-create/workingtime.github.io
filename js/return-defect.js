@@ -1,4 +1,6 @@
-// === js/return-defect.js — 교환반품 불량 기록(return-defect.html, 2026-12-10) ===
+// === js/return-defect.js — 교환반품 불량 기록(return-scan.html 의 [불량] 칸, 2026-12-10 · 2026-12-14 한 화면으로) ===
+// 교환반품 스캔(return-scan.html, js/return-scan.js)이 [불량]을 처음 고를 때만 불러온다 — 입고만 쓰는 사람은 로케이션(ZONE_) 분류표를 읽지 않는다.
+//   바꿀 때 leaveMode(수선 묻기는 조용히 취소 — 기록 없음, 카메라 끔)·돌아올 때 enterMode. 상품 DB 는 입고 칸과 같이 받는다(js/return-catalog.js).
 // 박스번호를 정해 두고 불량 상품 바코드를 찍은 뒤 사유 단추 → 수선 여부(수선가능/수선불가)를 누르면 1개 기록한다. 분류(동대문/제작)는 상품마다 로케이션관리 공급처로 자동(2026-12-11).
 //   수선 여부(2026-12-11 2단계): 사유를 누르면 모달 없이 그 자리가 [수선가능][수선불가][취소]로 바뀐다. 둘 중 하나를 눌러야 기록(자동 기록 없음).
 //     묻는 중 새 바코드·검색 입력·다른 상품 고르기·Esc → 기록 없이 취소. 옛 기록(수선 여부 없음)은 ±1 해도 그대로 14칸.
@@ -11,9 +13,10 @@
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(규칙도 같은 기능). 사유 목록 저장·줄 지우기는 관리자.
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
-import { memberNameFor } from './app-shell-data.js?v=96cd17e8a025-205f88dd';
+import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { escapeHtml as esc, showAlert } from './utils.js?v=65bb3512764f-e315797c';
-import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
+import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
+import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { supplierLookup } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';   // 거래처 칸(공급처 코드) — 데이터 관리 교환반품 이력과 한 벌
 import {
@@ -25,7 +28,7 @@ import {
     doc, getDoc, getDocs, setDoc, collection, query, where, onSnapshot, increment, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=0a46999e5fad-cda21766';
+import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=9429f5ef6ff1-cda21766';
 
 const { db, auth } = initializeFirebase();
 const COL = 'ReturnDefects';
@@ -35,6 +38,13 @@ const BOX_KEY = 'returnDefect.box';
 const UNKNOWN_CODE_RE = /^S[0-9]{4,12}$/;   // 상품 DB 에 없을 때 이름 없이 받아 주는 모양
 
 const $ = (id) => document.getElementById(id);
+// 상단바 연결 — 한 화면에 입고·불량 두 모듈이 있어 늦게 불린 쪽이 {signedIn, uid} 로 덮으면 이름(memberName)이 잠깐 사라진다(12/14 리뷰).
+//   같은 계정이면 이미 있는 이름을 합쳐서 넘긴다(setShellContext 자체·다른 화면은 그대로).
+const shellCtx = (ctx) => {
+    const prev = window.__appShellCtx;
+    if (ctx && ctx.signedIn && !ctx.memberName && prev && prev.signedIn && prev.uid === ctx.uid && prev.memberName) ctx = { ...ctx, memberName: prev.memberName };
+    setShellContext(ctx);
+};
 const canView = () => canFeature('dash.defect') || canFeature('dash.defectEdit');
 const isAdmin = () => !!(currentPerm() && currentPerm().isAdmin);
 const who = () => ({ by: me.name, email: me.email });
@@ -56,7 +66,8 @@ let asking = null;         // 수선 여부 묻는 중 { reasonId, label, item(�
 const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* 저장 막힘 — 이 화면 동안만 기억 */ } };
 const isTouch = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (_) { return false; } };
-const focusSearch = () => { if (!scanner && !isTouch()) $('rd-search').focus(); };
+const paneOn = () => { const p = $('rs-pane-defect'); return !p || !p.hidden; };   // 교환반품 스캔에서 [불량] 칸이 보일 때만 커서를 옮긴다
+const focusSearch = () => { if (!scanner && !isTouch() && paneOn()) $('rd-search').focus(); };
 const errText = (e) => (e && e.code === 'permission-denied'
     ? '권한이 없습니다 — 관리자에게 교환반품 불량 기록 권한을 요청하세요.'
     : '저장하지 못했습니다 — 연결을 확인한 뒤 다시 눌러 주세요.');
@@ -191,12 +202,8 @@ function renderHead(warn = '') {
 }
 
 // ───────── 상품 찾기 ─────────
-let catalogP = null;
-function ensureCatalog() {
-    if (!PS.db) PS.db = db;
-    if (!catalogP) catalogP = loadCatalog().then(() => true).catch(e => { catalogP = null; throw e; });
-    return catalogP;
-}
+// 상품 DB 는 입고 칸과 한 번만 받는다(loadCatalog 가 목록을 비우고 다시 채우므로 — js/return-catalog.js)
+const ensureCatalog = () => ensureSharedCatalog(db);
 
 async function handleCode(term) {
     const t = String(term || '').trim();
@@ -642,7 +649,7 @@ function loadMemberName(user) {
         if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
         const name = memberNameFor(snap.exists() ? snap.data().memberEmails : null, user.email);
         me = { ...me, name: name || '' };
-        if (name) setShellContext({ signedIn: true, uid: user.uid, memberName: name });
+        if (name) shellCtx({ signedIn: true, uid: user.uid, memberName: name });
     }).catch((e) => console.warn('[교환반품] 설정 읽기 실패:', e && e.code));
 }
 
@@ -657,7 +664,7 @@ onPerm(() => {
     renderAdmin();
 });
 onAuthStateChanged(auth, async (user) => {
-    setShellContext(user ? { signedIn: true, uid: user.uid } : { signedIn: false });
+    shellCtx(user ? { signedIn: true, uid: user.uid } : { signedIn: false });
     $('rd-loading').hidden = true;
     if (!user) {
         stopWatch();
@@ -678,3 +685,15 @@ onAuthStateChanged(auth, async (user) => {
     if (canFeature('dash.defectEdit')) ensureLocCls();            // 분류 자동 고르기용(로케이션 ZONE_ 한 번, 기록 권한만)
     focusSearch();
 });
+
+// ───────── 교환반품 스캔 모드(js/return-scan.js 가 부른다) ─────────
+/** [입고]로 바꿀 때 — 수선 여부 묻는 중이면 조용히 취소(기록 없음, '취소됨' 안내도 안 냄), 카메라 끔 */
+export function leaveMode() {
+    cancelAsk({ quiet: true });
+    if (scanner) stopScan();
+}
+/** [불량]으로 돌아올 때 — 목록 다시 그림(그 사이 들어온 기록), PC 는 검색칸에 커서 */
+export function enterMode() {
+    renderList();
+    focusSearch();
+}

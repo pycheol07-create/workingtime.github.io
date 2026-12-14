@@ -7,12 +7,12 @@ import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-
 import { getLeaveDisplayLabel } from './ui-main-utils.js?v=d1171b70045c-e67d1f87';
 import { myWorkState, recentTasksFor } from './lib/my-work.js?v=470ecb003aaf-1a1aebb7';
 import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=c2d783d25ee4-5325a933';
-import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=d7e2b2660e9c-50f7cb12';
-import { isReworkTask, reworkAllowed } from './rework-dash.js?v=2a38b297b87e-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
+import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=aac2ccf9a0a4-5325a933';
+import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=6e776c201874-50f7cb12';
+import { isReworkTask, reworkAllowed } from './rework-dash.js?v=0aea4fa33c94-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { can } from './lib/perm.js?v=4fb933156899-7ac181cd';
-import { setupQuickMenu } from './quick-menu.js?v=6f182e87870f-bc8cfc55';
+import { can } from './lib/perm.js?v=a3c1733dd8ed-7ac181cd';
+import { setupQuickMenu } from './quick-menu.js?v=9d89208ffb74-a07c8a00';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====
@@ -349,8 +349,7 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
     const refillProgHtml = () => `<span data-refill-progress data-tone="${escapeHtml(refillProgressTone())}" class="refill-dash-prog">${escapeHtml(refillProgressText())}</span>`;
     // '로케이션 동선관리' 업무 카드의 [변경추천] 버튼 — 기능 location.locrec 이 있을 때만. 진행률 없음, 누를 때만 표를 읽는다(js/locrec-dash.js)
     const showLocRec = locRecAllowed() && tasksToRender.some(isLocRecTask);
-    // '교환반품' 업무 카드의 [불량 스캔] 버튼 → 교환반품 불량 기록 화면(return-defect.html). 기능 dash.defect 가 있을 때만(2026-12-11)
-    //   [입고 스캔] 버튼 → 교환반품 입고 스캔 화면(return-intake.html) — 같은 조건(2026-12-11)
+    // '교환반품' 업무 카드의 [스캔] 버튼 → 교환반품 스캔 화면(return-scan.html — 입고·불량 한 화면, 마지막에 고른 쪽으로 열림). 기능 dash.defect 가 있을 때만(2026-12-14)
     const showDefect = can(State.appState && State.appState.perm, 'dash.defect');
     const isDefectTask = (task) => showDefect && isT(task, TASK.return);
 
@@ -445,16 +444,12 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
                     </div>
                 `;
             } else if (isDefectTask(task)) {
-                // [입고 스캔](2026-12-11) — 교환반품 입고 스캔 화면(return-intake.html). 같은 권한(dash.defect)
+                // [스캔](2026-12-14) — 교환반품 스캔 화면(return-scan.html, 입고·불량은 화면 위에서 고름). 권한 dash.defect
                 specialButtonHtml = `
-                    <div class="px-3 pt-3 pb-3 shrink-0 border-b d-line flex gap-2">
-                        <button type="button" data-action="open-defect" class="flex-1 d-btn d-btn-accent flex justify-center items-center gap-1" title="교환반품 불량 기록(바코드 스캔) 화면 열기">
+                    <div class="px-3 pt-3 pb-3 shrink-0 border-b d-line">
+                        <button type="button" data-action="open-return-scan" class="w-full d-btn d-btn-accent flex justify-center items-center gap-1" title="교환반품 스캔(입고·불량) 화면 열기">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8" /></svg>
-                            불량 스캔
-                        </button>
-                        <button type="button" data-action="open-return-in" class="flex-1 d-btn d-btn-accent flex justify-center items-center gap-1" title="교환반품 입고 스캔(라벨·상품) 화면 열기">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l9-5 9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8" /></svg>
-                            입고 스캔
+                            스캔
                         </button>
                     </div>
                 `;
@@ -506,10 +501,7 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
                     ? `<button type="button" data-action="open-total-inspection" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 전량검수 창을 엽니다">전량검수 창</button>`
                     : ''}
                 ${isDefectTask(task)
-                    ? `<div class="mt-3 flex gap-2">
-                        <button type="button" data-action="open-defect" class="d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 교환반품 불량 기록(스캔) 화면을 엽니다">불량 스캔</button>
-                        <button type="button" data-action="open-return-in" class="d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 교환반품 입고 스캔 화면을 엽니다">입고 스캔</button>
-                    </div>`
+                    ? `<button type="button" data-action="open-return-scan" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 교환반품 스캔(입고·불량) 화면을 엽니다">스캔</button>`
                     : ''}
                 ${reworkAllowed() && isReworkTask(task)
                     ? `<button type="button" data-action="open-rework" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 재작업 창을 엽니다">재작업 창</button>`

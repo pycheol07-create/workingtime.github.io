@@ -13,7 +13,7 @@ import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=65bb3512
 import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE } from './lib/return-defect.js?v=74c524ba3ccd-6723f7de';
 import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange } from './lib/return-defect-stats.js?v=e3c9fdb2dbfa-8a25dad0';
-import { histCan, histIsAdmin } from './history-perm.js?v=d18bfcb72355-de6b3da0';
+import { histCan, histIsAdmin } from './history-perm.js?v=96fa1bb472d7-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 
@@ -130,7 +130,7 @@ function toolbar(p) {
 export async function renderReturnsHistory(container, { force = false } = {}) {
     if (!container) return;
     wire(container);
-    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 불량 기록」 보기 권한이 필요합니다.</div>'; return; }
+    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 스캔」 보기 권한이 필요합니다.</div>'; return; }
     const my = ++seq;
     const p = period();
     loading = true;
