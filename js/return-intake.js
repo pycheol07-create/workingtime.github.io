@@ -26,14 +26,14 @@ import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import {
-    normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, guessOrig, pickWaybill, parseSender, normSender, typedSender, nameFromLine, nameFromTap, parseSlipLines, mergeSlip, applySlip,
+    normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, guessOrig, pickWaybill, parseSender, parseSenderEx, SENDER_WEAK, normSender, typedSender, nameFromLine, nameFromTap, parseSlipLines, mergeSlip, applySlip,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
     groupByBox, dayTotals, itemText, exportAoa, exportFileName, ITEMS_MAX
-} from './lib/return-intake.js?v=07a6e08a546b-52ec2f06';
-import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=cfca843d291e-83a247db';
-import { labelRoi, subArea, senderLines, lineScaleLong, wordLines, medianLineH, viewToArea, LINE_PAD } from './lib/ocr-layout.js?v=d9d5bf623cc5-84192587';
-import { preloadRec, waitRec, recEnabled, recReady, readRecLine, stopRec, recStored, recDiag, recMB, REC_WAIT_MS, REC_LINE_WAIT_MS } from './paddle-engine.js?v=681d494a087b-75b67c5e';
-import { nameConf, nameMinConf, shouldSwapName, recGood, pickLineName } from './lib/paddle-rec.js?v=9b31d928e173-2b8f7efd';
+} from './lib/return-intake.js?v=681b30267de8-e5a04d3c';
+import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
+import { labelRoi, subArea, senderLines, lineScaleLong, wordLines, medianLineH, viewToArea, LINE_PAD, inkLines, lineRank } from './lib/ocr-layout.js?v=a92ed1a111bd-f3aecb3a';
+import { preloadRec, waitRec, recEnabled, recReady, readRecLine, stopRec, recStored, recDiag, recMB, REC_WAIT_MS, REC_LINE_WAIT_MS } from './paddle-engine.js?v=d35781916595-23ff6baa';
+import { nameConf, nameMinConf, shouldSwapName, recGood, pickLineName, REC_SWAP_MIN } from './lib/paddle-rec.js?v=9b31d928e173-2b8f7efd';
 import { passReport, areaText, errKind } from './lib/ocr-diag.js?v=cce6bcc350be-618cd3db';
 import {
     doc, getDoc, getDocs, deleteDoc, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
@@ -262,15 +262,93 @@ async function readPass(src, area, psm, tag, n, mySeq, onProg, say = setOcrMsg, 
 // PaddleOCR 한 줄 판(2026-12-14, js/paddle-engine.js) — 이름 줄 다시 읽기·이름 자리 누르기에서 tesseract 한 줄 판보다 먼저.
 //   pick = 읽은 글자 → 이름(nameFromLine·nameFromTap). → { name, conf, min } — conf = 이름 글자 확률 평균, min = 가장 낮은 글자 확률(0~1, lib/paddle-rec.js).
 //   고르는 규칙은 lib/paddle-rec.js pickLineName(믿을 만하면 paddle → 아니면 tesseract → 둘 다 못 읽으면 낮은 확률 paddle). 글자는 진단 모양으로만.
-async function readRecPass(src, area, angle, tag, n, mySeq, say, what, pick) {
+async function readRecPass(src, area, angle, tag, n, mySeq, say, what, pick, maxW = 0) {
     if (say && mySeq === parcelSeq) say(`${what}… (${n}/${PASS_N})`);
     const log = diagLog;
-    const r = await readRecLine(src, area, { angle, maxGray: true, tag });
+    const r = await readRecLine(src, area, { angle, maxGray: true, tag, maxW });
     if (log) log.push({ n, tag, eng: 'paddle', psm: '', w: r.w, h: r.h, angle, conf: r.conf * 100, text: r.text });
     const name = pick(r.text);
     return { name, conf: name ? nameConf(r.chars, name) : 0, min: name ? nameMinConf(r.chars, name) : 0 };
 }
 const SRC_TEXT = { paddle: 'paddle', tesseract: 'tesseract', 'paddle-low': 'paddle-낮음' };
+// ③ 이름 줄 찾기(잉크, 2026-12-14) — 첫 판 낱말로 이름 줄을 하나도 못 찾았거나 그 줄들에서 이름을 못 얻었을 때. 라벨 왼쪽(PART_LEFT)을 바로 세운 흑백 그림에서
+//   글자 내용과 상관없이 글자 줄 자리만 찾아(lib/ocr-layout.js inkLines) 위에서부터 PaddleOCR 한 줄로 읽고, 가린 휴대폰 번호·휴대폰 번호·'보내는' 이 읽힌 줄
+//   (lineRank — 이름 줄 후보와 같은 규칙)에서만 nameFromLine. 가린 번호 줄(또는 가린 이름)에서 믿을 만한 이름이 나오면 바로 그만.
+//   고르기: 차례(가린 번호 → 번호 → '보내는') → 가린 이름(* 있음) 먼저 → 위쪽. 확률이 낮으면 그 줄을 tesseract 한 줄로 한 번 더(pickLineName 기준 그대로).
+//   읽는 차례: 가림 글자(*) 모양이 셋 넘게 잇달아 있는 줄(inkLines star — 가린 번호 ****) 먼저, 나머지는 위에서부터(차례만 바꾸고 거르지 않는다).
+//   한 줄 계산은 화면 스레드를 막는다 — INK_MAX 줄·INK_MS 안에서만(느린 폰은 더 적게 읽는다), 줄 그림 폭은 INK_REC_W 까지(왼쪽부터).
+//   여러 줄을 묶어 한 번에 돌려도 빨라지지 않았다(wasm 1 스레드: PC 6줄 묶음 1.77초 vs 하나씩 1.61초) — 하나씩 읽고 찾으면 멈춘다.
+const INK_MAX = 16;
+const INK_MS = 2500;        // 이 시간이 지나면 다음 줄을 읽지 않는다
+const INK_REC_W = 1024;     // 줄 그림 폭 상한(높이 48 기준 — 이름 + 휴대폰 번호가 들어갈 만큼, PC 한 줄 약 0.2초)
+const INK_VIEW_LONG = 1200; // 줄 자리 찾을 그림 크기(긴 변)
+const inkOrder = (a) => (a.star >= 3 ? 0 : 1);   // * 세 개 이상(가린 번호) — 둘은 한글 자모에서도 흔해 차례에 안 씀
+/** 원본 src 의 영역(비율)을 바로 세운 흑백 그림에서 글자 줄 자리 → 원본 비율 영역 [{x0,x1,y0,y1,lh,star}](위에서 아래).
+ *  lhF = 짐작한 글자 높이(src 높이 비율, 0 = 모름) — 주면 inkLines 의 긴 선·큰 덩어리 기준이 글자 높이 배수(몇 줄짜리 좁은 영역 — ① 누르기) */
+function inkAreas(src, area, angle, lhF = 0) {
+    let v = null;
+    try {
+        v = ocrView(src, area, { angle, maxGray: true, minLong: INK_VIEW_LONG, maxLong: INK_VIEW_LONG });
+        const px = v.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, v.width, v.height).data;
+        const A = area || { y0: 0, y1: 1 };
+        const lh = lhF > 0 ? lhF / Math.max(1e-6, A.y1 - A.y0) * v.height : 0;
+        return inkLines(px, v.width, v.height, { lh }).map(l => { const a = viewToArea(l, v.width, v.height, angle, area, { padY: LINE_PAD }); return a && { ...a, star: l.star }; }).filter(Boolean);
+    } finally { releaseCanvas(v); }
+}
+const yieldUi = () => new Promise(r => setTimeout(r, 0));   // 줄 계산 사이 화면에 양보(문구 갱신·누르기 — 계산 중에는 화면이 멈춘다)
+/**
+ * 잉크 줄을 차례로 PaddleOCR 로 읽어 이름 → pickLineName 모양 { name, src, min }.
+ *   verify = 1판 이름(옛 라벨 '성명:' 근거) 확인 길(12/14 리뷰): 가린 번호 줄(lineRank 0)만 보고, paddle 이름 글자 확률이 모두 REC_SWAP_MIN 이상일 때만
+ *   이름을 돌려준다(엄격한 check 길과 같은 확률 기준 · tesseract 다시 읽기 없음). 아니면 지금처럼 차례(0·1·2)·tesseract 한 줄.
+ */
+async function readInkLines(src, area, angle, mySeq, say, onProg, dh, { verify = false } = {}) {
+    const t0 = performance.now();
+    const left = () => INK_MS - (performance.now() - t0);
+    const rows = inkAreas(src, area, angle);
+    const found = [];
+    let nRead = 0;
+    const strict = (p) => recGood(p) && Number(p.min) >= REC_SWAP_MIN;
+    for (const a of rows.slice().sort((x, y) => inkOrder(x) - inkOrder(y)).slice(0, INK_MAX)) {
+        if (mySeq !== parcelSeq || left() < 0) break;
+        if (nRead) { await yieldUi(); if (mySeq !== parcelSeq) break; }
+        let k = -1;
+        let p = null;
+        try { p = await readRecPass(src, a, angle, 'ink', 3, mySeq, say, verify ? '이름 확인 중' : '이름 줄 찾는 중', (t) => { k = lineRank(t); return k >= 0 ? nameFromLine(t) : ''; }, INK_REC_W); }
+        catch (e) { console.warn('[교환반품 입고] 이름 줄 찾기(paddle) 실패:', e && e.message); dh.push(`이름 줄 찾기 paddle 실패: ${errKind(e)}`); break; }
+        nRead++;
+        if (verify ? k === 0 : k >= 0) found.push({ a, k, p });
+        if (verify ? (k === 0 && strict(p)) : (recGood(p) && (k === 0 || p.name.includes('*')))) break;
+    }
+    const head = `줄 찾기(잉크${verify ? ' · 확인' : ''}) ${rows.length}줄(* 모양 ${rows.filter(a => inkOrder(a) === 0).length}) · paddle 읽음 ${nRead} · 이름 줄 ${found.length} · `;
+    if (verify) {
+        const ok = found.find(x => strict(x.p));
+        dh.push(`${head}${Math.round(performance.now() - t0)}ms · ${ok ? '이름 읽음(paddle, 글자 확률 모두 기준 이상)' : '기준 넘는 이름 없음'}`);
+        return ok ? { name: ok.p.name, src: 'paddle', min: ok.p.min } : { name: '', src: '', min: 0 };
+    }
+    // 두 줄만 남길 때는 이름을 얻은 줄 먼저(이름 못 읽은 가린 번호 줄이 이름 읽은 줄을 밀어내지 않게) → 차례 → 가린 이름(*) → 위쪽
+    const got = (x) => (x.p.name ? 0 : 1), star = (x) => (x.p.name.includes('*') ? 0 : 1);
+    const cands = found.slice().sort((x, y) => got(x) - got(y) || x.k - y.k || star(x) - star(y)).slice(0, LINE_MAX);
+    const rs = [];
+    for (const c of cands) {
+        if (mySeq !== parcelSeq) break;
+        const x = { p: c.p, t: '' };
+        rs.push(x);
+        if (!recGood(x.p) && left() > 0) {   // tesseract 다시 읽기도 시간 상한 안에서만
+            try {
+                await yieldUi();
+                if (mySeq !== parcelSeq) break;
+                const L = lineScaleLong(c.a, src.width, src.height);
+                let tl = await readPass(src, c.a, PSM_LINE, 'ink', 3, mySeq, onProg, say, '이름 다시 읽는 중', { maxGray: true, angle, minLong: L, maxLong: L, minSpan: 0.005 });
+                x.t = nameFromLine(tl);
+                tl = '';
+            } catch (e) { console.warn('[교환반품 입고] 이름 줄 찾기(tesseract) 실패:', e && e.message); dh.push(`이름 줄 찾기 tesseract 실패: ${errKind(e)}`); }
+        }
+        if (['paddle', 'tesseract'].includes(pickLineName(rs).src)) break;
+    }
+    const pk = pickLineName(rs);
+    dh.push(`${head}${Math.round(performance.now() - t0)}ms · ${pk.name ? `이름 읽음(${SRC_TEXT[pk.src]})` : '이름 못 읽음'}`);
+    return pk;
+}
 // ───────── ① 사진에서 이름 자리 누르기(2026-12-14) ─────────
 // 라벨 읽기가 끝나면 원본에서 라벨 영역만(원본 해상도, 회전 없이) 새 canvas 로 옮겨 화면에 둔다 — 원본 전체(약 30MB)는 지금처럼 바로 버린다.
 //   사람이 이름 위를 누르면 그 둘레(라벨 폭 ±25%, 줄 높이 ×5)를 크게 잘라 psm 6 + 낱말 자리로 읽고, 누른 높이에 가장 가까운 줄에서 이름을 고른다
@@ -376,7 +454,18 @@ async function onPeekTap(e) {
         }
         if (!all.length && recOk && live()) {
             const lhF = pk.lh / pk.cv.height;
-            rs.push({ p: await recTap({ x0: area.x0, x1: area.x1, y0: Math.max(0, fy - lhF * TAP_BAND), y1: Math.min(1, fy + lhF * TAP_BAND), lh: lhF }), t: '' });
+            // 글자 줄 자리(잉크, lib/ocr-layout.js inkLines)에서 누른 높이에 가까운 줄(줄 높이 1.2개 안) 먼저 — 없으면 누른 높이 ± TAP_BAND 띠
+            let near = [];
+            try {
+                const cy = (a) => (a.y0 + a.y1) / 2;
+                near = inkAreas(pk.cv, area, pk.angle, lhF).filter(a => Math.abs(cy(a) - fy) <= lhF * 1.2).sort((a, b) => Math.abs(cy(a) - fy) - Math.abs(cy(b) - fy)).slice(0, TAP_REC_MAX);
+            } catch (e) { console.warn('[교환반품 입고] 이름 자리 줄 찾기 실패:', e && e.message); }
+            for (const la of near) {
+                if (!live()) break;
+                rs.push({ p: await recTap(la), t: '' });
+                if (pickLineName(rs).src === 'paddle') break;
+            }
+            if (!near.length && live()) rs.push({ p: await recTap({ x0: area.x0, x1: area.x1, y0: Math.max(0, fy - lhF * TAP_BAND), y1: Math.min(1, fy + lhF * TAP_BAND), lh: lhF }), t: '' });
         }
         ({ name, src: from } = pickLineName(rs));
         if (!name && !all.length) name = nameFromTap(r.text);   // 낱말 자리가 없을 때만(시험 엔진 등)
@@ -430,14 +519,18 @@ async function readLabel(file) {
         };
         const r1 = await readPass(src, null, PSM_ALL, 'all', 1, mySeq, onProg, say, '글자 읽는 중', { ...LABEL_VIEW, words: true });
         wbs = parseWaybill(r1.text);
-        sender = parseSender(r1.text);
+        const p1 = parseSenderEx(r1.text);
+        sender = p1.name;
         if (sender) nameFrom = '1판';
+        // 1판 이름이 약한 근거(③ 옛 라벨 '성명:' · ④ 가린 이름 하나 — SENDER_WEAK)에서 나왔으면 아래 잉크 줄로 확인(2026-12-14 실사 모양 E:
+        //   밑에 깔린 옛 라벨 이름을 보내는분으로 넣었다). 그 밖(① '보내는'·② 가린 번호 앞·⑤ 번호 앞)은 지금처럼 엄격한 'check' 길(리뷰 12/14)
+        const weak1 = !!sender && SENDER_WEAK.includes(p1.why);
         const roi0 = labelRoi(r1.words, r1.w, r1.h);
         const roi = roi0 || (src.height > src.width * 1.15 ? LABEL_GUESS : null);
         dh.push(`라벨 영역: ${roi0 ? '찾음 ' + areaText(roi0) : (roi ? '못 찾음 → 가운데 짐작 ' + areaText(roi) : '못 찾음 → 전체')} · 1판 낱말 ${r1.words.length}개 · 1판 후 이름 ${sender ? '읽음' : '없음'} · 송장 후보 ${wbs.length}(원운송장 ${wbs.filter(x => x.orig).length})`);
         const lines = sender ? [] : senderLines(r1.words, r1.w, r1.h, { angle: r1.angle, roi: roi0 || roi, max: LINE_MAX });
         // 1판에서 이름을 읽었어도 이름 인식 도구(PaddleOCR)가 이미 준비돼 있으면(기다리지 않음) 첫 이름 줄을 한 번 확인한다(2026-12-14)
-        const chk = sender && recReady() ? senderLines(r1.words, r1.w, r1.h, { angle: r1.angle, roi: roi0 || roi, max: 1 }) : [];
+        const chk = sender && !weak1 && recReady() ? senderLines(r1.words, r1.w, r1.h, { angle: r1.angle, roi: roi0 || roi, max: 1 }) : [];
         // 줄을 바로 세울 각도는 라벨 영역에서 다시 잰다 — 사진 전체로 잰 값은 1% 규칙으로 0 이 되기 쉽다(1도면 긴 줄 끝이 줄 높이만큼 어긋남, 12/14 계획 점검)
         const lineAngle = (lines.length || chk.length) ? (roi ? measureSkew(src, roi) : (r1.angle || 0)) : null;   // 줄 판이 없으면 재지 않는다(누를 때 잰다)
         peekArea = roi; peekAngle = lineAngle;
@@ -475,9 +568,10 @@ async function readLabel(file) {
         }
         const rs = [];
         let ln0 = null;
+        let recOk = null;   // 이름 인식 도구 기다린 결과(한 건에 한 번만 기다린다 — 줄 판·잉크 줄 찾기 공통)
+        const recWait = () => waitRec(REC_LINE_WAIT_MS, (pct) => { if (mySeq === parcelSeq) say(`이름 인식 도구 받는 중… ${pct}%`); }, () => mySeq !== parcelSeq);
         try {
-        const recOk = !sender && lines.length && mySeq === parcelSeq && recEnabled()
-            ? await waitRec(REC_LINE_WAIT_MS, (pct) => { if (mySeq === parcelSeq) say(`이름 인식 도구 받는 중… ${pct}%`); }, () => mySeq !== parcelSeq) : false;
+        if (!sender && lines.length && mySeq === parcelSeq && recEnabled()) recOk = await recWait();
         for (const ln of (sender ? [] : lines)) {
             if (mySeq !== parcelSeq) break;
             const x = { p: null, t: '' };
@@ -503,6 +597,35 @@ async function readLabel(file) {
             if (pk1.src === 'paddle-low') { lowName = pk1.name; dh.push(`이름 줄 다시 읽기: 확률 낮은 이름만(${ln0 ? ln0.kind : '?'}) — 왼쪽 판 다음 후보`); }
             else if (pk1.name) { sender = pk1.name; nameFrom = SRC_TEXT[pk1.src]; dh.push(`이름 줄 다시 읽기: 읽음(${ln0 ? ln0.kind : '?'} · ${SRC_TEXT[pk1.src]})`); }
             else dh.push(`이름 줄 다시 읽기: 못 읽음(${lines.map(x => x.kind).join(',')})`);
+        }
+        // ③' 1판 이름이 약한 근거(성명 칸·가린 이름 하나)면 — 이름 인식 도구가 이미 준비됐을 때만(기다리지 않음) 잉크 줄 확인 길(readInkLines verify)을 돌려,
+        //   가린 번호 줄(lineRank 0)에서 PaddleOCR 이름 글자 확률이 모두 REC_SWAP_MIN 이상일 때만 그 이름으로(tesseract 만으로는 안 바꿈 — 리뷰 12/14).
+        //   아니면 1판 이름 그대로
+        if (sender && weak1 && mySeq === parcelSeq && recReady()) {
+            const WHY = { name: '성명 칸', lone: '가린 이름만' };
+            try {
+                const ang = lineAngle != null ? lineAngle : (roi ? measureSkew(src, roi) : (r1.angle || 0));
+                peekAngle = ang;
+                const pk3 = await readInkLines(src, subArea(roi, PART_LEFT), ang, mySeq, say, onProg, dh, { verify: true });
+                const swap = mySeq === parcelSeq && pk3.src === 'paddle' && !!pk3.name && Number(pk3.min) >= REC_SWAP_MIN;
+                const same = swap && normSender(pk3.name) === normSender(sender);
+                if (swap && !same) { sender = pk3.name; nameFrom = `잉크 줄 확인 ${SRC_TEXT[pk3.src]}`; }
+                dh.push(`1판 이름(${WHY[p1.why] || p1.why}) → 잉크 줄 확인: ${same ? '같음 — 유지' : swap ? '바꿈' : '기준 넘는 이름 줄 없음 — 유지'}`);
+            } catch (e) { console.warn('[교환반품 입고] 1판 이름 잉크 줄 확인 실패:', e && e.message); dh.push(`1판 이름 잉크 줄 확인 실패: ${errKind(e)} — 유지`); }
+        }
+        // ③ 이름 줄 찾기(잉크) — 위 줄 판이 없거나 이름을 못 얻었고 이름 인식 도구가 준비됐을 때(받는 중이면 REC_LINE_WAIT_MS 만, 위에서 기다렸으면 다시 안 기다림).
+        //   찾으면 왼쪽 판(tesseract)은 건너뛴다. 확률 낮은 이름은 위 줄 판의 낮은 이름이 없을 때만 후보로
+        if (!sender && mySeq === parcelSeq && recEnabled()) {
+            try {
+                if (recOk === null) recOk = await recWait();
+                if (recOk && mySeq === parcelSeq) {
+                    const ang = lineAngle != null ? lineAngle : (roi ? measureSkew(src, roi) : (r1.angle || 0));
+                    peekAngle = ang;
+                    const pk2 = await readInkLines(src, subArea(roi, PART_LEFT), ang, mySeq, say, onProg, dh);
+                    if (pk2.src === 'paddle-low') { if (!lowName) lowName = pk2.name; }
+                    else if (pk2.name) { sender = pk2.name; nameFrom = `잉크 줄 ${SRC_TEXT[pk2.src]}`; }
+                }
+            } catch (e) { console.warn('[교환반품 입고] 이름 줄 찾기 실패:', e && e.message); dh.push(`이름 줄 찾기(잉크) 실패: ${errKind(e)}`); }
         }
         dh.push(recDiag());
         if (!sender && mySeq === parcelSeq) {

@@ -236,6 +236,17 @@ function loneMasked(ln) {
  *  라벨 칸 이름(선불·착불·수량…)·'보내는분' 글자·우리 회사 이름은 어느 단계에서도 이름으로 보지 않는다.
  */
 export function parseSender(text) {
+    return parseSenderEx(text).name;
+}
+/**
+ * parseSender 와 같고 어느 단계에서 이름이 나왔는지도 → { name, why }(2026-12-14 — 약한 근거면 이름 줄을 PaddleOCR 로 한 번 더 보려고).
+ *   why: 'label' ① '보내는분' 줄 · 'masked' ② 가린 번호 앞 · 'name' ③ 옛 라벨 '성명:' · 'lone' ④ 가린 이름 하나 · 'phone' ⑤ 가리지 않은 번호 앞 · '' 없음.
+ *   SENDER_WEAK = ③ 옛 라벨 '성명:' · ④ 가린 이름 하나 — '보내는'·가린 번호 같은 이름 줄 표지 없이 나와 밑에 깔린 옛 라벨 이름일 수 있어, 화면이
+ *   잉크 줄(가린 번호 줄 · paddle 글자 확률 모두 0.85 이상 · tesseract 불가)로 확인해 바꿀 수 있는 근거(12/14 리뷰 1안).
+ *   ⑤(가리지 않은 번호 앞)는 넣지 않는다. 그 밖은 지금처럼 엄격한 check 길.
+ */
+export const SENDER_WEAK = Object.freeze(['name', 'lone']);
+export function parseSenderEx(text) {
     const lines = str(text).normalize('NFC').split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
         const m = SENDER_LABEL.exec(lines[i]);
@@ -245,7 +256,7 @@ export function parseSender(text) {
             const next = (lines.slice(i + 1).find(x => x.trim()) || '');
             if (!/받\s*는/.test(next)) s = cleanSender(next);
         }
-        if (s && /[가-힣]/.test(s) && nameOk(s)) return s;
+        if (s && /[가-힣]/.test(s) && nameOk(s)) return { name: s, why: 'label' };
     }
     const prevLine = (i) => { for (let k = i - 1; k >= 0; k--) if (lines[k].trim()) return lines[k]; return ''; };
     const nextLine = (i) => { for (let k = i + 1; k < lines.length; k++) if (lines[k].trim()) return lines[k]; return ''; };
@@ -265,18 +276,19 @@ export function parseSender(text) {
         return '';
     };
     let s = phones(true);
-    if (s) return s;
+    if (s) return { name: s, why: 'masked' };
     for (const ln of lines) {
         const m = NAME_LABEL.exec(ln);
         if (!m) continue;
         s = lastName(ln.slice(m.index + m[0].length).replace(/^\s+/, '').split(/\s{2,}/)[0]);
-        if (s) return s;
+        if (s) return { name: s, why: 'name' };
     }
     for (let i = 0; i < lines.length; i++) {
         s = loneMasked(lines[i]);
-        if (s && !LANDLINE.test(nextLine(i)) && !/받\s*는/.test(prevLine(i))) return s;
+        if (s && !LANDLINE.test(nextLine(i)) && !/받\s*는/.test(prevLine(i))) return { name: s, why: 'lone' };
     }
-    return phones(false, true) || phones(false);   // 가리지 않은 번호 — 가린 이름(* 있음)을 먼저
+    s = phones(false, true) || phones(false);   // 가리지 않은 번호 — 가린 이름(* 있음)을 먼저
+    return { name: s, why: s ? 'phone' : '' };
 }
 /**
  * 이름 줄만 크게 다시 읽은 글자(2026-12-14 ② 자동 줄 다시 읽기) → 보내는분. parseSender 차례 그대로, 없으면 줄 속 가린 이름 낱말(홍*동) 하나.

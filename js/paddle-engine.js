@@ -17,8 +17,8 @@
 import {
     REC_FILES, ORT_MJS, REC_CLASSES, REC_DICT_N, REC_H, parseRecDict, recInputWidth, toRecTensor, ctcDecode, inkBand, recTotalBytes
 } from './lib/paddle-rec.js?v=9b31d928e173-2b8f7efd';
-import { lineScaleLong } from './lib/ocr-layout.js?v=d9d5bf623cc5-84192587';
-import { ocrView, releaseCanvas, withTimeout, usingTestEngine } from './ocr-engine.js?v=cfca843d291e-83a247db';
+import { lineScaleLong } from './lib/ocr-layout.js?v=a92ed1a111bd-f3aecb3a';
+import { ocrView, releaseCanvas, withTimeout, usingTestEngine } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
 
 export const REC_WAIT_MS = 30000;      // ① 이름 자리 누르기에서 받기가 안 끝났을 때 기다리는 한도(사람이 누른 뒤 — 송장은 이미 칸에 있음)
 export const REC_LINE_WAIT_MS = 3000;  // ② 이름 줄 다시 읽기에서 — 송장 칸이 이름 때문에 늦어지지 않게 짧게(저장분으로 세션만 남은 정도)
@@ -290,11 +290,11 @@ export function stopRec() {
 }
 
 /**
- * 원본 canvas 의 줄 영역(비율, area.lh = 줄 높이 비율) → { text, conf(0~1), chars:[{c,p}], w, h }(w×h = 모델에 넣은 그림 크기).
+ * 원본 canvas 의 줄 영역(비율, area.lh = 줄 높이 비율) → { text, conf(0~1), chars:[{c,p}], w, h }(w×h = 모델에 넣은 그림 크기). maxW = 그림 폭 상한(왼쪽부터 자름).
  *   ocrView(바로 세움·색 칸 밝게·줄 글자 약 48px) → 글자 띠만(inkBand) → 높이 48 그림 → 모델 → CTC. 그림은 다 쓰면 비운다.
  *   준비가 안 됐으면 던진다(부르는 쪽이 recReady/waitRec 으로 먼저 본다).
  */
-export async function readRecLine(src, area, { angle = 0, maxGray = true, tag = '' } = {}) {
+export async function readRecLine(src, area, { angle = 0, maxGray = true, tag = '', maxW = 0 } = {}) {
     if (!recEnabled()) throw new Error('이름 인식 꺼짐');
     if (!override && (state !== 'ready' || !bundle)) throw new Error('이름 인식 준비 안 됨');
     const b = bundle;
@@ -305,12 +305,15 @@ export async function readRecLine(src, area, { angle = 0, maxGray = true, tag = 
         const g0 = view.getContext('2d', { willReadFrequently: true });
         const band = inkBand(g0.getImageData(0, 0, view.width, view.height).data, view.width, view.height) || { y0: 0, y1: view.height };
         const bh = Math.max(1, band.y1 - band.y0);
-        const { drawW, W } = recInputWidth(view.width, bh);
+        // maxW = 모델 그림 폭 상한(0 = REC_MAX_W 까지 줄여 넣음) — 넘으면 줄이지 않고 왼쪽부터 그만큼만(계산은 폭에 비례 — 잉크 줄 찾기, 이름은 줄 앞쪽)
+        const full = Math.ceil(view.width * REC_H / bh);
+        const sw = maxW > 0 && full > maxW ? Math.max(1, Math.floor(view.width * maxW / full)) : view.width;
+        const { drawW, W } = recInputWidth(sw, bh);
         cv = document.createElement('canvas');
         cv.width = drawW; cv.height = REC_H;
         const g = cv.getContext('2d', { willReadFrequently: true });
         g.fillStyle = '#fff'; g.fillRect(0, 0, drawW, REC_H);
-        g.drawImage(view, 0, band.y0, view.width, bh, 0, 0, drawW, REC_H);
+        g.drawImage(view, 0, band.y0, sw, bh, 0, 0, drawW, REC_H);
         releaseCanvas(view); view = null;
         if (override) {   // 시험 엔진 — 앞 처리 그림만 넘기고 글자·확률을 받는다
             const r = await override(cv, { tag });

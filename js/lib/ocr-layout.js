@@ -147,6 +147,11 @@ const LINE_MASK = /(?<![0-9])[0Oo]1[016789Oo][ .\-‐‑–—]?[0-9Oo]{2,4}[ .\
 const LINE_SEND = /[보브부]\s*[내네]\s*[는늘능]/;
 const LINE_SKIP = /받\s*는/;
 export const LINE_PAD = 0.6;   // 줄 위아래로 줄 높이의 몇 배 더 자를지(기울기 오차·이름 글자가 조금 위아래로 어긋난 것)
+/** 읽은 한 줄 글자 → 이름 줄 차례: 0 가린 휴대폰 번호 · 1 휴대폰 번호 · 2 '보내는' 라벨 · -1 아님('받는' 줄 포함) */
+export function lineRank(text) {
+    const t = String(text || '');
+    return LINE_SKIP.test(t) ? -1 : LINE_MASK.test(t) ? 0 : LINE_PHONE.test(t) ? 1 : LINE_SEND.test(t) ? 2 : -1;
+}
 /**
  * 첫 판 낱말(그 판 canvas W×H 픽셀, angle 도만큼 바로 세운 그림) → 이름이 있을 줄의 영역(원본 사진 비율) 최대 max 개.
  *   차례: 가린 휴대폰 번호 줄 → 휴대폰 번호 줄 → '보내는' 라벨 줄. 가로는 라벨 영역 왼쪽(roi.x0, 없으면 0)부터 —
@@ -158,7 +163,7 @@ export function senderLines(words, W, H, { angle = 0, roi = null, max = 2 } = {}
     if (!(W > 0) || !(H > 0)) return [];
     const a = (Number(angle) || 0) * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
     const back = (x, y) => { const dx = x - W / 2, dy = y - H / 2; return [(dx * cos - dy * sin + W / 2) / W, (dx * sin + dy * cos + H / 2) / H]; };
-    const rank = (t) => (LINE_SKIP.test(t) ? -1 : LINE_MASK.test(t) ? 0 : LINE_PHONE.test(t) ? 1 : LINE_SEND.test(t) ? 2 : -1);
+    const rank = lineRank;
     const cl = (v) => Math.min(1, Math.max(0, v)), r = (v) => Math.round(v * 1000) / 1000;
     const kinds = ['mask', 'phone', 'label'];
     const cands = wordLines(words).map(l => ({ l, k: rank(l.text) })).filter(x => x.k >= 0).sort((p, q) => p.k - q.k || p.l.y0 - q.l.y0);
@@ -221,4 +226,132 @@ export function subArea(a, part) {
     const A = a || { x0: 0, x1: 1, y0: 0, y1: 1 }, P = part || {};
     const w = A.x1 - A.x0, h = A.y1 - A.y0, r = (v) => Math.round(v * 1000) / 1000;
     return { x0: r(A.x0 + w * (P.x0 ?? 0)), x1: r(A.x0 + w * (P.x1 ?? 1)), y0: r(A.y0 + h * (P.y0 ?? 0)), y1: r(A.y0 + h * (P.y1 ?? 1)) };
+}
+
+// ───────── 글자 줄 자리 찾기(잉크, 2026-12-14 — 글자 내용에 기대지 않고) ─────────
+// 첫 판 낱말이 이름 줄을 하나도 못 찾은 사진(실사 모양: 작은 글씨가 뭉개져 번호·'보내는' 이 안 읽힘)에서도 PaddleOCR 로 줄마다 읽어 보려고
+//   바로 세운 흑백 그림(ocrView — 글자 ≈ 0, 종이 ≈ 255)에서 글자 줄 자리만 찾는다.
+//   ① 폭·높이의 INK_RUN 넘게 이어진 어두운 줄(표 선·칸 테두리)을 지운다 ② 이어진 어두운 덩어리(8방향)를 찾고 너무 큰 것(그림·딱지)은 뺀다
+//   ③ 세로로 겹치고 가까운(줄 높이 1.2배 안) 덩어리를 왼쪽부터 이어 '토막'으로 ④ 세로 가운데가 같은 토막을 한 줄로(이름과 번호 사이가 멀어도 —
+//   기준선이 다른 옆 글자(밑에 깔린 옛 라벨 등)는 따로) ⑤ 줄 높이가 흔한 글자 높이(가운데값)의 0.55~1.8배인 줄만(큰 글씨·바코드·잡티 제외)
+//   ⑥ 줄마다 첫 토막부터 줄 높이 INK_SPAN 배까지만 — PaddleOCR 계산은 폭에 비례한다(이름 + 가린 휴대폰 번호가 들어갈 만큼).
+//   star = 가림 글자(*) 모양이 잇달아 몇 개 있나(starRun) — 부르는 쪽이 읽는 차례를 정할 때만 쓴다(거르지 않는다).
+//   lh = 짐작한 글자 높이(그 그림 픽셀, 0 = 모름). 주면 세로 긴 선·너무 큰 덩어리 기준을 그림 높이 대신 글자 높이 INK_LH_K 배로 — 몇 줄짜리 좁은 그림
+//   (① 이름 자리 누르기, 글자가 그림 높이의 ~0.2)에서 글자 세로 획이 '긴 선'으로 지워지거나 글자가 '큰 덩어리'로 빠지지 않게(12/14 리뷰).
+//   → [{ x0, x1, y0, y1, h, star }](그 그림 픽셀, 위에서 아래). 글자는 읽지 않는다.
+export const INK_DARK = 128;
+export const INK_LH_K = 2.5;
+export const INK_RUN = 0.06;
+export const INK_SPAN = 30;   // 높이 48 로 맞추면 폭 약 1000 — 이름과 번호 사이가 넓은 라벨도 가린 번호 끝(****)까지
+export function inkLines(px, w, h, { dark = INK_DARK, run = INK_RUN, span = INK_SPAN, lh: lhHint = 0 } = {}) {
+    if (!px || !(w > 2) || !(h > 2) || px.length < w * h * 4) return [];
+    const n = w * h, b = new Uint8Array(n);
+    for (let i = 0; i < n; i++) b[i] = px[i * 4] < dark ? 1 : 0;
+    // ① 긴 선 — 가로·세로를 먼저 다 찾고 나서 지운다(가로를 지워 세로가 끊기지 않게)
+    const hint = Number(lhHint) > 0 ? Number(lhHint) : 0;
+    const kill = new Uint8Array(n), rh = Math.max(24, Math.round(w * run)), rv = Math.max(24, Math.round(hint ? hint * INK_LH_K : h * run));
+    const maxCh = hint ? hint * INK_LH_K : h * 0.15;
+    for (let y = 0; y < h; y++) {
+        let k = 0;
+        for (let x = 0; x <= w; x++) {
+            if (x < w && b[y * w + x]) { k++; continue; }
+            if (k >= rh) for (let j = x - k; j < x; j++) kill[y * w + j] = 1;
+            k = 0;
+        }
+    }
+    for (let x = 0; x < w; x++) {
+        let k = 0;
+        for (let y = 0; y <= h; y++) {
+            if (y < h && b[y * w + x]) { k++; continue; }
+            if (k >= rv) for (let j = y - k; j < y; j++) kill[j * w + x] = 1;
+            k = 0;
+        }
+    }
+    for (let i = 0; i < n; i++) if (kill[i]) b[i] = 0;
+    // ② 덩어리(8방향) — 본 칸은 2 로
+    const comps = [], stack = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+        if (b[i] !== 1) continue;
+        let sp = 0, x0 = w, x1 = -1, y0 = h, y1 = -1, cnt = 0;
+        b[i] = 2; stack[sp++] = i;
+        while (sp) {
+            const p = stack[--sp], x = p % w, y = (p - x) / w;
+            cnt++;
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+            for (let dy = -1; dy <= 1; dy++) {
+                const yy = y + dy;
+                if (yy < 0 || yy >= h) continue;
+                for (let dx = -1; dx <= 1; dx++) {
+                    const xx = x + dx;
+                    if (xx < 0 || xx >= w) continue;
+                    const q = yy * w + xx;
+                    if (b[q] === 1) { b[q] = 2; stack[sp++] = q; }
+                }
+            }
+        }
+        const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+        if (cnt >= 2 && ch <= maxCh && cw <= w * 0.25) comps.push({ x0, x1: x1 + 1, y0, y1: y1 + 1, h: ch, w: cw, cnt });
+    }
+    // ③ 토막 — 왼쪽부터, 세로로 반 넘게 겹치고(작은 쪽 기준) 가로로 가까운 덩어리를 잇는다. 훨씬 큰 덩어리는 잇지 않는다(옆 큰 글씨·막대)
+    comps.sort((p, q) => p.x0 - q.x0);
+    const segs = [];
+    let open = [];
+    for (const c of comps) {
+        open = open.filter(s => c.x0 - s.x1 <= s.ref * 1.2 + 2);
+        let best = null, bo = 0;
+        for (const s of open) {
+            const ov = Math.min(s.y1, c.y1) - Math.max(s.y0, c.y0);
+            if (ov > 0 && ov >= Math.min(c.h, s.y1 - s.y0) * 0.5 && c.h <= s.ref * 1.8 + 2 && ov > bo) { best = s; bo = ov; }
+        }
+        if (best) {
+            best.x1 = Math.max(best.x1, c.x1); best.y0 = Math.min(best.y0, c.y0); best.y1 = Math.max(best.y1, c.y1);
+            best.ref = Math.max(best.ref, c.h); best.cnt += c.cnt; best.k++; best.cs.push(c);
+        } else {
+            const s = { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1, ref: c.h, cnt: c.cnt, k: 1, cs: [c] };
+            segs.push(s); open.push(s);
+        }
+    }
+    const ss = segs.filter(s => s.ref >= 4 && s.cnt >= 8).map(s => ({ ...s, sh: s.y1 - s.y0, cy: (s.y0 + s.y1) / 2 }));
+    const hs = ss.filter(s => s.k >= 2).map(s => s.sh).sort((p, q) => p - q);
+    if (!hs.length) return [];
+    const med = hs[Math.floor(hs.length / 2)];
+    // ④ 줄 — 세로 가운데 차이가 줄 높이의 0.35 안이고 높이가 비슷한(1.6배 안) 토막
+    const rows = [];
+    for (const s of ss.sort((p, q) => p.cy - q.cy)) {
+        const r = rows.find(x => Math.abs(x.cy - s.cy) <= Math.max(x.h, s.sh) * 0.35 && Math.max(x.h, s.sh) <= Math.min(x.h, s.sh) * 1.6);
+        if (r) { r.segs.push(s); r.cy = (r.cy * (r.segs.length - 1) + s.cy) / r.segs.length; }
+        else rows.push({ cy: s.cy, h: s.sh, segs: [s] });
+    }
+    const out = [];
+    for (const r of rows) {
+        const sg = r.segs.sort((p, q) => p.x0 - q.x0);
+        const sh = sg.map(s => s.sh).sort((p, q) => p - q), lh = sh[Math.floor(sh.length / 2)];
+        if (lh < med * 0.55 || lh > med * 1.8) continue;
+        // ⑥ 첫 토막부터 줄 높이 span 배까지
+        const x0 = sg[0].x0, lim = x0 + lh * span;
+        const use = sg.filter(s => s.x0 < lim);
+        const x1 = Math.min(lim, Math.max(...use.map(s => s.x1)));
+        if (x1 - x0 < lh * 2) continue;   // 글자 한두 개짜리 — 이름 + 번호 줄이 아니다
+        const y0 = Math.min(...use.map(s => s.y0)), y1 = Math.max(...use.map(s => s.y1));
+        out.push({ x0, x1: Math.round(x1), y0, y1, h: lh, star: starRun(use.flatMap(s => s.cs).filter(c => c.x0 < x1), y0, lh) });
+    }
+    return out.sort((p, q) => p.y0 - q.y0);
+}
+
+/**
+ * 가림 글자(*) 모양이 잇달아 몇 개인지(가장 긴 것) — 가린 휴대폰 번호(****)·가린 이름(홍**)이 있는 줄을 먼저 읽으려고(2026-12-14).
+ *   * = 줄 높이의 0.2~0.6 인 작은 덩어리, 가로·세로 비슷(0.6~1.7배), 줄 위쪽(가운데가 줄 위 55% 안), 너무 꽉 차거나 비지 않음(0.2~0.8).
+ *   왼쪽부터 그런 덩어리가 다른 덩어리 없이 줄 높이 0.8 안 간격으로 이어진 수. 한글 받침 위 자모도 작고 위쪽이지만 사이에 다른 자모가 끼어 길게 잇닿지 않는다.
+ */
+function starRun(cs, y0, lh) {
+    let best = 0, run = 0, prev = null;
+    for (const c of cs.slice().sort((p, q) => p.x0 - q.x0)) {
+        const cy = (c.y0 + c.y1) / 2, fill = c.cnt / Math.max(1, c.w * c.h);
+        const star = c.h >= lh * 0.2 && c.h <= lh * 0.6 && c.w >= c.h * 0.6 && c.w <= c.h * 1.7 && cy <= y0 + lh * 0.55 && fill >= 0.2 && fill <= 0.8;
+        if (star && prev && run && c.x0 - prev.x1 <= lh * 0.8) run++;
+        else run = star ? 1 : 0;
+        if (run > best) best = run;
+        prev = c;
+    }
+    return best;
 }
