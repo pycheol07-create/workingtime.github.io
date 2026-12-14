@@ -6,7 +6,7 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { openEditRecordModal } from './edit-record-open.js?v=1b40476e24b3-e8d69915';
 
 // app.js에서는 'render'만, app-data.js에서는 'updateDailyData'를 가져옵니다.
-import { render } from './app.js?v=a11e7af48495-5e4b478c';
+import { render } from './app.js?v=efd1270b2166-5e4b478c';
 import { updateDailyData } from './app-data.js?v=9a8d4e266c76-c4996a74';
 
 import { calcElapsedMinutes, showToast, showConfirm, getTodayDateString, getCurrentTime, formatTimeTo24H, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';

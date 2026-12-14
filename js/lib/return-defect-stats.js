@@ -116,19 +116,19 @@ export function fromOfRange(to, days) {
 }
 
 // ───────── 상세 목록 머리글 필터·정렬(2026-12-14 사용자 요청) ─────────
-// 열마다 필터 — pick = 그 열에 있는 값 중 하나(정확히 같음, 빈칸은 BLANK) · text = 글자 포함(대소문자·공백 무시). 머리글을 누르면 오름 → 내림 → 처음 순서.
-export const BLANK = '(빈칸)';
+// 머리글 필터(엑셀 방식, 12/14 사용자 — 머리글 ▼ 를 누르면 값 체크 목록) — filters[k] = 없음(전체) | 문자열 배열(그 값만, 빈칸은 '').
+//   js/table-filter.js matchesFilter 와 같은 뜻(그 파일은 화면용이라 여기서는 같은 규칙을 따로 둔다). 머리글 글자를 누르면 오름 → 내림 → 처음 순서.
 export const LIST_COLS = Object.freeze([
-    { k: 'date', label: '날짜', f: 'pick' },
-    { k: 'cls', label: '분류', f: 'pick' },
-    { k: 'name', label: '상품명', f: 'text' },
-    { k: 'option', label: '옵션', f: 'text' },
-    { k: 'code', label: '상품코드', f: 'text' },
-    { k: 'qty', label: '수량', f: 'pick', num: true },
-    { k: 'box', label: '박스번호', f: 'pick' },
-    { k: 'detail', label: '상세 사유', f: 'text' },
-    { k: 'repair', label: '수선', f: 'pick' },
-    { k: 'fix', label: '수선 진행', f: 'pick' },
+    { k: 'date', label: '날짜' },
+    { k: 'cls', label: '분류' },
+    { k: 'name', label: '상품명' },
+    { k: 'option', label: '옵션' },
+    { k: 'code', label: '상품코드' },
+    { k: 'qty', label: '수량', num: true },
+    { k: 'box', label: '박스번호' },
+    { k: 'detail', label: '상세 사유' },
+    { k: 'repair', label: '수선' },
+    { k: 'fix', label: '수선 진행' },
 ].map(Object.freeze));
 const COL_KEYS = new Set(LIST_COLS.map(c => c.k));
 /** 줄의 그 열 값(화면에 보이는 글자, 수량은 숫자) */
@@ -147,28 +147,27 @@ export function cellOf(r, k) {
         default: return '';
     }
 }
-const pickKey = (v) => (str(v) === '' ? BLANK : str(v));
-const norm = (v) => str(v).toLowerCase().replace(/\s+/g, '');
+const passes = (r, filters, skip) => LIST_COLS.every(c => {
+    if (c.k === skip) return true;
+    const f = filters && filters[c.k];
+    return !Array.isArray(f) || f.map(String).includes(String(cellOf(r, c.k)));
+});
 const FIX_ORDER = (v) => { const i = FIX.findIndex(f => f.label === v); return i < 0 ? 9 : i; };
 const cmpOf = (k) => (k === 'qty' ? (a, b) => a - b : k === 'fix' ? (a, b) => FIX_ORDER(a) - FIX_ORDER(b)
     : (a, b) => str(a).localeCompare(str(b), 'ko', { numeric: true }));
-/** 고르기 필터에 넣을 값(이 기간 보이는 줄에 있는 것만, 빈칸은 맨 끝) */
-export function pickValues(rows, k) {
+/** 필터 창 값 목록 — 다른 열 필터를 통과한 줄에 있는 값(엑셀과 같음), 날짜는 최근 먼저, 빈칸('')은 맨 끝 */
+export function pickValues(rows, k, filters = {}) {
     if (!COL_KEYS.has(k)) return [];
-    const vals = [...new Set(visibleRows(rows).map(r => cellOf(r, k)))];
+    const vals = [...new Set(visibleRows(rows).filter(r => passes(r, filters, k)).map(r => cellOf(r, k)))];
     const blank = vals.some(v => str(v) === '');
     const out = vals.filter(v => str(v) !== '').sort(k === 'date' ? (a, b) => str(b).localeCompare(str(a)) : cmpOf(k)).map(String);
-    return blank ? [...out, BLANK] : out;
+    return blank ? [...out, ''] : out;
 }
+/** 이 열에 필터가 걸려 있나(배열이면 걸림 — 빈 배열 = 아무것도 안 보임) */
+export const filterOnCol = (filters, k) => Array.isArray(filters && filters[k]);
 /** 상세 목록 줄 — periodRows 차례에서 열 필터를 모두 맞는 줄만, sort = {k, dir: 1 | -1} 이면 그 열로(같은 값은 처음 차례 그대로) */
 export function tableRows(rows, { filters = {}, sort = null } = {}) {
-    let list = periodRows(rows);
-    for (const c of LIST_COLS) {
-        const v = filters && filters[c.k];
-        if (v == null || str(v) === '') continue;
-        if (c.f === 'text') { const t = norm(v); list = list.filter(r => norm(cellOf(r, c.k)).includes(t)); }
-        else list = list.filter(r => pickKey(cellOf(r, c.k)) === str(v));
-    }
+    let list = periodRows(rows).filter(r => passes(r, filters, null));
     if (sort && COL_KEYS.has(sort.k) && (sort.dir === 1 || sort.dir === -1)) {
         const cmp = cmpOf(sort.k);
         list = list.map((r, i) => [r, i]).sort((a, b) => {
