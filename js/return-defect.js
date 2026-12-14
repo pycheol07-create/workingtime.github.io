@@ -22,7 +22,7 @@ import { supplierLookup } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
 import {
     settingsOf, normBox, normMemo, normCode, kstDate, docIdOf, checkEntry, docOf, rowOf, visibleRows, detailText, clsLabel,
     exportAoa, exportFileName, boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX, clsMapFromZones, clsForCode, repairLabel, isRepair
-} from './lib/return-defect.js?v=74c524ba3ccd-6723f7de';
+} from './lib/return-defect.js?v=abe331b06320-aecd4320';
 import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
 import {
     doc, getDoc, getDocs, setDoc, collection, query, where, onSnapshot, increment, serverTimestamp

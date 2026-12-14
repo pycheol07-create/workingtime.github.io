@@ -6,7 +6,7 @@
 //   expireAt(90일 뒤)는 TTL 정책용 — 콘솔에서 TTL 을 켜야 실제로 지워진다.
 // 반품서(교환반품서) 사진 글자 → 상품 줄(parseSlipLines, 2026-12-11). 그 줄의 s = 'ocr'. 상품 DB 에 있는 코드만, 이름·옵션은 DB 값.
 import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
-import { normBox, normCode, kstDate, DATE_RE, BOX_RE } from './return-defect.js?v=74c524ba3ccd-6723f7de';
+import { normBox, normCode, kstDate, DATE_RE, BOX_RE } from './return-defect.js?v=abe331b06320-aecd4320';
 
 export { normBox, normCode, kstDate, DATE_RE, BOX_RE };
 

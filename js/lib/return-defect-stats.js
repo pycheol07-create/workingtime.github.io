@@ -4,7 +4,7 @@
 //         · 수선별(2026-12-11 — 수선가능·수선불가, 옛 줄은 '미기록').
 //   엑셀 '기록' 시트 = 날짜 + 하루치 엑셀과 같은 9열(exportAoa — 앞 8열은 지금 불량파일, 끝 '수선') — 지금 쓰는 불량파일에 붙여 넣을 수 있게.
 // 기록한 사람(email·by)은 화면·엑셀 어디에도 내지 않는다. 거래처는 supOf 가 준 공급처 코드(AA9999 모양)만.
-import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel } from './return-defect.js?v=74c524ba3ccd-6723f7de';
+import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf } from './return-defect.js?v=abe331b06320-aecd4320';
 
 const str = (v) => (v == null ? '' : String(v));
 
@@ -24,17 +24,21 @@ export function periodRows(rows) {
     return [...byDate.keys()].sort((a, b) => b.localeCompare(a)).flatMap(d => sortRows(byDate.get(d)));
 }
 
-// 줄 하나를 묶음 합계에 더한다 — 분류별(ddm·make) · 수선별(rok·rno) 수량
+// 수선 진행(2026-12-14) — 수선가능 줄만 '수선 전'·'수선중'·'수선완료', 그 밖은 빈칸
+export const fixLabel = (r) => (r && r.repair === 'ok' ? fixLabelOf(r.fix || 'todo') : '');
+const FIX_SUM = { todo: 'ftodo', doing: 'fdoing', done: 'fdone' };
+
+// 줄 하나를 묶음 합계에 더한다 — 분류별(ddm·make) · 수선별(rok·rno) · 수선 진행(ftodo·fdoing·fdone, 수선가능 줄만) 수량
 function addQty(t, r) {
     t.qty += r.qty;
     if (r.cls === 'ddm') t.ddm += r.qty; else if (r.cls === 'make') t.make += r.qty;
-    if (r.repair === 'ok') t.rok += r.qty; else if (r.repair === 'no') t.rno += r.qty;
+    if (r.repair === 'ok') { t.rok += r.qty; t[FIX_SUM[r.fix] || 'ftodo'] += r.qty; } else if (r.repair === 'no') t.rno += r.qty;
 }
 
 /** 요약 — 총 수량·분류별 수량·수선가능/불가 수량·줄 수·상품 수·기록한 날 수 */
 export function totalsOf(rows) {
     const v = visibleRows(rows);
-    const t = { qty: 0, ddm: 0, make: 0, rok: 0, rno: 0, lines: v.length, codes: new Set(v.map(r => r.code)).size, days: new Set(v.map(r => r.date)).size };
+    const t = { qty: 0, ddm: 0, make: 0, rok: 0, rno: 0, ftodo: 0, fdoing: 0, fdone: 0, lines: v.length, codes: new Set(v.map(r => r.code)).size, days: new Set(v.map(r => r.date)).size };
     for (const r of v) addQty(t, r);
     return t;
 }
@@ -48,7 +52,7 @@ export function groupRows(rows, by) {
     for (const r of visibleRows(rows)) {
         const k = keyOf(r, by);
         let g = m.get(k);
-        if (!g) { g = { key: k, label: '', sub: '', lines: 0, qty: 0, ddm: 0, make: 0, rok: 0, rno: 0, _codes: new Set(), _at: '' }; m.set(k, g); }
+        if (!g) { g = { key: k, label: '', sub: '', lines: 0, qty: 0, ddm: 0, make: 0, rok: 0, rno: 0, ftodo: 0, fdoing: 0, fdone: 0, _codes: new Set(), _at: '' }; m.set(k, g); }
         g.lines += 1;
         addQty(g, r);
         g._codes.add(r.code);
@@ -75,16 +79,16 @@ export function groupRows(rows, by) {
 export function matchSearch(r, q) {
     const t = str(q).toLowerCase().replace(/\s+/g, '');
     if (!t) return true;
-    return [r.code, r.name, r.option, r.box, r.reasonLabel, r.memo, repairLabel(r.repair)].some(v => str(v).toLowerCase().replace(/\s+/g, '').includes(t));
+    return [r.code, r.name, r.option, r.box, r.reasonLabel, r.memo, repairLabel(r.repair), fixLabel(r)].some(v => str(v).toLowerCase().replace(/\s+/g, '').includes(t));
 }
 
 /** 엑셀 '기록' 시트 — ['날짜', ...EXPORT_HEAD]. supOf(code) → 공급처 코드(아니면 null — 거래처 빈칸). AA9999 모양만 넣는다 */
 export function periodAoa(rows, supOf = null) {
-    const out = [['날짜', ...EXPORT_HEAD]];
+    const out = [['날짜', ...EXPORT_HEAD, '수선 진행']];   // 끝 '수선 진행'은 이력 엑셀만(하루치 엑셀 9열은 그대로)
     for (const r of periodRows(rows)) {
         let sup = '';
         if (typeof supOf === 'function') { const s = str(supOf(r.code)).trim(); if (SUP_CODE_RE.test(s)) sup = s; }
-        out.push([r.date, clsLabel(r.cls), sup, r.name, optionCell(r.option), r.code, r.qty, r.box, detailText(r), repairLabel(r.repair)]);
+        out.push([r.date, clsLabel(r.cls), sup, r.name, optionCell(r.option), r.code, r.qty, r.box, detailText(r), repairLabel(r.repair), fixLabel(r)]);
     }
     return out;
 }
@@ -93,10 +97,10 @@ export function periodAoa(rows, supOf = null) {
 export function groupAoa(groups, by) {
     const name = (BYS.find(b => b[0] === by) || [, '구분'])[1].replace('별', '');
     const head = by === 'box' ? ['날짜', '박스번호'] : by === 'product' ? ['상품명', '옵션·상품코드'] : [name];
-    const out = [[...head, '줄 수', '수량', '동대문', '제작(폐기)', '수선가능', '수선불가', '상품 수']];
+    const out = [[...head, '줄 수', '수량', '동대문', '제작(폐기)', '수선가능', '수선불가', ...FIX.map(f => f.label), '상품 수']];
     for (const g of groups) {
         const lead = by === 'box' ? [g.sub, g.label] : by === 'product' ? [g.label, g.sub] : [g.label];
-        out.push([...lead, g.lines, g.qty, g.ddm, g.make, g.rok, g.rno, g.codes]);
+        out.push([...lead, g.lines, g.qty, g.ddm, g.make, g.rok, g.rno, g.ftodo, g.fdoing, g.fdone, g.codes]);
     }
     return out;
 }
@@ -109,4 +113,82 @@ export function fromOfRange(to, days) {
     const t = new Date(Date.UTC(y, m - 1, d));
     t.setUTCDate(t.getUTCDate() - (Number(days) - 1));
     return t.toISOString().slice(0, 10);
+}
+
+// ───────── 상세 목록 머리글 필터·정렬(2026-12-14 사용자 요청) ─────────
+// 열마다 필터 — pick = 그 열에 있는 값 중 하나(정확히 같음, 빈칸은 BLANK) · text = 글자 포함(대소문자·공백 무시). 머리글을 누르면 오름 → 내림 → 처음 순서.
+export const BLANK = '(빈칸)';
+export const LIST_COLS = Object.freeze([
+    { k: 'date', label: '날짜', f: 'pick' },
+    { k: 'cls', label: '분류', f: 'pick' },
+    { k: 'name', label: '상품명', f: 'text' },
+    { k: 'option', label: '옵션', f: 'text' },
+    { k: 'code', label: '상품코드', f: 'text' },
+    { k: 'qty', label: '수량', f: 'pick', num: true },
+    { k: 'box', label: '박스번호', f: 'pick' },
+    { k: 'detail', label: '상세 사유', f: 'text' },
+    { k: 'repair', label: '수선', f: 'pick' },
+    { k: 'fix', label: '수선 진행', f: 'pick' },
+].map(Object.freeze));
+const COL_KEYS = new Set(LIST_COLS.map(c => c.k));
+/** 줄의 그 열 값(화면에 보이는 글자, 수량은 숫자) */
+export function cellOf(r, k) {
+    switch (k) {
+        case 'date': return str(r.date);
+        case 'cls': return clsLabel(r.cls) || str(r.cls);
+        case 'name': return str(r.name);
+        case 'option': return optionCell(r.option);
+        case 'code': return str(r.code);
+        case 'qty': return Number(r.qty) || 0;
+        case 'box': return str(r.box);
+        case 'detail': return detailText(r);
+        case 'repair': return repairLabel(r.repair);
+        case 'fix': return fixLabel(r);
+        default: return '';
+    }
+}
+const pickKey = (v) => (str(v) === '' ? BLANK : str(v));
+const norm = (v) => str(v).toLowerCase().replace(/\s+/g, '');
+const FIX_ORDER = (v) => { const i = FIX.findIndex(f => f.label === v); return i < 0 ? 9 : i; };
+const cmpOf = (k) => (k === 'qty' ? (a, b) => a - b : k === 'fix' ? (a, b) => FIX_ORDER(a) - FIX_ORDER(b)
+    : (a, b) => str(a).localeCompare(str(b), 'ko', { numeric: true }));
+/** 고르기 필터에 넣을 값(이 기간 보이는 줄에 있는 것만, 빈칸은 맨 끝) */
+export function pickValues(rows, k) {
+    if (!COL_KEYS.has(k)) return [];
+    const vals = [...new Set(visibleRows(rows).map(r => cellOf(r, k)))];
+    const blank = vals.some(v => str(v) === '');
+    const out = vals.filter(v => str(v) !== '').sort(k === 'date' ? (a, b) => str(b).localeCompare(str(a)) : cmpOf(k)).map(String);
+    return blank ? [...out, BLANK] : out;
+}
+/** 상세 목록 줄 — periodRows 차례에서 열 필터를 모두 맞는 줄만, sort = {k, dir: 1 | -1} 이면 그 열로(같은 값은 처음 차례 그대로) */
+export function tableRows(rows, { filters = {}, sort = null } = {}) {
+    let list = periodRows(rows);
+    for (const c of LIST_COLS) {
+        const v = filters && filters[c.k];
+        if (v == null || str(v) === '') continue;
+        if (c.f === 'text') { const t = norm(v); list = list.filter(r => norm(cellOf(r, c.k)).includes(t)); }
+        else list = list.filter(r => pickKey(cellOf(r, c.k)) === str(v));
+    }
+    if (sort && COL_KEYS.has(sort.k) && (sort.dir === 1 || sort.dir === -1)) {
+        const cmp = cmpOf(sort.k);
+        list = list.map((r, i) => [r, i]).sort((a, b) => {
+            const x = cellOf(a[0], sort.k), y = cellOf(b[0], sort.k);
+            const ea = str(x) === '', eb = str(y) === '';
+            if (ea !== eb) return ea ? 1 : -1;   // 빈칸은 늘 맨 뒤
+            return (cmp(x, y) * sort.dir) || (a[1] - b[1]);
+        }).map(x => x[0]);
+    }
+    return list;
+}
+/** 머리글 누름 — 같은 열이면 오름 → 내림 → 없음, 다른 열이면 오름 */
+export const nextSort = (sort, k) => (!sort || sort.k !== k ? { k, dir: 1 } : sort.dir === 1 ? { k, dir: -1 } : null);
+/** 묶음표 정렬 — 칸 이름(label·lines·qty·ddm·make·rok·rno·ftodo·fdoing·fdone·codes) */
+export const GROUP_SORT_KEYS = Object.freeze(['label', 'lines', 'qty', 'ddm', 'make', 'rok', 'rno', 'ftodo', 'fdoing', 'fdone', 'codes']);
+export function sortGroups(groups, sort, by) {
+    if (!sort || !GROUP_SORT_KEYS.includes(sort.k) || (sort.dir !== 1 && sort.dir !== -1)) return groups;
+    const k = sort.k;
+    // 첫 칸 — 박스별은 sub(날짜) 다음 박스, 그 밖(상품별 = 상품명 다음 옵션·코드)은 label 먼저(12/14 리뷰)
+    const val = (g) => (k === 'label' ? (by === 'box' ? `${str(g.sub)} ${str(g.label)}` : `${str(g.label)} ${str(g.sub)}`) : Number(g[k]) || 0);
+    const cmp = k === 'label' ? (a, b) => a.localeCompare(b, 'ko', { numeric: true }) : (a, b) => a - b;
+    return groups.map((g, i) => [g, i]).sort((a, b) => (cmp(val(a[0]), val(b[0])) * sort.dir) || (a[1] - b[1])).map(x => x[0]);
 }

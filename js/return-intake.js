@@ -29,7 +29,7 @@ import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, guessOrig, pickWaybill, parseSender, normSender, typedSender, nameFromLine, nameFromTap, parseSlipLines, mergeSlip, applySlip,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
     groupByBox, dayTotals, itemText, exportAoa, exportFileName, ITEMS_MAX
-} from './lib/return-intake.js?v=ad1fe6a2bd13-52ec2f06';
+} from './lib/return-intake.js?v=07a6e08a546b-52ec2f06';
 import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=030caf9d70c5-83a247db';
 import { labelRoi, subArea, senderLines, lineScaleLong, wordLines, medianLineH } from './lib/ocr-layout.js?v=aa22a9a73b49-5323aa2d';
 import { passReport, areaText, errKind } from './lib/ocr-diag.js?v=19a323dfac9f-c5287fd3';

@@ -10,10 +10,11 @@
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
-import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE } from './lib/return-defect.js?v=74c524ba3ccd-6723f7de';
-import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange } from './lib/return-defect-stats.js?v=e3c9fdb2dbfa-8a25dad0';
-import { histCan, histIsAdmin } from './history-perm.js?v=96fa1bb472d7-de6b3da0';
+import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE, FIX } from './lib/return-defect.js?v=abe331b06320-aecd4320';
+import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange,
+    LIST_COLS, cellOf, pickValues, tableRows, nextSort, sortGroups, fixLabel, BLANK } from './lib/return-defect-stats.js?v=ac2e860829d2-3ad54730';
+import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=96fa1bb472d7-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 
@@ -37,6 +38,13 @@ let wired = null;              // 이벤트를 붙인 컨테이너
 let exporting = false;
 let deleting = false;
 const picked = new Set();     // 지울 줄 id(관리자) — 기간·검색이 바뀌어도 보이는 줄만 지운다
+// 머리글 필터·정렬(2026-12-14 사용자 요청) — 상세 목록은 열마다 필터(고르기·글자)와 정렬, 묶음표는 정렬. 기간을 바꿔도 남긴다(그 기간에 없는 값이면 0줄)
+let filters = {};              // 열 k → 값(고르기는 보이는 글자 · 빈칸은 BLANK, 글자 필터는 포함)
+let lsort = null;              // 상세 목록 {k, dir}
+let gsort = null;              // 묶음표 {k, dir}
+const fixBusy = new Map();     // 수선 진행 바꾸는 중인 줄 id → 회차(늦게 끝난 앞 회차가 뒤 회차 잠금을 풀지 않게)
+const FIX_WAIT_MS = 4000;      // 연결이 끊기면 updateDoc 이 연결될 때까지 안 끝난다 — 이만큼 지나면 잠금을 풀고 '연결되면 저장' 안내(스캔 화면과 같은 방식)
+let fixSeq = 0;
 
 const n = (x) => Number(x || 0).toLocaleString();
 
@@ -75,34 +83,71 @@ const table = (head, body, empty) => `<div class="overflow-x-auto border border-
     <thead class="bg-gray-50"><tr>${head.join('')}</tr></thead>
     <tbody>${body || `<tr><td colspan="${head.length}" class="text-center text-gray-400 py-6 text-sm">${empty}</td></tr>`}</tbody></table></div>`;
 
+// 정렬 머리글 — 누르면 오름 → 내림 → 처음 순서(▲▼)
+const sortTh = (label, k, cur, attr, cls = '') => {
+    const on = cur && cur.k === k;
+    const mark = on ? (cur.dir === 1 ? ' ▲' : ' ▼') : '';
+    const aria = on ? (cur.dir === 1 ? 'ascending' : 'descending') : 'none';
+    return `<th class="px-3 py-2 text-xs font-bold text-gray-600 whitespace-nowrap ${cls}" aria-sort="${aria}"><button type="button" ${attr}="${esc(k)}" class="font-bold hover:text-indigo-700 ${on ? 'text-indigo-700' : ''}" title="눌러서 정렬">${label}${mark}</button></th>`;
+};
 function groupHtml(rows) {
-    const gs = groupRows(rows, by);
+    const gs = sortGroups(groupRows(rows, by), gsort, by);
     const name = BYS.find(b => b[0] === by)[1].replace('별', '');
-    const head = [th(by === 'box' ? '날짜 · 박스' : name, 'text-left'), th('줄 수', 'text-right'), th('수량', 'text-right'),
-        th('동대문', 'text-right'), th('제작(폐기)', 'text-right'), th('수선가능', 'text-right'), th('수선불가', 'text-right'), th('상품 수', 'text-right')];
+    const G = (label, k, cls) => sortTh(label, k, gsort, 'data-rdh-gsort', cls);
+    const head = [G(by === 'box' ? '날짜 · 박스' : name, 'label', 'text-left'), G('줄 수', 'lines', 'text-right'), G('수량', 'qty', 'text-right'),
+        G('동대문', 'ddm', 'text-right'), G('제작(폐기)', 'make', 'text-right'), G('수선가능', 'rok', 'text-right'), G('수선불가', 'rno', 'text-right'),
+        G(FIX[0].label, 'ftodo', 'text-right'), G(FIX[1].label, 'fdoing', 'text-right'), G(FIX[2].label, 'fdone', 'text-right'), G('상품 수', 'codes', 'text-right')];
     const body = gs.map(g => `<tr class="border-t border-gray-100">
         ${td(`<span class="font-medium text-gray-800">${esc(by === 'box' ? `${g.sub} · ${g.label}` : g.label)}</span>${by === 'product' && g.sub ? ` <span class="text-xs text-gray-400">${esc(g.sub)}</span>` : ''}`, 'text-left')}
         ${td(n(g.lines), 'text-right')}${td(n(g.qty), 'text-right font-bold')}${td(n(g.ddm), 'text-right')}${td(n(g.make), 'text-right')}
-        ${td(n(g.rok), 'text-right')}${td(n(g.rno), `text-right${g.rno ? ' text-red-600 font-bold' : ''}`)}${td(n(g.codes), 'text-right')}
+        ${td(n(g.rok), 'text-right')}${td(n(g.rno), `text-right${g.rno ? ' text-red-600 font-bold' : ''}`)}
+        ${td(n(g.ftodo), `text-right${g.ftodo ? ' text-amber-700 font-bold' : ''}`)}${td(n(g.fdoing), 'text-right')}${td(n(g.fdone), 'text-right')}${td(n(g.codes), 'text-right')}
     </tr>`).join('');
     return table(head, body, '이 기간에 교환반품 기록이 없습니다.');
 }
 
+const filterOn = () => Object.values(filters).some(v => v != null && String(v) !== '');
+// 수선 진행 칸 — 수선가능 줄만. 기록 권한이면 고르기(수선 전·수선중·수선완료), 아니면 글자
+const FIX_CLS = { todo: 'text-amber-700', doing: 'text-indigo-700', done: 'text-green-700' };
+function fixCell(r) {
+    if (r.repair !== 'ok') return td('<span class="text-gray-300">-</span>');
+    const f = r.fix || 'todo';
+    if (!histCan('dash.defectEdit')) return td(esc(fixLabel(r)), `font-bold ${FIX_CLS[f] || ''}`);
+    return td(`<select class="rdh-fix text-sm border border-gray-300 rounded px-1 min-h-[36px] bg-white font-bold ${FIX_CLS[f] || ''}" data-rdh-fix="${esc(r.id)}" aria-label="수선 진행" ${fixBusy.has(r.id) ? 'disabled' : ''}>
+        ${FIX.map(x => `<option value="${x.id}" ${x.id === f ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>`);
+}
+// 필터 칸(머리글 둘째 줄) — 고르기 열은 그 기간에 있는 값, 글자 열은 포함 찾기
+function filterCell(rows, c) {
+    const v = filters[c.k] == null ? '' : String(filters[c.k]);
+    const base = 'w-full min-w-[5rem] text-xs border border-gray-300 rounded px-1 min-h-[32px] bg-white font-normal';
+    if (c.f === 'text') return `<th class="px-2 pb-2"><input type="search" class="${base}${v ? ' border-indigo-500' : ''}" data-rdh-f="${esc(c.k)}" value="${esc(v)}" placeholder="찾기" aria-label="${esc(c.label)} 필터" autocomplete="off"></th>`;
+    const vals = pickValues(rows, c.k);
+    if (v && !vals.includes(v)) vals.unshift(v);   // 지금 기간에 없는 값도 고른 채로 보이게
+    return `<th class="px-2 pb-2"><select class="${base}${v ? ' border-indigo-500 text-indigo-700 font-bold' : ''}" data-rdh-f="${esc(c.k)}" aria-label="${esc(c.label)} 필터">
+        <option value="">전체</option>${vals.map(x => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></th>`;
+}
 function listHtml(rows) {
-    const list = periodRows(rows).filter(r => matchSearch(r, search));
+    const list = tableRows(rows, { filters, sort: lsort }).filter(r => matchSearch(r, search));
     const adm = histIsAdmin();
     const shown = list.slice(0, LIST_MAX);
     const allOn = adm && shown.length > 0 && shown.every(r => picked.has(r.id));
-    const head = ['날짜', '분류', '상품명', '옵션', '상품코드', '수량', '박스번호', '상세 사유', '수선'].map((h, i) => th(h, i === 5 ? 'text-right' : 'text-left'));
+    const head = LIST_COLS.map(c => sortTh(c.label, c.k, lsort, 'data-rdh-sort', c.k === 'qty' ? 'text-right' : 'text-left'));
     if (adm) head.unshift(th(`<input type="checkbox" id="rdh-pick-all" class="w-4 h-4 align-middle" aria-label="보이는 기록 모두 고르기" ${allOn ? 'checked' : ''}>`));
+    const frow = `<tr>${adm ? '<th></th>' : ''}${LIST_COLS.map(c => filterCell(rows, c)).join('')}</tr>`;
     const body = shown.map(r => `<tr class="border-t border-gray-100${adm && picked.has(r.id) ? ' bg-red-50' : ''}">
         ${adm ? td(`<input type="checkbox" class="rdh-pick w-4 h-4 align-middle" data-rdh-id="${esc(r.id)}" aria-label="이 기록 고르기" ${picked.has(r.id) ? 'checked' : ''}>`) : ''}
         ${td(esc(r.date))}${td(esc(clsLabel(r.cls)))}${td(esc(r.name || '-'), 'max-w-[18rem] truncate')}${td(esc(optionCell(r.option)))}
         ${td(esc(r.code))}${td(n(r.qty), 'text-right font-bold')}${td(esc(r.box))}${td(esc(detailText(r)))}
         ${td(esc(repairLabel(r.repair)), r.repair === 'no' ? 'text-red-600 font-bold' : '')}
+        ${fixCell(r)}
     </tr>`).join('');
     const more = list.length > LIST_MAX ? `<div class="text-xs text-gray-500 mt-1">앞 ${n(LIST_MAX)}줄만 보입니다(전체 ${n(list.length)}줄은 엑셀로 받으세요).</div>` : '';
-    return { html: table(head, body, search ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 기록이 없습니다.') + more, count: list.length, shownIds: shown.map(r => r.id) };
+    const empty = (search || filterOn()) ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 기록이 없습니다.';
+    const tbody = body || `<tr><td colspan="${head.length}" class="text-center text-gray-400 py-6 text-sm">${empty}</td></tr>`;
+    const html = `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full">
+        <thead class="bg-gray-50"><tr>${head.join('')}</tr>${frow}</thead>
+        <tbody>${tbody}</tbody></table></div>`;
+    return { html: html + `<div id="rdh-more">${more}</div>`, tbody, more, allOn, count: list.length, shownIds: shown.map(r => r.id) };
 }
 
 function toolbar(p) {
@@ -153,19 +198,12 @@ export async function renderReturnsHistory(container, { force = false } = {}) {
     <div class="flex flex-col gap-4 pb-6" id="returns-history">
         ${toolbar(p)}
         ${data.truncated ? `<div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">기록이 많아 최근 ${n(PERIOD_LIMIT)}줄만 셌습니다. 기간을 줄여 보세요.</div>` : ''}
-        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
-            ${card('총 수량', `${n(t.qty)}개`)}
-            ${card('동대문', `${n(t.ddm)}개`, 'text-indigo-700')}
-            ${card('제작(폐기)', `${n(t.make)}개`, 'text-red-600')}
-            ${card('수선불가', `${n(t.rno)}개`, 'text-red-600')}
-            ${card('줄 수', `${n(t.lines)}줄`)}
-            ${card('상품 수', `${n(t.codes)}개`)}
-            ${card('기록한 날', `${n(t.days)}일`)}
-        </div>
-        <div><h4 class="text-sm font-bold text-gray-700 mb-2">${esc(BYS.find(b => b[0] === by)[1])} 묶음</h4>${groupHtml(data.rows)}</div>
+        <div id="rdh-cards" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">${cardsHtml(t)}</div>
+        <div><h4 class="text-sm font-bold text-gray-700 mb-2">${esc(BYS.find(b => b[0] === by)[1])} 묶음 <span class="text-xs font-normal text-gray-400">(머리글을 누르면 정렬)</span></h4><div id="rdh-group">${groupHtml(data.rows)}</div></div>
         <div>
             <div class="flex flex-wrap items-center gap-2 mb-2">
                 <h4 class="text-sm font-bold text-gray-700">기록 <span id="rdh-count" class="text-xs font-normal text-gray-500">${n(list.count)}줄</span></h4>
+                <button id="rdh-fclear" type="button" ${filterOn() || lsort ? '' : 'hidden'} class="text-xs bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-2 rounded min-h-[36px]">필터·정렬 지우기</button>
                 <input id="rdh-search" type="search" value="${esc(search)}" placeholder="상품코드·상품명·옵션·박스·사유·메모·수선" autocomplete="off"
                        class="text-sm border border-gray-300 rounded px-2 min-h-[40px] bg-white flex-1 min-w-[12rem] md:max-w-sm" aria-label="기록 찾기">
                 ${histIsAdmin() ? delBtnHtml(list.shownIds) : ''}
@@ -175,17 +213,46 @@ export async function renderReturnsHistory(container, { force = false } = {}) {
     </div>`;
 }
 
+function cardsHtml(t) {
+    return `${card('총 수량', `${n(t.qty)}개`)}
+            ${card('동대문', `${n(t.ddm)}개`, 'text-indigo-700')}
+            ${card('제작(폐기)', `${n(t.make)}개`, 'text-red-600')}
+            ${card('수선불가', `${n(t.rno)}개`, 'text-red-600')}
+            ${card('수선 전', `${n(t.ftodo)}개`, 'text-amber-700')}
+            ${card('줄 수', `${n(t.lines)}줄`)}
+            ${card('상품 수', `${n(t.codes)}개`)}
+            ${card('기록한 날', `${n(t.days)}일`)}`;
+}
+// 수선 진행을 바꾼 뒤 — 요약 카드·묶음표도 같은 캐시로 다시 그린다(Firestore 다시 읽지 않음)
+function rerenderSums() {
+    if (!cache) return;
+    const c = document.getElementById('rdh-cards');
+    if (c) c.innerHTML = cardsHtml(totalsOf(cache.rows));
+    const g = document.getElementById('rdh-group');
+    if (g) g.innerHTML = groupHtml(cache.rows);
+}
+
 // [선택 삭제] — 지금 보이는 줄 중 고른 것만 센다(검색으로 가려진 줄은 지우지 않음)
 function delBtnHtml(shownIds) {
     const k = shownIds.filter(id => picked.has(id)).length;
     return `<button id="rdh-del" type="button" ${k && !deleting ? '' : 'disabled'} class="disabled:opacity-40 text-sm bg-white border border-red-300 hover:bg-red-50 text-red-600 font-bold px-3 rounded shadow-sm min-h-[40px]">${deleting ? '지우는 중...' : `선택 삭제${k ? ` (${n(k)})` : ''}`}</button>`;
 }
 
-function rerenderList() {
+// bodyOnly — 글자 필터에 치는 중(머리글 칸을 새로 만들면 한글 조합이 끊긴다 — 12/14 리뷰): 머리글은 두고 줄·안내만 바꾼다
+function rerenderList({ bodyOnly = false } = {}) {
     if (!cache) return;
     const list = listHtml(cache.rows);
     const box = document.getElementById('rdh-list');
-    if (box) box.innerHTML = list.html;
+    const tb = bodyOnly && box ? box.querySelector('tbody') : null;
+    if (tb) {
+        tb.innerHTML = list.tbody;
+        const mo = document.getElementById('rdh-more');
+        if (mo) mo.innerHTML = list.more;
+        const pa = document.getElementById('rdh-pick-all');
+        if (pa) pa.checked = list.allOn;
+    } else if (box) box.innerHTML = list.html;
+    const fc = document.getElementById('rdh-fclear');
+    if (fc) fc.hidden = !(filterOn() || lsort);
     const c = document.getElementById('rdh-count');
     if (c) c.textContent = `${n(list.count)}줄`;
     const b = document.getElementById('rdh-del');
@@ -228,6 +295,40 @@ async function deletePicked(container) {
     }
 }
 
+/** 수선 진행 바꾸기 — 기록 권한(dash.defectEdit). 규칙: 수선가능 줄의 fix·at·email·by 만 바뀌는 update. 먼저 화면을 바꾸고 실패하면 되돌린다 */
+async function setFix(id, val, container) {
+    if (!histEditOk('dash.defectEdit') || !cache || fixBusy.has(id)) { rerenderList(); return; }
+    const r = cache.rows.find(x => x.id === id);
+    if (!r || r.repair !== 'ok' || !FIX.some(f => f.id === val) || (r.fix || 'todo') === val) { rerenderList(); return; }
+    const before = r.fix || 'todo';
+    const email = String((State.auth && State.auth.currentUser && State.auth.currentUser.email) || '').toLowerCase();
+    const who = String((State.appState && State.appState.currentUser) || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    r.fix = val;
+    const mySeq = ++fixSeq;
+    fixBusy.set(id, mySeq);
+    rerenderList();
+    rerenderSums();
+    const slow = setTimeout(() => {
+        if (fixBusy.get(id) !== mySeq) return;
+        fixBusy.delete(id);
+        showToast('연결이 느립니다 — 연결되면 수선 진행이 저장됩니다.');
+        rerenderList();
+    }, FIX_WAIT_MS);
+    try {
+        await updateDoc(doc(State.db, 'ReturnDefects', id), { fix: val, at: serverTimestamp(), email, by: who });
+        showToast(`수선 진행: ${FIX.find(f => f.id === val).label}`);
+    } catch (e) {
+        r.fix = before;
+        console.error('[교환반품 이력] 수선 진행 저장 실패:', e && e.code ? e.code : e);
+        showToast(e && e.code === 'permission-denied' ? '수선 진행을 바꿀 권한이 없습니다(교환반품 기록 권한 필요).' : '수선 진행을 저장하지 못했습니다. 다시 골라 주세요.', true);
+    } finally {
+        clearTimeout(slow);
+        if (fixBusy.get(id) === mySeq) fixBusy.delete(id);
+        rerenderList();
+        rerenderSums();
+    }
+}
+
 function wire(container) {
     if (wired === container) return;
     wired = container;
@@ -241,7 +342,9 @@ function wire(container) {
         } else if (t.id === 'rdh-from' || t.id === 'rdh-to') {
             // 키보드로 고치는 중에도 change 가 난다 — 값만 기억하고, 칸을 벗어날 때(focusout) 읽는다
             if (t.id === 'rdh-from') from = t.value; else to = t.value;
-        } else if (t.id === 'rdh-by') { by = t.value; renderReturnsHistory(container); }
+        } else if (t.id === 'rdh-by') { by = t.value; gsort = null; renderReturnsHistory(container); }
+        else if (t.dataset && t.dataset.rdhF && t.tagName === 'SELECT') { filters[t.dataset.rdhF] = t.value; rerenderList(); }
+        else if (t.dataset && t.dataset.rdhFix) setFix(t.dataset.rdhFix, t.value, container);
     });
     container.addEventListener('focusout', (e) => {
         const t = e.target;
@@ -250,9 +353,17 @@ function wire(container) {
         if (nxt === 'rdh-from' || nxt === 'rdh-to') return;   // 시작일 → 끝일로 옮겨 가는 중
         if (!cache || cache.key !== keyOf(period())) renderReturnsHistory(container);
     });
-    container.addEventListener('input', (e) => { if (e.target.id === 'rdh-search') { search = e.target.value; rerenderList(); } });
+    container.addEventListener('input', (e) => {
+        const t = e.target;
+        if (t.id === 'rdh-search') { search = t.value; rerenderList(); }
+        else if (t.dataset && t.dataset.rdhF && t.tagName === 'INPUT') { filters[t.dataset.rdhF] = t.value; rerenderList({ bodyOnly: true }); }
+    });
     container.addEventListener('click', (e) => {
         const t = e.target;
+        const ls = t.closest('[data-rdh-sort]'), gs = t.closest('[data-rdh-gsort]');
+        if (ls) { lsort = nextSort(lsort, ls.dataset.rdhSort); rerenderList(); return; }
+        if (gs) { gsort = nextSort(gsort, gs.dataset.rdhGsort); const b = document.getElementById('rdh-group'); if (b && cache) b.innerHTML = groupHtml(cache.rows); return; }
+        if (t.closest('#rdh-fclear')) { filters = {}; lsort = null; rerenderList(); return; }
         if (t.closest('#rdh-refresh')) renderReturnsHistory(container, { force: true });
         else if (t.closest('#rdh-excel')) downloadReturnsExcel();
         else if (t.closest('#rdh-del')) deletePicked(container);
@@ -285,7 +396,7 @@ export async function downloadReturnsExcel() {
         } else if (histIsAdmin()) note = ' — 거래처(공급처 코드)는 PC 에서 받을 때만 채웁니다';
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet(periodAoa(rows, supOf));
-        ws['!cols'] = [11, 10, 10, 34, 24, 12, 6, 10, 24, 9].map(w => ({ wch: w }));
+        ws['!cols'] = [11, 10, 10, 34, 24, 12, 6, 10, 24, 9, 9].map(w => ({ wch: w }));
         XLSX.utils.book_append_sheet(wb, ws, '기록');
         BYS.forEach(([k, l]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(groupAoa(groupRows(rows, k), k)), l));
         const [f, t] = cache.key.split('|');

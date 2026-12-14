@@ -28,6 +28,14 @@ export const REPAIR = Object.freeze([
 ]);
 export const isRepair = (id) => REPAIR.some(r => r.id === id);
 export const repairLabel = (id) => { const r = REPAIR.find(x => x.id === id); return r ? r.label : ''; };
+// 수선 진행(2026-12-14 사용자 요청) — 수선가능 줄만. 칸 fix 가 없으면 '수선 전'. 데이터 관리 교환반품 이력에서 바꾼다(규칙: fix·at·email·by 만 바뀌는 update)
+export const FIX = Object.freeze([
+    Object.freeze({ id: 'todo', label: '수선 전' }),
+    Object.freeze({ id: 'doing', label: '수선중' }),
+    Object.freeze({ id: 'done', label: '수선완료' }),
+]);
+export const fixOf = (v) => (FIX.some(x => x.id === v) ? v : 'todo');
+export const fixLabelOf = (id) => { const f = FIX.find(x => x.id === id); return f ? f.label : ''; };
 
 export const CLS = Object.freeze([
     { id: 'ddm', label: '동대문' },
@@ -143,6 +151,7 @@ export function rowOf(id, d) {
         reasonId: str(d.reasonId), reasonLabel: str(d.reasonLabel), memo: str(d.memo),
         name: str(d.name), option: str(d.option), qty, email: str(d.email), by: str(d.by),
         repair: isRepair(d.repair) ? d.repair : '',   // 옛 기록·이상값은 빈칸
+        fix: d.repair === 'ok' ? fixOf(d.fix) : '',   // 수선 진행(2026-12-14 — 수선가능 줄만 todo·doing·done, 칸이 없으면 todo)
         atMs: d.at && typeof d.at.toMillis === 'function' ? d.at.toMillis() : 0,
     };
 }
