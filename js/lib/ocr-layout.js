@@ -117,6 +117,88 @@ export function labelRoi(words, W, H) {
     //   (12/14 시험: 낱말 상자로 오른쪽을 자르자 오른쪽 판이 라벨 가운데를 읽어 원운송장번호를 놓쳤다). x1 은 참고로만 같이 돌려준다
     return { x0: r(cl(x0 - ROI_PAD_X)), x1: 1, y0: r(cl(y0 - ROI_PAD_Y)), y1: r(cl(y1 + ROI_PAD_Y_BOTTOM)), wordsX1: r(cl(x1 + ROI_PAD_X)) };
 }
+// ───────── 이름 줄 찾기(2026-12-14 — 첫 판 낱말 자리로 '보내는분' 줄을 다시 크게 읽으려고) ─────────
+/**
+ * 낱말 [{text, x0, y0, x1, y1}] → 줄 [{text, x0, x1, y0, y1, h}](위에서 아래, 줄 안은 왼쪽부터). 세로 가운데가 줄 높이의 반 안이면 같은 줄.
+ *   psm 11 은 이름과 번호를 다른 줄 글자로 내놓기도 해서 글자 순서가 아니라 상자 자리로 묶는다. h = 줄 낱말 높이의 가운데값.
+ */
+export function wordLines(words) {
+    const ws = (Array.isArray(words) ? words : []).filter(w => w && String(w.text || '').trim()
+        && [w.x0, w.x1, w.y0, w.y1].every(Number.isFinite) && w.x1 > w.x0 && w.y1 > w.y0)
+        .map(w => ({ text: String(w.text).trim(), x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1, cy: (w.y0 + w.y1) / 2, h: w.y1 - w.y0 }))
+        .sort((a, b) => a.cy - b.cy);
+    const lines = [];
+    for (const w of ws) {
+        const ln = lines.find(l => Math.abs(l.cy - w.cy) <= Math.min(l.h0, w.h) * 0.5);
+        if (ln) ln.ws.push(w);
+        else lines.push({ ws: [w], cy: w.cy, h0: w.h });
+    }
+    return lines.map(l => {
+        const s = l.ws.sort((a, b) => a.x0 - b.x0);
+        const hs = s.map(w => w.h).sort((a, b) => a - b);
+        return { text: s.map(w => w.text).join(' '), x0: Math.min(...s.map(w => w.x0)), x1: Math.max(...s.map(w => w.x1)),
+            y0: Math.min(...s.map(w => w.y0)), y1: Math.max(...s.map(w => w.y1)), h: hs[Math.floor(hs.length / 2)], ws: s };
+    }).sort((a, b) => a.y0 - b.y0);
+}
+// 이름 줄 표지 — 휴대폰 번호 앞부분(끝까지 못 읽어도) · '보내는' 라벨(헷갈림 포함). '받는' 줄(받는분 = 우리 회사)은 뺀다
+// 0 을 O 로 읽는 일이 잦다(12/14 계획 점검) — 앞 0 과 가운데 숫자는 O 도 받는다
+const LINE_PHONE = /(?<![0-9])[0Oo]1[016789Oo][ .\-‐‑–—]?[0-9Oo]{2,4}/;
+const LINE_MASK = /(?<![0-9])[0Oo]1[016789Oo][ .\-‐‑–—]?[0-9Oo]{2,4}[ .\-‐‑–—:]?[0-9Oo]{0,4}[*＊+xX※]/;
+const LINE_SEND = /[보브부]\s*[내네]\s*[는늘능]/;
+const LINE_SKIP = /받\s*는/;
+export const LINE_PAD = 0.6;   // 줄 위아래로 줄 높이의 몇 배 더 자를지(기울기 오차·이름 글자가 조금 위아래로 어긋난 것)
+/**
+ * 첫 판 낱말(그 판 canvas W×H 픽셀, angle 도만큼 바로 세운 그림) → 이름이 있을 줄의 영역(원본 사진 비율) 최대 max 개.
+ *   차례: 가린 휴대폰 번호 줄 → 휴대폰 번호 줄 → '보내는' 라벨 줄. 가로는 라벨 영역 왼쪽(roi.x0, 없으면 0)부터 —
+ *   번호 줄은 번호 끝 + 글자 2개까지(라벨 밖까지 길면 기울기 어긋남·잡음이 커진다, 12/14 계획 점검), '보내는' 줄은 이름이 상자에 없을 수 있어 글자 10개만큼 더(roi 오른쪽 끝까지만).
+ *   바로 세운 그림의 자리를 원본 자리로 되돌린다(ocrView 가 가운데를 축으로 -angle 돌려 그림 → 반대로 +angle). 줄 네 귀퉁이를 되돌려 위아래 끝을 잡는다.
+ *   → [{ x0, x1, y0, y1, lh, kind }] — lh = 줄 높이(원본 높이 비율), kind = 'mask' | 'phone' | 'label'
+ */
+export function senderLines(words, W, H, { angle = 0, roi = null, max = 2 } = {}) {
+    if (!(W > 0) || !(H > 0)) return [];
+    const a = (Number(angle) || 0) * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+    const back = (x, y) => { const dx = x - W / 2, dy = y - H / 2; return [(dx * cos - dy * sin + W / 2) / W, (dx * sin + dy * cos + H / 2) / H]; };
+    const rank = (t) => (LINE_SKIP.test(t) ? -1 : LINE_MASK.test(t) ? 0 : LINE_PHONE.test(t) ? 1 : LINE_SEND.test(t) ? 2 : -1);
+    const cl = (v) => Math.min(1, Math.max(0, v)), r = (v) => Math.round(v * 1000) / 1000;
+    const kinds = ['mask', 'phone', 'label'];
+    const cands = wordLines(words).map(l => ({ l, k: rank(l.text) })).filter(x => x.k >= 0).sort((p, q) => p.k - q.k || p.l.y0 - q.l.y0);
+    // 줄은 사진 폭 전체에서 묶이므로(오른쪽 칸 글자도 같은 줄) 오른쪽 끝은 표지 낱말(번호·'보내는')에서 잰다 — 낱말 1~3개를 이어 맞춰 본다(12/14 리뷰)
+    const anchor = (l, k) => {
+        const re = [LINE_MASK, LINE_PHONE, LINE_SEND][k];
+        for (let i = 0; i < l.ws.length; i++) for (let j = i; j < Math.min(l.ws.length, i + 3); j++) {
+            if (re.test(l.ws.slice(i, j + 1).map(w => w.text).join(' '))) return l.ws[j];
+        }
+        return l.ws[l.ws.length - 1];
+    };
+    const xMax = roi ? cl(Number.isFinite(roi.wordsX1) ? roi.wordsX1 : roi.x1) : 1;   // labelRoi 의 x1 은 늘 1 — 낱말 오른쪽 끝(wordsX1)을 상한으로
+    const out = [];
+    for (const { l, k } of cands) {
+        const pts = [back(l.x0, l.y0), back(l.x1, l.y0), back(l.x0, l.y1), back(l.x1, l.y1)];
+        const ys = pts.map(p => p[1]);
+        const lh = l.h / H;
+        const aw = anchor(l, k);
+        // 번호 줄은 번호 끝 + 글자 2개, '보내는' 줄은 이름이 상자에 없을 수 있어 글자 10개만큼 더(라벨 오른쪽 칸 글자가 섞이면 이름이 길어진다 — 12/14 진짜 인식 시험 C)
+        const xEnd = Math.min(xMax, cl(Math.max(back(aw.x1, aw.y0)[0], back(aw.x1, aw.y1)[0]) + (l.h * (k === 2 ? 10 : 2)) / W));
+        const y0 = cl(Math.min(...ys) - lh * LINE_PAD), y1 = cl(Math.max(...ys) + lh * LINE_PAD);
+        if (out.some(o => Math.min(o.y1, y1) - Math.max(o.y0, y0) > (y1 - y0) * 0.5)) continue;   // 같은 줄을 두 번 읽지 않게
+        out.push({ x0: r(roi ? cl(roi.x0) : 0), x1: r(xEnd), y0: r(y0), y1: r(y1), lh: r(lh), kind: kinds[k] });
+        if (out.length >= max) break;
+    }
+    return out;
+}
+/** 낱말들의 줄 높이 가운데값(그 판 픽셀) — 없으면 0. 이름 자리 누르기의 자를 높이에 쓴다 */
+export function medianLineH(words) {
+    const hs = wordLines(words).map(l => l.h).sort((a, b) => a - b);
+    return hs.length ? hs[Math.floor(hs.length / 2)] : 0;
+}
+/**
+ * 줄 영역(원본 비율) → 인식에 넘길 긴 변(픽셀). 줄 글자 높이가 약 target 픽셀이 되게 — 원본보다 1~2.5배(그 위로는 흐려질 뿐), 긴 변 maxLong 까지.
+ */
+export function lineScaleLong(area, srcW, srcH, { target = 48, maxK = 2.5, maxLong = 2400 } = {}) {
+    const w = (area.x1 - area.x0) * srcW, h = (area.y1 - area.y0) * srcH, lhPx = Math.max(1, (area.lh || 0.02) * srcH);
+    const k = Math.min(maxK, Math.max(1, target / lhPx));
+    return Math.max(1, Math.min(maxLong, Math.round(Math.max(w, h) * k)));
+}
 /** 영역(비율) 안의 일부(그 영역에 대한 비율) → 사진 전체에 대한 비율 */
 export function subArea(a, part) {
     const A = a || { x0: 0, x1: 1, y0: 0, y1: 1 }, P = part || {};

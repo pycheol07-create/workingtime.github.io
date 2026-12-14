@@ -99,3 +99,10 @@ body { margin: 0; }
 .ri-diag-old { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--c-warn-soft); color: var(--c-warn-text); }
 .ri-diag-text { box-sizing: border-box; width: 100%; margin: 8px 0; padding: 8px; font: 12px/1.45 ui-monospace, Consolas, monospace;
     border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-surface-2); color: var(--c-text); resize: vertical; }
+
+/* 이름 자리 누르기(2026-12-14) — 라벨 사진 위를 눌러 그 자리만 다시 읽기 */
+.ri-peek-open { margin-top: 6px; }
+.ri-peek { margin-top: 8px; }
+.ri-peek-box { position: relative; border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); overflow: hidden; cursor: crosshair; touch-action: manipulation; }
+.ri-peek-cv { display: block; width: 100%; height: auto; }
+.ri-peek-mark { position: absolute; border: 2px solid var(--c-accent-deep); border-radius: 4px; pointer-events: none; box-sizing: border-box; }

@@ -6,7 +6,7 @@
 //   · 글자 자료 묶음(lang)마다 worker 하나('kor+eng', 'eng'). 처음 부를 때 만들고 이 화면 동안 다시 쓴다. stopOcr() 로 모두 끝낸다.
 //   · recognize(canvas, { lang, whitelist, psm }) — 부를 때마다 쓸 글자(whitelist, '' = 제한 없음)·쪽 나누기(psm)를 다시 정한다.
 import { ocrScale, enhanceGray } from './lib/box-check.js?v=9ea481795e93-c7b970d6';
-import { darkPoints, skewAngle } from './lib/ocr-layout.js?v=6c051cb3034a-f6a5a6d6';
+import { darkPoints, skewAngle } from './lib/ocr-layout.js?v=aa22a9a73b49-5323aa2d';
 
 const TESS_BASE = new URL('../vendor/tesseract/', import.meta.url).href;
 const TESS_SRC = TESS_BASE + 'tesseract.min.js';
@@ -163,13 +163,14 @@ export async function photoSource(blob) {
  * 원본 canvas → 영역을 잘라 긴 변 1000~1600 으로 맞춘 흑백·대비 올린 canvas(인식용). 다 쓰면 releaseCanvas.
  * area = { x0, x1, y0, y1 } 비율(0~1, 기본 전체). 이상한 값은 0~1 로 자르고, 너무 좁으면(5% 미만) 전체.
  */
-export function ocrView(src, area = null, { lines = false, minLong = 0, maxLong = 0, angle = 0, maxGray = false } = {}) {
+export function ocrView(src, area = null, { lines = false, minLong = 0, maxLong = 0, angle = 0, maxGray = false, minSpan = 0.05 } = {}) {
     const { x0 = 0, x1 = 1, y0 = 0, y1 = 1 } = area || {};   // null·빈칸 = 전체
     const W = src.width, H = src.height;
     const c = (v, d) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : d);
     let a = c(x0, 0), b = c(x1, 1), p = c(y0, 0), q = c(y1, 1);
-    if (b - a < 0.05) { a = 0; b = 1; }
-    if (q - p < 0.05) { p = 0; q = 1; }
+    // 너무 좁으면 전체 — minSpan 은 한 줄 다시 읽기(이름 줄·누른 자리, 2026-12-14)만 낮춘다(라벨 한 줄은 사진 높이의 2~3%)
+    if (b - a < minSpan) { a = 0; b = 1; }
+    if (q - p < minSpan) { p = 0; q = 1; }
     const sx = Math.round(W * a), sy = Math.round(H * p);
     const sw = Math.max(1, Math.round(W * b) - sx), sh = Math.max(1, Math.round(H * q) - sy);
     const long = Math.max(sw, sh);

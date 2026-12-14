@@ -279,6 +279,56 @@ export function parseSender(text) {
     return phones(false, true) || phones(false);   // 가리지 않은 번호 — 가린 이름(* 있음)을 먼저
 }
 /**
+ * 이름 줄만 크게 다시 읽은 글자(2026-12-14 ② 자동 줄 다시 읽기) → 보내는분. parseSender 차례 그대로, 없으면 줄 속 가린 이름 낱말(홍*동) 하나.
+ */
+export function nameFromLine(text) {
+    const s = parseSender(text);
+    // 한 줄 판은 옆 칸 글자까지 이어 읽기 쉽다 — 다섯 글자 넘는 '이름'은 버리고 가린 이름 낱말을 찾는다(12/14 진짜 인식 시험 C: 이름 + 오른쪽 칸 글자 → 테***터)
+    if (s && Array.from(cleanSender(s)).length <= 5) return s;
+    for (const ln of str(text).normalize('NFC').split(/\r?\n/)) {
+        if (/받\s*는/.test(ln)) continue;
+        for (const tok of ln.split(/[\s|:：]+/)) { const t = loneMasked(tok); if (t) return t; }
+    }
+    return '';
+}
+/**
+ * 사람이 사진에서 이름 위를 눌러 읽은 글자(① 이름 자리 누르기) → 보내는분 후보(가리기 전). 없으면 ''.
+ *   nameFromLine 이 먼저. 아니면 '보내는분' 글자를 뺀 한글 이름 낱말(1~5자, 칸 이름·회사 이름 아님) — * 가 든 낱말 → 한 글자 낱말 둘(홍 동 → 홍*동) → 가장 긴 것.
+ *   부르는 쪽은 normSender 로 가린다(typedSender 아님 — 붙은 두 글자 실명이 가*나 로 다 남지 않게, 12/14 리뷰).
+ */
+// 가린 휴대폰 번호 흔적(숫자 뒤 * 2~4개) — 이게 있는 글자에서만 '홍 동'을 가운데 * 를 못 읽은 가린 이름으로 본다.
+//   흔적이 없으면 띄어 읽힌 두 글자 실명일 수 있다(12/14 재리뷰) — 붙여 돌려주고 부르는 쪽 normSender 가 홍* 로 가린다
+const MASK_HINT = /[0-9Oo][ .\-‐‑–—]?[*＊※xX+]{2,4}/;
+export function nameFromTap(text) {
+    const s = nameFromLine(text);
+    const masked = MASK_HINT.test(str(text));
+    if (s) {
+        // parseSender 는 띄어 쓴 글자를 붙인다 — 두 글자가 원래 한 글자 낱말 둘(홍 동)이었으면 가운데 * 를 못 읽은 가린 이름
+        const ch = Array.from(s);
+        //   (번호 앞 이름 찾기는 끝 낱말 한 글자만 집기도 한다 — '홍 동 010-…' → '동'. 그 앞 낱말도 한 글자면 같이)
+        if (masked && ch.length <= 2 && !s.includes('*')) {
+            const tk = str(text).normalize('NFC').split(/[\s|:：]+/);
+            const one = (t) => Array.from(t || '').length === 1;
+            const i = tk.findIndex((t, n) => one(t) && one(tk[n + 1]) && (ch.length === 2 ? t === ch[0] && tk[n + 1] === ch[1] : tk[n + 1] === ch[0]));
+            if (i >= 0) return tk[i] + '*' + tk[i + 1];
+        }
+        return s;
+    }
+    const lines = str(text).normalize('NFC').split(/\r?\n/).filter(ln => ln.trim() && !/받\s*는/.test(ln));
+    for (const ln of lines) {
+        const toks = ln.replace(new RegExp(SENDER_LABEL.source, 'g'), ' ').split(/[\s|:：]+/).map(t => cleanSender(t))
+            .filter(t => t && NAME_TOK.test(t) && Array.from(t).length <= 5 && nameOk(t));
+        if (!toks.length) continue;
+        const star = toks.find(t => t.includes('*'));
+        if (star) return star;
+        // 한 글자 낱말 둘이 나란히(홍 동) = 가운데 * 를 못 읽은 가린 이름 → 홍*동. 붙은 두 글자(가나)는 가리지 않은 실명일 수 있어 아래 길(부르는 쪽이 normSender 로 가*)
+        const i = toks.findIndex((t, n) => n + 1 < toks.length && Array.from(t).length === 1 && Array.from(toks[n + 1]).length === 1);
+        if (i >= 0) return toks[i] + (masked ? '*' : '') + toks[i + 1];   // 흔적 없으면 붙여서(가나 → normSender 가 가*)
+        return toks.slice().sort((p, q) => Array.from(q).length - Array.from(p).length)[0];
+    }
+    return '';
+}
+/**
  * 이름 가리기 — * 가 이미 있어도 같은 규칙(2026-12-11 리뷰: '가나다 *'·'가*나다라마' 처럼 * 가 하나만 있어도 실명이 남았다).
  * 공백을 빼고, 앞뒤 * 를 떼고, 첫 글자·끝 글자만 남기고 가운데를 모두 * 로. 1자는 그대로 · 2자 홍길→홍* · 3자 이상 홍길동→홍*동.
  * 결과 모양 = 규칙 SENDER_RE(빈칸 | 한 글자 | 첫 글자 + * | 첫 글자 + *1~18 + 끝 글자). 숫자는 cleanSender 가 먼저 뺀다.
@@ -298,6 +348,16 @@ export const SENDER_RE_SRC = `|${SN}|${SN}[*]|${SN}[*]{1,18}${SN}`;
 export const SENDER_RE = new RegExp(`^(?:${SENDER_RE_SRC})$`, 'u');
 /** 저장할 보내는분 = 정리 → 가림 */
 export const normSender = (v) => maskName(cleanSender(v));
+/**
+ * 사람이 직접 넣은 보내는분 — * 없이 딱 두 글자(홍동)면 첫·끝 글자로 보고 가운데에 *(홍*동). 그 밖은 normSender 그대로(2026-12-14 사용자 요청).
+ *   글자 인식이 채운 값은 늘 * 가 있거나(홍*·홍*동) 한 글자라 이 규칙에 걸리지 않는다. 결과 모양은 규칙 SENDER_RE 안(첫 글자 + * + 끝 글자).
+ */
+export function typedSender(v) {
+    const s = cleanSender(v).replace(/\s+/g, '');
+    const ch = Array.from(s);
+    if (ch.length === 2 && !s.includes('*')) return ch[0] + '*' + ch[1];
+    return normSender(v);
+}
 
 // ───────── 상품 줄 ─────────
 const clampQ = (q) => { const n = Math.trunc(Number(q)); return Number.isFinite(n) ? Math.min(Math.max(n, 1), ITEM_Q_MAX) : 1; };

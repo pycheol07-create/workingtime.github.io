@@ -26,12 +26,12 @@ import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import {
-    normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, guessOrig, pickWaybill, parseSender, normSender, parseSlipLines, mergeSlip, applySlip,
+    normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, guessOrig, pickWaybill, parseSender, normSender, typedSender, nameFromLine, nameFromTap, parseSlipLines, mergeSlip, applySlip,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
     groupByBox, dayTotals, itemText, exportAoa, exportFileName, ITEMS_MAX
-} from './lib/return-intake.js?v=d4f38b806220-aaf5d45c';
-import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=248154dbb1a9-4f514df6';
-import { labelRoi, subArea } from './lib/ocr-layout.js?v=6c051cb3034a-f6a5a6d6';
+} from './lib/return-intake.js?v=ad1fe6a2bd13-52ec2f06';
+import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=030caf9d70c5-83a247db';
+import { labelRoi, subArea, senderLines, lineScaleLong, wordLines, medianLineH } from './lib/ocr-layout.js?v=aa22a9a73b49-5323aa2d';
 import { passReport, areaText, errKind } from './lib/ocr-diag.js?v=19a323dfac9f-c5287fd3';
 import {
     doc, getDoc, getDocs, deleteDoc, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
@@ -234,16 +234,18 @@ const LABEL_GUESS = { x0: 0, x1: 1, y0: 0.2, y1: 0.85 };
 const PSM_ALL = '11';
 const PSM_RETRY = '3';   // 오른쪽 판에서 번호를 하나도 못 읽었을 때 한 번 더
 const PSM_PART = '6';   // 확대 판 — 3 과 견준 실사 모양 가짜 라벨 8가지에서 6 이 원운송장을 더 잘 읽었다(12/14)
+const PSM_LINE = '7';   // 한 줄만 — 이름 줄 다시 읽기·이름 자리 누르기(2026-12-14)
+const LINE_MAX = 2;     // 이름 줄 다시 읽기 최대 몇 줄
 const PASS_N = 3;
 const LABEL_VIEW = { maxGray: true, skew: true };
 const ZOOM_VIEW = { maxGray: true, skew: true };   // 억지로 키워 그리지 않는다(원본 화소 이상은 흐려질 뿐 — 12/14 시험)
 // 한 판 읽기. viewOpt.skew = 기울기를 재서 바로 세움 · viewOpt.words = 낱말 자리도 받음(→ {text, words, w, h})
 async function readPass(src, area, psm, tag, n, mySeq, onProg, say = setOcrMsg, what = '글자 읽는 중', viewOpt = {}) {
     if (mySeq === parcelSeq && ocrReady('kor+eng')) say(`${what}… (${n}/${PASS_N})`);
-    const { skew = false, words = false, ...opt } = viewOpt || {};
+    const { skew = false, words = false, angle: fixedAngle = 0, ...opt } = viewOpt || {};
     let view = null;
     try {
-        const angle = skew ? measureSkew(src, area) : 0;
+        const angle = skew ? measureSkew(src, area) : fixedAngle;   // 한 줄 판은 좁아 기울기를 못 재니 첫 판 각도를 받는다
         view = ocrView(src, area, { ...opt, angle });
         const log = diagLog;
         const r = await recognize(view, { lang: 'kor+eng', psm, onProg, tag, words });
@@ -252,11 +254,119 @@ async function readPass(src, area, psm, tag, n, mySeq, onProg, say = setOcrMsg, 
             log.push({ n, tag, psm, w: view.width, h: view.height, angle, text: words ? r.text : r,
                 conf: ws && ws.length ? ws.reduce((a, x) => a + (Number(x.conf) || 0), 0) / ws.length : null });
         }
-        return words ? { ...r, w: view.width, h: view.height } : r;
+        return words ? { ...r, w: view.width, h: view.height, angle } : r;
     } finally { releaseCanvas(view); view = null; }
+}
+// ───────── ① 사진에서 이름 자리 누르기(2026-12-14) ─────────
+// 라벨 읽기가 끝나면 원본에서 라벨 영역만(원본 해상도, 회전 없이) 새 canvas 로 옮겨 화면에 둔다 — 원본 전체(약 30MB)는 지금처럼 바로 버린다.
+//   사람이 이름 위를 누르면 그 둘레(라벨 폭 ±25%, 줄 높이 ×5)를 크게 잘라 psm 6 + 낱말 자리로 읽고, 누른 높이에 가장 가까운 줄에서 이름을 고른다
+//   (손가락 오차가 줄 하나보다 커서 한 줄 읽기(psm 7)는 엉뚱한 줄을 읽기 쉽다 — 12/14 계획 점검).
+//   사진은 화면에만 — 저장·전송하지 않는다(그림을 파일·주소로 바꾸는 함수를 쓰지 않음). [사진 닫기]·[새 건]·저장·[수정]·다른 사진·화면 숨김·3분이면 비운다([불량] 칸으로 바꿔도 그대로 — 돌아와 이어서).
+const PEEK_MS = 3 * 60 * 1000;
+const PEEK_X = 0.25;    // 누른 자리 좌우로 라벨 폭의 몇
+const PEEK_LINES = 5;   // 위아래로 줄 높이 몇 개만큼
+const PSM_TAP = '6';
+let peek = null;        // { cv, seq, angle, lh, timer }
+const setPeekMsg = (t) => { const m = $('ri-peek-msg'); if (m) m.textContent = t || ''; };
+function hidePeekUi() {
+    const p = $('ri-peek'); if (p) p.hidden = true;
+    const o = $('ri-peek-open'); if (o) o.hidden = true;
+    const k = $('ri-peek-mark'); if (k) k.hidden = true;
+}
+function dropPeek() {
+    const pk = peek;
+    peek = null;
+    hidePeekUi();
+    if (!pk) return;
+    clearTimeout(pk.timer);
+    if (pk.cv && pk.cv.parentNode) pk.cv.remove();
+    releaseCanvas(pk.cv);
+}
+/** 원본 src 에서 라벨 영역(없으면 전체)만 긴 변 PEEK_LONG 까지 새 canvas 로 옮겨 둔다 — 원본은 부르는 쪽이 지금처럼 비운다. open = 바로 펼침(이름 못 읽음).
+ *  angle = null 이면 누를 때 잰다. 그림을 못 만들면(기기 메모리 한도) 던진다 — 부르는 쪽이 따로 잡는다 */
+const PEEK_LONG = 2400;   // 원본 전체(약 30MB)를 몇 분 쥐지 않게(12/14 리뷰) — 2400×1800 이 약 17MB
+function keepPeek(src, area, angle, lh, seq, open) {
+    dropPeek();
+    if (document.hidden || !src || !src.width || !$('ri-peek-box')) return;   // 읽는 사이 다른 앱으로 넘어갔으면 남기지 않는다(12/14 재리뷰)
+    const A = area || { x0: 0, x1: 1, y0: 0, y1: 1 };
+    const sx = Math.round(src.width * A.x0), sy = Math.round(src.height * A.y0);
+    const sw = Math.max(1, Math.round(src.width * A.x1) - sx), sh = Math.max(1, Math.round(src.height * A.y1) - sy);
+    const k = Math.min(1, PEEK_LONG / Math.max(sw, sh));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
+    const g = cv.getContext('2d');
+    if (!g) { releaseCanvas(cv); throw new Error('사진을 남기지 못함'); }
+    g.drawImage(src, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    lh = lh > 0 ? lh * k : 0;
+    cv.className = 'ri-peek-cv';
+    cv.setAttribute('aria-label', '라벨 사진 — 보내는분 이름 위를 누르세요');
+    $('ri-peek-box').prepend(cv);
+    peek = { cv, seq, angle: angle == null ? null : (Number(angle) || 0), lh: lh > 0 ? lh : Math.round(cv.height * 0.03), timer: setTimeout(dropPeek, PEEK_MS) };
+    $('ri-peek').hidden = !open;
+    $('ri-peek-open').hidden = !!open;
+    setPeekMsg(open ? '이름을 못 읽었습니다 — 사진에서 보내는분 이름 위를 누르면 그 자리만 크게 다시 읽습니다.' : '');
+}
+function openPeek() {
+    if (!peek || peek.seq !== parcelSeq) { dropPeek(); return; }
+    $('ri-peek').hidden = false;
+    $('ri-peek-open').hidden = true;
+    setPeekMsg('사진에서 보내는분 이름 위를 누르면 그 자리만 크게 다시 읽습니다.');
+}
+async function onPeekTap(e) {
+    const pk = peek;
+    if (!pk || e.target !== pk.cv) return;
+    if (ocrBusy) { setPeekMsg('읽는 중입니다 — 끝나면 다시 눌러 주세요.'); return; }
+    if (pk.seq !== parcelSeq) { dropPeek(); return; }
+    const rc = pk.cv.getBoundingClientRect();
+    const fx = (e.clientX - rc.left) / rc.width, fy = (e.clientY - rc.top) / rc.height;
+    if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) return;
+    const lhF = pk.lh / pk.cv.height, half = Math.max(lhF * PEEK_LINES / 2, 0.01);
+    const area = { x0: Math.max(0, fx - PEEK_X), x1: Math.min(1, fx + PEEK_X), y0: Math.max(0, fy - half), y1: Math.min(1, fy + half), lh: lhF };
+    const mk = $('ri-peek-mark');
+    if (mk) { Object.assign(mk.style, { left: `${area.x0 * 100}%`, width: `${(area.x1 - area.x0) * 100}%`, top: `${area.y0 * 100}%`, height: `${(area.y1 - area.y0) * 100}%` }); mk.hidden = false; }
+    const mySeq = parcelSeq;
+    ocrBusy = true;
+    setOcrButtons(true);
+    setPeekMsg('이름 자리 읽는 중…');
+    diagLog = diagOn() ? [] : null;
+    let name = '', nLines = 0, failed = false;
+    try {
+        if (pk.angle == null) pk.angle = measureSkew(pk.cv, null);   // 이름을 바로 읽은 건은 라벨 사진을 남길 때 기울기를 재지 않았다
+        const L = lineScaleLong(area, pk.cv.width, pk.cv.height);
+        // 자른 그림은 readPass 안에서 첫 await 전에 만든다 — 읽는 사이 [새 건]이 사진을 비워도 안전
+        const r = await readPass(pk.cv, area, PSM_TAP, 'tap', 1, mySeq, null, () => {}, '', { maxGray: true, angle: pk.angle, minLong: L, maxLong: L, minSpan: 0.005, words: true });
+        const ty = ((fy - area.y0) / Math.max(1e-6, area.y1 - area.y0)) * r.h;
+        // 누른 높이에서 줄 높이 약 1.2개 안의 줄만 — 그보다 멀면 이름이 아닌 주소 낱말을 이름으로 넣기 쉽다(12/14 리뷰)
+        const all = wordLines(r.words);
+        const lhV = all.length ? all.map(l => l.h).sort((a, b) => a - b)[Math.floor(all.length / 2)] : 0;
+        const dist = (l) => Math.abs((l.y0 + l.y1) / 2 - ty);
+        const lines = all.filter(l => dist(l) <= Math.max(lhV * 1.2, 8)).sort((a, b) => dist(a) - dist(b));
+        nLines = lines.length;
+        for (const ln of lines) { name = nameFromTap(ln.text); if (name) break; }
+        if (!name && !all.length) name = nameFromTap(r.text);   // 낱말 자리가 없을 때만(시험 엔진 등)
+    } catch (err) {
+        console.warn('[교환반품 입고] 이름 자리 읽기 실패:', err && err.message);
+        failed = true;
+    } finally {
+        ocrBusy = false;
+        setOcrButtons(false);
+    }
+    const log = diagLog;
+    diagLog = null;
+    if (log && $('ri-diag-text') && !$('ri-diag').hidden) {
+        $('ri-diag-text').value += '\n\n' + ['이름 자리 누름 진단', `결과: 이름 ${name ? '읽음' : '없음'}${failed ? ' · 실패' : ''} · 줄 ${nLines}`, ...log.map(p => passReport(p, 'label'))].join('\n');
+    }
+    if (mySeq !== parcelSeq || peek !== pk) return;   // 읽는 사이 [새 건]·[수정]·다른 사진 — 버린다
+    if (name) {
+        $('ri-sender').value = normSender(name);   // 글자 인식 값 — 붙은 두 글자(가리지 않은 실명)는 가* (사람이 친 두 글자만 typedSender)
+        emitState();
+        setPeekMsg('이름 읽음 — 라벨과 같은지 확인하세요. 다르면 다른 자리를 누르거나 직접 고쳐 주세요.');
+        buzz();
+    } else setPeekMsg(failed ? '읽지 못했습니다 — 다시 누르거나 직접 넣어 주세요.' : '이 자리에서 이름을 못 읽었습니다 — 이름 글자 한가운데를 누르거나 직접 넣어 주세요.');
 }
 async function readLabel(file) {
     if (!file || ocrBusy) return;
+    dropPeek();
     ocrBusy = true;
     const mySeq = parcelSeq;
     setOcrButtons(true);
@@ -265,6 +375,7 @@ async function readLabel(file) {
     setOcrMsg(ocrReady('kor+eng') ? '글자 읽는 중…' : '글자 인식 도구를 처음 한 번 받습니다(약 9MB, 이 기기에 저장 — 다음부터는 빠름)…');
     let src = null;
     let wbs = [], sender = '', failed = false;
+    let peekArea = null, peekAngle = 0, peekLh = 0;   // ① 이름 자리 누르기에 넘길 라벨 영역·각도·줄 높이(원본 픽셀)
     diagLog = diagOn() ? [] : null;
     const dh = [];   // 진단 머리 줄
     try {
@@ -281,6 +392,12 @@ async function readLabel(file) {
         const roi0 = labelRoi(r1.words, r1.w, r1.h);
         const roi = roi0 || (src.height > src.width * 1.15 ? LABEL_GUESS : null);
         dh.push(`라벨 영역: ${roi0 ? '찾음 ' + areaText(roi0) : (roi ? '못 찾음 → 가운데 짐작 ' + areaText(roi) : '못 찾음 → 전체')} · 1판 낱말 ${r1.words.length}개 · 1판 후 이름 ${sender ? '읽음' : '없음'} · 송장 후보 ${wbs.length}(원운송장 ${wbs.filter(x => x.orig).length})`);
+        const lines = sender ? [] : senderLines(r1.words, r1.w, r1.h, { angle: r1.angle, roi: roi0 || roi, max: LINE_MAX });
+        // 줄을 바로 세울 각도는 라벨 영역에서 다시 잰다 — 사진 전체로 잰 값은 1% 규칙으로 0 이 되기 쉽다(1도면 긴 줄 끝이 줄 높이만큼 어긋남, 12/14 계획 점검)
+        const lineAngle = lines.length ? (roi ? measureSkew(src, roi) : (r1.angle || 0)) : null;   // 줄 판이 없으면 재지 않는다(누를 때 잰다)
+        peekArea = roi; peekAngle = lineAngle;
+        peekLh = Math.round(medianLineH(r1.words) * src.width / Math.max(1, r1.w));
+        dh.push(`이름 줄 후보 ${lines.length}(${lines.map(x => x.kind).join(',') || '없음'}) · 줄 기울기 ${lineAngle == null ? '안 잼' : lineAngle + '도'}`);
         r1.text = ''; r1.words = [];
         if (!wbs.some(x => x.orig) && mySeq === parcelSeq) {
             const ra = subArea(roi, PART_RIGHT);
@@ -295,10 +412,33 @@ async function readLabel(file) {
             }
             wbs = mergeWaybill(wbs, guessOrig(r2, wbs));   // 작은 라벨 글자를 못 읽어도 오른쪽에 두 번 찍힌 번호로 짐작
         }
+        // ② 이름 줄만 크게 다시 읽기(2026-12-14) — 첫 판에서 가린 휴대폰 번호·'보내는' 글자가 보인 줄을 원본 해상도로 잘라 한 줄(psm 7)로.
+        //   이름 글자가 작아 첫 판·왼쪽 판이 뭉갠다. 번호(숫자)는 이름보다 잘 읽혀 줄 자리를 알려 준다
+        // 줄 판이 실패해도(시간 초과 등) 앞 판에서 읽은 송장은 그대로 — 따로 잡는다(12/14 리뷰)
+        try {
+        for (const ln of (sender ? [] : lines)) {
+            if (sender || mySeq !== parcelSeq) break;
+            const L = lineScaleLong(ln, src.width, src.height);
+            let tl = await readPass(src, ln, PSM_LINE, 'line', 3, mySeq, onProg, setOcrMsg, '이름 다시 읽는 중',
+                { maxGray: true, angle: lineAngle, minLong: L, maxLong: L, minSpan: 0.005 });
+            sender = nameFromLine(tl);
+            tl = '';
+            if (sender) dh.push(`이름 줄 다시 읽기: 읽음(${ln.kind})`);
+        }
+        if (!sender && lines.length) dh.push(`이름 줄 다시 읽기: 못 읽음(${lines.map(x => x.kind).join(',')})`);
+        } catch (e) { console.warn('[교환반품 입고] 이름 줄 읽기 실패:', e && e.message); dh.push(`이름 줄 다시 읽기 실패: ${errKind(e)}`); }
         if (!sender && mySeq === parcelSeq) {
-            let t3 = await readPass(src, subArea(roi, PART_LEFT), PSM_PART, 'left', 3, mySeq, onProg, setOcrMsg, '글자 읽는 중', ZOOM_VIEW);
-            sender = parseSender(t3);
-            t3 = '';
+            // 왼쪽 판도 실패해도(시간 초과 등) 앞 판에서 읽은 송장은 그대로(12/14 재리뷰 참고)
+            try {
+                let t3 = await readPass(src, subArea(roi, PART_LEFT), PSM_PART, 'left', 3, mySeq, onProg, setOcrMsg, '글자 읽는 중', ZOOM_VIEW);
+                sender = parseSender(t3);
+                t3 = '';
+            } catch (e) { console.warn('[교환반품 입고] 왼쪽 판 실패:', e && e.message); dh.push(`왼쪽 판 실패: ${errKind(e)}`); }
+        }
+        // ① 사진은 라벨 부분만 화면에 잠깐 남겨 이름 자리를 누를 수 있게(저장·전송 없음, 3분·[새 건]·저장·다른 사진이면 비움)
+        if (mySeq === parcelSeq && $('ri-peek')) {
+            try { keepPeek(src, peekArea, peekAngle, peekLh, mySeq, !sender); }
+            catch (e) { console.warn('[교환반품 입고] 라벨 사진 남기기 실패:', e && e.message); dropPeek(); dh.push('라벨 사진 남기기 실패'); }
         }
     } catch (e) {
         console.warn('[교환반품 입고] 글자 인식 실패:', e && e.message);
@@ -361,6 +501,7 @@ function onSlip() {
 }
 async function readSlip(file) {
     if (!file || ocrBusy) return;
+    dropPeek();
     ocrBusy = true;
     const mySeq = parcelSeq;
     setOcrButtons(true);
@@ -538,7 +679,7 @@ async function save() {
     const editing = cur.editing;
     // 고칠 때는 그 건의 박스 그대로(작업 박스 칸은 지금 여는 박스 — 건드리지 않는다)
     const x = { date: editing ? editing.date : kstDate(), box: editing ? editing.box : curBox(), wb: editing ? editing.wb : curWb(),
-        sender: $('ri-sender').value, items: cur.items };
+        sender: typedSender($('ri-sender').value), items: cur.items };
     const err = checkParcel(x);
     if (err) { showResult('bad', esc(err)); return; }
     let d;
@@ -582,6 +723,7 @@ async function save() {
     }
 }
 function resetParcel({ keepResult = false } = {}) {
+    dropPeek();
     cur = { editing: null, items: [], dup: null, wbCands: [] };
     dupSeq++;
     parcelSeq++;
@@ -825,7 +967,8 @@ function wire() {
         onWbChange();
     });
     $('ri-wb').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('ri-sender').focus(); } });
-    $('ri-sender').addEventListener('change', () => { const v = $('ri-sender').value; if (v.trim()) $('ri-sender').value = normSender(v); });
+    // 직접 넣은 두 글자(홍동)는 가운데 *(홍*동) — typedSender. 칸을 벗어날 때(Enter·저장 단추 누름 포함) 바로 보이게
+    $('ri-sender').addEventListener('change', () => { const v = $('ri-sender').value; if (v.trim()) $('ri-sender').value = typedSender(v); });
     $('ri-sender').addEventListener('input', emitState);
     $('ri-sender').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('ri-search').focus(); } });
     $('ri-dup').addEventListener('click', (e) => { const b = e.target.closest('[data-dup-edit]'); if (b) startEdit(b.dataset.dupEdit); });
@@ -861,7 +1004,12 @@ function wire() {
     $('ri-exp').addEventListener('click', exportDay);
     window.addEventListener('online', renderSave);
     window.addEventListener('offline', renderSave);
-    window.addEventListener('pagehide', () => { if (scanner) stopScan(); stopOcr(); });
+    window.addEventListener('pagehide', () => { dropPeek(); if (scanner) stopScan(); stopOcr(); });
+    // 화면을 숨기면 남긴 라벨 사진을 비운다(아이폰은 숨은 탭이 큰 그림을 쥐고 있으면 다시 불러온다)
+    document.addEventListener('visibilitychange', () => { if (document.hidden) dropPeek(); });
+    $('ri-peek-box')?.addEventListener('click', onPeekTap);
+    $('ri-peek-close')?.addEventListener('click', () => { dropPeek(); });
+    $('ri-peek-open')?.addEventListener('click', openPeek);
     // 자정이 지나면 오늘 목록을 새 날짜로(1분마다 날짜만 본다 — 읽기 없음). 고치는 중인 어제 건은 그대로 저장할 수 있다(36시간)
     setInterval(() => {
         if (!unwatch || kstDate() === watchDate) return;
