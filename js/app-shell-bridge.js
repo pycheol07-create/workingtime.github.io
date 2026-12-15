@@ -15,6 +15,14 @@ export const setShellContext = (ctx) => {
     } catch (e) { /* 셸 문제로 페이지를 멈추지 않는다 */ }
 };
 
+/** 한 페이지 안의 하위 화면 이름 — 상단 경로 끝에 붙는다(2026-12-16, 물류팀 업무관리 › 데이터 관리 › 운영 리포트). 빈 글이면 뺀다. */
+export const setShellSub = (label) => {
+    try {
+        window.__appShellSub = String(label || '');
+        window.dispatchEvent(new CustomEvent('appshell:sub'));
+    } catch (e) { /* 셸 문제로 페이지를 멈추지 않는다 */ }
+};
+
 /** 다른 화면으로 가기 전에 부른다. fn 이 false 를 주면 이동 취소.
  *  ⚠️ 훅 안에서는 동기 confirm() 만 쓴다 — 페이지 모달(div[role=dialog]·data-act)을 띄우면 업무마감봇·업무예상알림이
  *     그 창을 자기 확인창으로 읽을 수 있다. Promise 를 돌려도 3초가 지나면 그냥 이동한다.

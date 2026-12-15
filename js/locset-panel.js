@@ -26,7 +26,7 @@
 // 원문 문자열은 textContent 로만 넣는다.
 
 import { doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { canFeature, currentPerm } from './feature-gate.js?v=9429f5ef6ff1-cda21766';
 import { showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { KEYS, LIMITS, FIELD_TEXT, normalize, sameValues, serverRows, sourceText, guideLines } from './lib/locrec-settings.js?v=69b4df4ce6e8-6be192b7';

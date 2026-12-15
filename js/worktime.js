@@ -14,7 +14,7 @@
 //   → 달마다 문서를 나눈다. 한 문서에 몇 년치를 쌓으면 화면을 열 때마다 전부 읽는다.
 
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
-import { setShellContext, goHome, onBeforeLeaveSave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { setShellContext, goHome, onBeforeLeaveSave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { escapeHtml as esc, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { onPerm, canFeature } from './feature-gate.js?v=9429f5ef6ff1-cda21766';

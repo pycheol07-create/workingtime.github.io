@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=e2b30914f9ee-e36ce7bc"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=5767ce4b3ebe-ea848efb"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -116,7 +116,8 @@ const BAR_CSS = `${TOKENS}
 .crumb { display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: 4px; white-space: nowrap; }
 .brand { color: var(--as-text-3); font-weight: 500; }
 .sep { color: var(--as-text-3); }
-.cur { color: var(--as-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.cur, .sub { color: var(--as-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.crumb.has-sub .cur { flex: none; color: var(--as-text-2); font-weight: 500; }
 .spacer { flex: 1 1 auto; }
 .state { font-size: 12px; color: var(--as-text-3); padding: 0 4px; white-space: nowrap; }
 .bell { position: relative; }
@@ -126,8 +127,8 @@ const BAR_CSS = `${TOKENS}
 @media (max-width: 767px) {
     .bar { padding: 0 6px; }
     .btn { width: 36px; height: 36px; }
-    .brand, .sep { display: none; }
-    .cur { font-size: 15px; }
+    .brand, .sep:not(.sep2) { display: none; }
+    .cur, .sub { font-size: 15px; }
 }`;
 
 // '데이터 관리' 2차 메뉴(js/history-flyout.js flyoutCss 와 같은 모양) — 섀도 안이라 대시보드 --c-* 토큰을 셸 색으로 잇는다.
@@ -398,11 +399,22 @@ function start() {
         if (!barRoot) return;
         const title = currentTitle(pageId, groups, pageFile);
         barRoot.querySelector('.cur').textContent = menuLabel(title);   // 화면 위 경로 — 보이는 이름(MENU_LABELS, 예: 부족수량관리 '(신규)' 뺌)
+        renderSub();
         // 확인 중(null)·로그아웃이면 메뉴 버튼을 숨긴다(앞 사람 캐시 메뉴가 잠깐 보이지 않게). 계산기는 예외.
         barRoot.querySelector('.menu').hidden = !(signedIn === true || (noCtxPage && signedIn === null));
         barRoot.querySelector('.state').hidden = signedIn !== false;
         renderBell();
         renderRail();
+    }
+
+    // 경로 끝의 하위 화면 이름(js/app-shell-bridge.js setShellSub — 데이터 관리). 로그인 확인 전·로그아웃이면 숨긴다.
+    function renderSub() {
+        if (!barRoot) return;
+        const sub = signedIn === true ? String(window.__appShellSub || '') : '';
+        barRoot.querySelector('.sub').textContent = sub;
+        barRoot.querySelector('.sub').hidden = !sub;
+        barRoot.querySelector('.sep2').hidden = !sub;
+        barRoot.querySelector('.crumb').classList.toggle('has-sub', !!sub);
     }
 
     // ── 접힌 메뉴(레일, 2026-11-23) — 대시보드 밖 PC 화면. 휴대폰·태블릿·창 안(iframe)은 지금처럼 [≡] 서랍만 ──
@@ -521,7 +533,7 @@ function start() {
             <div class="bar">
                 <button type="button" class="btn menu" aria-label="메뉴 열기" aria-expanded="false" title="메뉴">${ICON_MENU}</button>
                 <a class="btn home js-home" href="${esc(absUrl(HOME_FILE, BASE))}" aria-label="홈으로" title="홈(대시보드)">${ICON_HOME}</a>
-                <div class="crumb"><span class="brand">물류팀 업무관리</span><span class="sep">›</span><span class="cur"></span></div>
+                <div class="crumb"><span class="brand">물류팀 업무관리</span><span class="sep">›</span><span class="cur"></span><span class="sep2 sep" hidden>›</span><span class="sub" hidden></span></div>
                 <span class="spacer"></span>
                 <button type="button" class="btn search" aria-label="빠른 이동 (Ctrl+K)" title="빠른 이동 (Ctrl+K)">${ICON_SEARCH}</button>
                 <button type="button" class="btn bell" aria-label="알림" aria-haspopup="dialog" title="알림" hidden>${ICON_BELL}<span class="count" hidden></span></button>
@@ -1461,6 +1473,7 @@ function start() {
 
     // ── 페이지 컨텍스트 ── (이미 와 있으면 바로, 이후는 이벤트로)
     window.addEventListener('appshell:context', () => applyCtx(window.__appShellCtx));
+    window.addEventListener('appshell:sub', renderSub);
     if (window.__appShellCtx) applyCtx(window.__appShellCtx);
 }
 

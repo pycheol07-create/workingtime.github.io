@@ -19,7 +19,7 @@
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(교환반품 불량 기록과 같은 기능, 규칙도 같음). 지우기는 관리자.
 // 반품서 OCR(3차)은 아직 없다 — 그때 [반품서 찍기] 단추와 lib 의 상품 줄 후보 함수를 더한다(줄의 s = 'ocr').
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
-import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';

@@ -20,7 +20,7 @@ import { isMibal2Live } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
 import { createFixBar, afterClick } from './inbound-fix-bar.js?v=baa4e9239f99-1009fac6';
 import { friendlyFirebaseError } from './utils.js?v=65bb3512764f-e315797c';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
-import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { createUploadStatus } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 

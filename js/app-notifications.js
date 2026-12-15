@@ -4,7 +4,7 @@ import { doc, writeBatch, deleteDoc, collection, addDoc, updateDoc } from "https
 import { showToast, escapeHtml, getActiveTeamMembers, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
 import { sortUnreadFirst, addDismissed, notiLink, notiLinkLabel } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { sidebarLinkTarget } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { goTo } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { goTo } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 
 // 알림창에 지금 보이는 안 읽은 알림 id — 창을 닫을 때(×·배경·종·ESC) '닫은 것'으로 기억해
 // 같은 알림으로 창이 다시 저절로 열리지 않게 한다(js/app-sync.js 자동 열기 · js/lib/noti-popup.js).

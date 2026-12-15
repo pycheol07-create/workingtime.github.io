@@ -40,7 +40,7 @@ import {
     listShipDates, buildLocIndex, computeRows, summarize, FLAG_INFO, excelAoaOf,
     graceDaysFrom, legacyDatesFrom, selectedDatesFrom, oldMapFromScan
 } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
-import { setShellContext } from './app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { mountBusyBanner } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 import { latestDoneView, collectorQuiet } from './lib/busy-view.js?v=659be9925d1c-88862baa';

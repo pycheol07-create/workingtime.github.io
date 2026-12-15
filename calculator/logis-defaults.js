@@ -19,7 +19,7 @@
 import { db, auth } from './firebase-init.js?v=7663f422f4f2-68a37bf2';
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { setShellContext } from '../js/app-shell-bridge.js?v=a34fa97eb8f6-738406a2';
+import { setShellContext } from '../js/app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 
 const DOC_PATH = 'artifacts/team-work-logger-v2/integrations/customsDefaults';
 
