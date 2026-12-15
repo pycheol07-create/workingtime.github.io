@@ -15,7 +15,7 @@
 // ※ 순수 모듈(DOM·Firebase 없음). 테스트: tests/plan-year.test.js
 
 import { offDayOf, addDaysStr } from './plan-week.js?v=8acad403f736-f2dd7a70';
-import { demandMinutes } from './ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
+import { demandMinutes } from './ops-metrics.js?v=b095729461f4-2394b131';
 import { dailyTaskStats } from '../task-throughput.js?v=6c5add29d96b-0d55f842';
 import { yearConfidence, yoyGrowth } from './plan-confidence.js?v=5f22ede40573-e15ea39f';
 

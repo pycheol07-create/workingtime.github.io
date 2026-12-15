@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=c55d44f375a5-2b6d8a03';
+import { getSubscribedDate } from './app-sync.js?v=722f369bd9a6-2b6d8a03';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=0469e72b3b04-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=d9e892d283a8-76618f4a';
@@ -40,7 +40,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=c55d44f375a5-05c81804';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=722f369bd9a6-05c81804';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -48,7 +48,7 @@ import { LUNCH_END_MIN } from './lib/calc.js?v=c29c2f406e7f-0cf37820';
 import { applyAdminWorkers, normalizeAdminWorkers, ADMIN_TASK_ID, DEFAULT_ADMIN_WORKERS,
          buildExcludedProgressRows, excludedActualByTask } from './lib/forecast-exclude.js?v=16797e217c0c-3d086ab1';
 import { taskUph, recentDays, RECENT_SPEED, recentTaskSpeeds } from './task-throughput.js?v=6c5add29d96b-0d55f842';
-import { normalizedUtilization } from './lib/ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
+import { normalizedUtilization } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
 import { foldReasonFor, FOLD_REASON_TEXT, shouldSaveQty, shouldSaveTime,
          normalizeTimeEntry } from './lib/sim-fold.js?v=47dacd3eb964-9cb392d3';
 import { learnCarryPerOffDay, backlogFactor, carryReason, carrySourceNote,

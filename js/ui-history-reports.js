@@ -1,7 +1,7 @@
 // === js/ui-history-reports.js ===
 import { buildMemberHourlyWageMap, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { periodSpeeds, previousPeriodOf, periodDaysOf, lastDayIdOf } from './lib/ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
+import { periodSpeeds, previousPeriodOf, periodDaysOf, lastDayIdOf } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
 
 import {
     calculateReportKPIs,
@@ -12,11 +12,11 @@ import {
     calculateAdvancedProductivity,
     calculateBenchmarkOEE,
     calculateAverageStaffing
-} from './ui-history-reports-logic.js?v=0dc885574511-28b3f058';
+} from './ui-history-reports-logic.js?v=69bb009c1b52-28b3f058';
 
 import {
     renderGenericReport
-} from './ui-history-reports-renderer.js?v=d20c0c8d9f1a-42a830f1';
+} from './ui-history-reports-renderer.js?v=707794945f4f-42a830f1';
 
 
 const _prepareReportData = (currentDaysData, previousDaysData, appConfig) => {

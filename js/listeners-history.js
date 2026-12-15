@@ -3,24 +3,24 @@ import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, toDateString } from './utils.js?v=65bb3512764f-e315797c';
 
-import { setupHistoryDownloadListeners, openDownloadFormatModal } from './listeners-history-download.js?v=321cea69cff6-22e2520d';
-import { setupHistoryRecordListeners } from './listeners-history-records.js?v=b24db3d0f44c-f50ddd4d';
-import { setupHistoryAttendanceListeners } from './listeners-history-attendance.js?v=2558a7f12986-4627ce35';
-import { setupHistoryInspectionListeners } from './listeners-history-inspection.js?v=acda943d649d-8f8b0e13';
+import { setupHistoryDownloadListeners, openDownloadFormatModal } from './listeners-history-download.js?v=56767a560ff8-22e2520d';
+import { setupHistoryRecordListeners } from './listeners-history-records.js?v=747b808ad68d-f50ddd4d';
+import { setupHistoryAttendanceListeners } from './listeners-history-attendance.js?v=584ce2eb2793-4627ce35';
+import { setupHistoryInspectionListeners } from './listeners-history-inspection.js?v=647dfcbbff09-8f8b0e13';
 
-import { loadAndRenderHistoryList, renderHistoryDetail, switchHistoryView, openHistoryQuantityModal, augmentHistoryWithPersistentLeave } from './app-history-logic.js?v=4372d63c5597-ef63fd43';
-import { renderAttendanceDailyHistory, renderAttendanceWeeklyHistory, renderAttendanceMonthlyHistory, renderAttendanceYearlyHistory, renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly, renderPersonalReport, renderManagementDaily, renderManagementSummary, renderWeeklyHistory, renderMonthlyHistory, renderYearlyHistory, renderPredictionTab } from './ui-history.js?v=c55d44f375a5-b575143a';
-import { syncTodayToHistory, saveManagementData, backfillFxRates, peekDailyData, recoverDailyDataToHistory, fetchAllHistoryData } from './history-data-manager.js?v=c55d44f375a5-05c81804';
+import { loadAndRenderHistoryList, renderHistoryDetail, switchHistoryView, openHistoryQuantityModal, augmentHistoryWithPersistentLeave } from './app-history-logic.js?v=c825fc9cd24b-ef63fd43';
+import { renderAttendanceDailyHistory, renderAttendanceWeeklyHistory, renderAttendanceMonthlyHistory, renderAttendanceYearlyHistory, renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly, renderPersonalReport, renderManagementDaily, renderManagementSummary, renderWeeklyHistory, renderMonthlyHistory, renderYearlyHistory, renderPredictionTab } from './ui-history.js?v=722f369bd9a6-b575143a';
+import { syncTodayToHistory, saveManagementData, backfillFxRates, peekDailyData, recoverDailyDataToHistory, fetchAllHistoryData } from './history-data-manager.js?v=722f369bd9a6-05c81804';
 import { REVENUE_CHANNELS, CHANNEL_METRICS } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { doc, getDoc, updateDoc, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-import { setupHistoryTabsListeners, getFilteredHistoryData, getPeriodFilteredData, renderAnalyticsTab } from './listeners-history-tabs.js?v=4372d63c5597-6db6e92a';
+import { setupHistoryTabsListeners, getFilteredHistoryData, getPeriodFilteredData, renderAnalyticsTab } from './listeners-history-tabs.js?v=c825fc9cd24b-6db6e92a';
 import { saveView } from './view-state.js?v=57add542cb9e-0da8b754';
 import { goTo, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { initHistoryFlyout } from './history-flyout.js?v=fd4601824b4c-507d0536';
-import { isManagementDirty, confirmDiscardManagementEdits } from './ui-history-management.js?v=9cdf2acf6267-0bea53a2';
-import { isLeaveDirty } from './ui-history-leave.js?v=a79140bdfa94-adf4ec81';
-import { isSimDirty } from './ui-history-prediction.js?v=c55d44f375a5-a271b770';
+import { isManagementDirty, confirmDiscardManagementEdits } from './ui-history-management.js?v=2c25b92d2871-0bea53a2';
+import { isLeaveDirty } from './ui-history-leave.js?v=49a33b0227de-adf4ec81';
+import { isSimDirty } from './ui-history-prediction.js?v=722f369bd9a6-a271b770';
 import { placeOpenDropdown } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { deletionSummary, deletionDetail } from './lib/history-delete-text.js?v=45db1f2f0f26-10f77366';
 import { histEditOk, histAdminOk } from './history-perm.js?v=96fa1bb472d7-de6b3da0';

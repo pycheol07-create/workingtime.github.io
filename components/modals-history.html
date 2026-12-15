@@ -175,6 +175,25 @@
     #history-modal .opv-table tr.is-short td { background: var(--c-risk-row); }
     #history-modal .opv-row-btn { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--c-accent); cursor: pointer; text-align: left; }
     #history-modal .opv-row-btn:hover { text-decoration: underline; }
+    /* 인력 탭 '날짜별 필요 인원' — 줄을 누르면 그 아래 계산 근거(js/ui-ops-view.js) */
+    #history-modal .opv-sday, #history-modal .opv-smonth { cursor: pointer; }
+    #history-modal .opv-sday:hover > td, #history-modal .opv-smonth:hover > td { background: var(--c-accent-row); }
+    #history-modal .opv-smonth > td { background: var(--c-surface-2); }
+    #history-modal .opv-x { appearance: none; border: 0; background: none; padding: 2px 6px 2px 0; font: inherit; color: var(--c-text-3); cursor: pointer; }
+    #history-modal .opv-x::before { content: '▸'; display: inline-block; width: 12px; }
+    #history-modal .opv-x.is-open::before { content: '▾'; }
+    #history-modal .opv-x:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; border-radius: 4px; }
+    #history-modal .opv-table tfoot td { font-weight: 700; border-top: 1px solid var(--c-line); border-bottom: 0; background: var(--c-surface-2); }
+    #history-modal .opv-sday-detail > td { padding: 0; white-space: normal; background: var(--c-bg); }
+    /* 근거 칸은 표가 옆으로 길어도(휴대폰) 보이는 폭에 맞춘다 — 업무별 표만 그 안에서 옆으로 민다 */
+    #history-modal .opv-sday-wrap { container-type: inline-size; }
+    #history-modal .opv-sday-box { position: sticky; left: 0; box-sizing: border-box; width: 100cqw; padding: 12px 14px 14px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    #history-modal .opv-formula { margin: 0; font-size: 13px; line-height: 1.6; color: var(--c-text); font-variant-numeric: tabular-nums; }
+    #history-modal .opv-why { margin: 0; padding-left: 16px; list-style: disc; font-size: 12px; line-height: 1.6; color: var(--c-text-2); }
+    #history-modal .opv-sub { background: var(--c-surface); }
+    #history-modal .opv-seg { display: inline-flex; gap: 4px; margin-left: auto; }
+    #history-modal .opv-btn[aria-pressed="true"] { border-color: var(--c-accent); background: var(--c-accent-row); color: var(--c-accent-deep); }
+    @media (max-width: 767px) { #history-modal .opv-wide { display: none; } }
     #history-modal .opv-table tr[data-task-row] { cursor: pointer; }
     #history-modal .opv-table tr[data-task-row]:hover td { background: var(--c-accent-row); }
     #history-modal .opv-chip { display: inline-block; padding: 1px 7px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600; background: var(--c-track); color: var(--c-text-2); }

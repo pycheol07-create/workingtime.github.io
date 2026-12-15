@@ -15,7 +15,7 @@ import { can } from './lib/perm.js?v=a3c1733dd8ed-7ac181cd';
 const planEditOk = () => can(State.appState && State.appState.perm, 'data.planEdit');
 const needPlanEdit = () => { if (!planEditOk()) throw Object.assign(new Error('운영 계획 편집 권한이 없습니다(보기만 할 수 있습니다)'), { code: 'permission-denied' }); };
 import { targetsDocOf } from './lib/plan-targets.js?v=7af4f5052ce6-f20d5954';
-import { cleanDone } from './lib/plan-compare.js?v=8d3e9e8eeab4-67916867';
+import { cleanDone } from './lib/plan-compare.js?v=6071750ee16b-67916867';
 
 export const OPS_PLAN_COL = 'OpsPlan';
 const myEmail = () => String((State.auth && State.auth.currentUser && State.auth.currentUser.email) || '').toLowerCase();

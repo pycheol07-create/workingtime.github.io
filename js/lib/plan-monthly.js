@@ -5,7 +5,7 @@
 //   손실(분)·기록 품질은 운영 리포트와 같은 계산(ops-metrics periodMetrics·staffing, ops-view-model notes 와 같은 조건).
 // ※ 순수 모듈(DOM·Firebase 없음). 테스트: tests/plan-monthly.test.js
 
-import { periodMetrics } from './ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
+import { periodMetrics } from './ops-metrics.js?v=b095729461f4-2394b131';
 import { systemIdOfName, taskIdOf } from './task-ids.js?v=9c41e71742ef-83b1f46d';
 import { attendedMembers } from '../attendance-stats.js?v=5c598c396464-15815b0d';
 import { orderCountTotalOf } from '../revenue-channels.js?v=553320652df2-c473a26d';

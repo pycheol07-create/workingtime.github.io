@@ -1,13 +1,13 @@
 // === js/ui-history-dashboard.js ===
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { analyzeUnitCost } from './ui-history-reports-logic.js?v=0dc885574511-28b3f058';
+import { analyzeUnitCost } from './ui-history-reports-logic.js?v=69bb009c1b52-28b3f058';
 import { buildMemberHourlyWageMap, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
 import { revenueTotalOf, orderCountTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { TASK, tName, isTLike } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { attendedMembers } from './attendance-stats.js?v=5c598c396464-15815b0d';
-import { wageMapOf, partSummary as opsPartSummary, unitCost as opsUnitCost, rollingBaselineOf } from './lib/ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
+import { wageMapOf, partSummary as opsPartSummary, unitCost as opsUnitCost, rollingBaselineOf } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
 
 let dashboardChartInstance = null;
 

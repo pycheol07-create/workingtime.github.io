@@ -6,7 +6,7 @@
 // 금액·직원 이름 없음(로드맵은 업무명·원인만). ⚠️ role=dialog·data-act 금지.
 
 import { esc, n1, card, ok, signed1 } from './ui-ops-plan-parts.js?v=4172e29df300-895d8afe';
-import { CAUSE_LABEL } from './lib/plan-roadmap.js?v=b412a0460a33-6417d13c';
+import { CAUSE_LABEL } from './lib/plan-roadmap.js?v=19f09a64c155-6417d13c';
 import { simulate, SIM_RANGE } from './lib/plan-sim.js?v=0ba756e8f775-1d2c35d9';
 
 const won = (v) => (ok(v) ? `${Math.round(v).toLocaleString()}원` : '—');

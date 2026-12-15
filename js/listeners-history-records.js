@@ -8,8 +8,8 @@ import {
     updateHistoryWorkRecord,
     deleteHistoryWorkRecord,
     addHistoryWorkRecord
-} from './history-data-manager.js?v=c55d44f375a5-05c81804';
-import { renderHistoryDetail } from './app-history-logic.js?v=4372d63c5597-ef63fd43';
+} from './history-data-manager.js?v=722f369bd9a6-05c81804';
+import { renderHistoryDetail } from './app-history-logic.js?v=c825fc9cd24b-ef63fd43';
 import { renderHistoryRecordsTable, openHistoryRecordManager, countDirtyRecordRows, isRecordRowDirty } from './history-record-table.js?v=f42de8a27e94-96740f43';
 import { generateId } from './app-data.js?v=9a8d4e266c76-c4996a74';
 import { checkStartAfterClockIn, clampStartToClockIn } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';

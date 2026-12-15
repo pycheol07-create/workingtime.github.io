@@ -7,7 +7,7 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import {
     formatDuration, isWeekday, calcTotalPauseMinutes, formatTimeTo24H, getTodayDateString, buildMemberHourlyWageMap
 } from './utils.js?v=65bb3512764f-e315797c';
-import { getDiffHtmlForMetric } from './ui-history-reports-logic.js?v=0dc885574511-28b3f058';
+import { getDiffHtmlForMetric } from './ui-history-reports-logic.js?v=69bb009c1b52-28b3f058';
 import { histCan, moneyOk, MONEY_DASH } from './history-perm.js?v=96fa1bb472d7-de6b3da0';
 
 /**

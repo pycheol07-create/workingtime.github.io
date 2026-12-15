@@ -83,6 +83,16 @@ export function periodSpeeds(allDays, days, { skipDate = null } = {}) {
     return baselineSpeeds(allDays, { skipDate, until: to, recentDays: RECENT_SPEED.days, from });
 }
 
+/** periodSpeeds 가 보는 구간 {from, to} — 기간 첫날 직전 4주(화면에 '속도 기준' 으로 적는다). 기간이 비면 null. */
+export function speedWindowOf(days, { skipDate = null } = {}) {
+    let first = null;
+    (days || []).forEach(d => { if (d && typeof d.id === 'string' && (!first || d.id < first)) first = d.id; });
+    if (!first) return null;
+    let to = shiftDayId(first, -1);
+    if (skipDate && to >= skipDate) to = shiftDayId(skipDate, -1);   // baselineSpeeds 와 같은 규칙
+    return { from: shiftDayId(to, -(RECENT_SPEED.days - 1)), to };
+}
+
 /** 'YYYY-MM-DD' ± n일(달력 날짜, 시간대 무관) */
 function shiftDayId(id, n) {
     const [y, m, d] = String(id).split('-').map(Number);
@@ -139,17 +149,27 @@ export function stdDailyHoursOf(dateId, appConfig) {
 // 하루 단위
 // ─────────────────────────────────────────────────────────
 
-/** 그날 수요(분). 기준 속도가 있는 업무는 물량 ÷ 속도, 없으면 실제 투입시간. */
-export function demandMinutes(day, speeds) {
-    const stats = dailyTaskStats(day);
-    let total = 0;
-    Object.entries(stats).forEach(([task, s]) => {
-        const spd = Number(speeds && speeds[task]) || 0;
+/**
+ * 그날 수요의 업무별 내역 — 필요 인원의 근거(운영 리포트 인력 탭 '날짜별 필요 인원', 2026-12-16).
+ * needMinutes = 기준 속도가 있는 업무는 물량 ÷ 속도, 없으면 실제 투입시간 그대로.
+ * basis: 'speed'(물량 ÷ 평상시 속도) · 'noSpeed'(물량은 있는데 속도 기준 없음 → 기록 시간, 기록도 없으면 0) · 'record'(처리량 없음 → 기록 시간)
+ * @returns {Array<{task, qty, minutes, speed, needMinutes, basis}>}  speed 는 개/분(없으면 0)
+ */
+export function demandParts(day, speeds) {
+    return Object.entries(dailyTaskStats(day)).map(([task, s]) => {
+        const speed = Number(speeds && speeds[task]) || 0;
         const qty = Number(s.qty) || 0;
-        const min = Number(s.minutes) || 0;
-        total += (qty > 0 && spd > 0) ? (qty / spd) : min;
+        const minutes = Number(s.minutes) || 0;
+        const bySpeed = qty > 0 && speed > 0;
+        return { task, qty, minutes, speed, needMinutes: bySpeed ? qty / speed : minutes, basis: bySpeed ? 'speed' : qty > 0 ? 'noSpeed' : 'record' };
     });
-    return total;
+}
+
+const sumNeed = (parts) => parts.reduce((t, p) => t + p.needMinutes, 0);
+
+/** 그날 수요(분) = 업무별 내역(demandParts)의 합. */
+export function demandMinutes(day, speeds) {
+    return sumNeed(demandParts(day, speeds));
 }
 
 /** 운영일 = 출근 기록이 있거나 업무 기록이 있는 날. */
@@ -207,11 +227,12 @@ export function dayStaff(day, appConfig, speeds = null) {
         estimated: isAttendanceEstimated(day, appConfig),
         presence, usedPresence, availHours, stdHours,
         potential, potentialMembers, workedForLoss, lossMinutes,
-        demandMinutes: null, requiredFTE: 0
+        demandMinutes: null, demandParts: null, requiredFTE: 0
     };
     if (speeds) {
         const utilization = normalizedUtilization(appConfig);
-        out.demandMinutes = demandMinutes(day, speeds);
+        out.demandParts = demandParts(day, speeds);
+        out.demandMinutes = sumNeed(out.demandParts);
         if (availHours > 0 && utilization > 0) {
             out.requiredFTE = (out.demandMinutes / 60) / (availHours * utilization);
         }

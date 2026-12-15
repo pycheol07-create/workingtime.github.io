@@ -3,12 +3,12 @@
 
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { render } from './app.js?v=8467510805b6-5e4b478c';
+import { render } from './app.js?v=fb30e7252319-5e4b478c';
 import { showToast, formatTimeTo24H, showConfirm, getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { renderLeaveTypeModalOptions } from './ui.js?v=c55d44f375a5-a84d3554';
+import { renderLeaveTypeModalOptions } from './ui.js?v=722f369bd9a6-a84d3554';
 import { nameWithRankPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { openTeamSelectForTask } from './listeners-form-team.js?v=8467510805b6-b3ccf5fa';
+import { openTeamSelectForTask } from './listeners-form-team.js?v=fb30e7252319-b3ccf5fa';
 import {
     stopWorkIndividual, pauseWorkGroup, resumeWorkGroup,
     pauseWorkIndividual, resumeWorkIndividual,
@@ -16,13 +16,13 @@ import {
     startWorkGroup,
     addMembersToWorkGroup,
     pauseWorkByTask, resumeWorkByTask
-} from './app-logic.js?v=8d4786021f5f-5cd27cd7';
+} from './app-logic.js?v=49c6091143ab-5cd27cd7';
 
-import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=0aea4fa33c94-4c39e921';
-import { openTotalInspection } from './total-inspection-logic.js?v=164f065d077e-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
+import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=1d6ec35f387b-4c39e921';
+import { openTotalInspection } from './total-inspection-logic.js?v=880dfefa8fa2-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
 import { isRefillTask, refillAllowed, openRefillFromDash } from './refill-dash.js?v=aac2ccf9a0a4-5325a933';
 import { openLocRecFromDash } from './locrec-dash.js?v=6e776c201874-50f7cb12';
-import { openReworkFromDash } from './rework-dash.js?v=0aea4fa33c94-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
+import { openReworkFromDash } from './rework-dash.js?v=1d6ec35f387b-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
 import { TASK, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 
 // 근태 설정 모달 열기 헬퍼 함수

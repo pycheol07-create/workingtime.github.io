@@ -4,7 +4,7 @@ import { buildMemberHourlyWageMap, escapeHtml } from './utils.js?v=65bb3512764f-
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { TASK, tName, isT, tQty, isTLike } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { PARTS, partSummary as opsPartSummary, periodMetrics, DOMESTIC_ITEMS_PER_ORDER } from './lib/ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
+import { PARTS, partSummary as opsPartSummary, periodMetrics, DOMESTIC_ITEMS_PER_ORDER } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
 
 let productivityChartInstance = null;
 

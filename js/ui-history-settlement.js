@@ -18,13 +18,13 @@ import {
     calculateBenchmarkOEE,
     generateProductivityDiagnosis,
     analyzeUnitCost
-} from './ui-history-reports-logic.js?v=0dc885574511-28b3f058';
+} from './ui-history-reports-logic.js?v=69bb009c1b52-28b3f058';
 
-import { aggregateManagementData } from './ui-history-management.js?v=9cdf2acf6267-0bea53a2';
+import { aggregateManagementData } from './ui-history-management.js?v=2c25b92d2871-0bea53a2';
 import { ensureMilestonesLoaded, getMilestoneSummariesForPeriod } from './ui-history-milestones.js?v=03b807b9f085-46809d0d';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { periodSpeeds, lastDayIdOf, opsSummary, OEE_LEVELS } from './lib/ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
+import { periodSpeeds, lastDayIdOf, opsSummary, OEE_LEVELS } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 // 📦 비품 장(2026-11-27) — 데이터 관리 권한(data.analysis)일 때만. 숫자는 운영 리포트 '통계' 탭 비품 장과 같은 js/lib/ops-supplies.js
 import { currentPerm } from './feature-gate.js?v=9429f5ef6ff1-cda21766';

@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=5767ce4b3ebe-ea848efb"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=6dc7d2e4201e-ea848efb"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -380,7 +380,7 @@ function start() {
     function loadTermHelp() {
         if (termHelpAsked || !TERM_HELP_PAGES.includes(pageId)) return;
         termHelpAsked = true;
-        setTimeout(() => { import('./term-help.js?v=7c68c6194017-983a17e3').then(m => m.start()).catch(e => console.warn('[용어 설명] 불러오지 못함', e)); }, 1200);
+        setTimeout(() => { import('./term-help.js?v=2d0b9fdb32c0-983a17e3').then(m => m.start()).catch(e => console.warn('[용어 설명] 불러오지 못함', e)); }, 1200);
     }
 
     // 메뉴 서랍·빠른 이동 호스트 — syncTheme 이 읽으므로 그보다 먼저 선언한다(첫 renderBar 의 레일이 syncTheme 을 부른다)

@@ -12,20 +12,20 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml, escapeHtml as esc, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';   // escapeHtml 도 같이(2026-11-12 이스케이프 수정이 이름으로 불러 요약 탭이 깨졌다)
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { buildOpsModel, opsModelInputs, OPS_VIEW_LEVELS } from './lib/ops-view-model.js?v=299e58bb8a3f-08a53556';
+import { buildOpsModel, opsModelInputs, staffMonthsOf, OPS_VIEW_LEVELS } from './lib/ops-view-model.js?v=e22619625f88-a7c181af';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
-import { renderStaffingOutlook } from './ui-history-staffing.js?v=2ee270fde472-929220f5';
-import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=c55d44f375a5-a271b770';
-import { fetchPlannedData } from './history-data-manager.js?v=c55d44f375a5-05c81804';
-import { renderFillErrorSection, destroyFillErrorCharts } from './ui-history-productivity.js?v=1402015c3123-a604e855';
-import { renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly } from './ui-history-reports.js?v=eb6573657ef5-9b003c86';
+import { renderStaffingOutlook } from './ui-history-staffing.js?v=240eabccb845-929220f5';
+import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=722f369bd9a6-a271b770';
+import { fetchPlannedData } from './history-data-manager.js?v=722f369bd9a6-05c81804';
+import { renderFillErrorSection, destroyFillErrorCharts } from './ui-history-productivity.js?v=4e7f1fb87ba6-a604e855';
+import { renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly } from './ui-history-reports.js?v=e702c6018dce-9b003c86';
 import { taskListOf } from './lib/task-owner.js?v=82e303e4c972-e73c99c8';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
 import { buildOwnerAdvice, adviceForOutput } from './lib/plan-owner-advice.js?v=755a7754882f-7e84deed';
 import { PEOPLE_NOTE } from './lib/plan-skills.js?v=7416db6792ac-166a535f';
-import { nextWeekAvailable } from './ui-ops-plan-people.js?v=021382889d73-808bebb0';
+import { nextWeekAvailable } from './ui-ops-plan-people.js?v=ca4c783e4e52-808bebb0';
 
 const $ = (id) => document.getElementById(id);
 
@@ -328,7 +328,175 @@ function daysHint(P) {
         + ` · 여유 ${P.spareDayCount}일${part([['여유 확인', pv.spareOk || 0], ['여유 아님', pv.spareLate || 0]])}`;
 }
 
-function renderStaffing(host, foldsHost, c) {
+// ── 날짜별 필요 인원(2026-12-16 사용자 요청) — 고른 기간의 모든 운영일 + 날마다 '왜 그 인원인지' ──
+//   펼친 날·달·고르기는 다시 그려도 남긴다. openDays 에 값이 없을 때만 '하루 기간이면 처음부터 펼침' 을 쓴다(접은 것이 다시 열리지 않게).
+const openDays = new Map();     // 날짜 → true|false
+const openMonths = new Set();   // 'YYYY-MM'
+let dayFilter = 'all';          // all | short | spare
+const DAY_FILTERS = [['all', '전체'], ['short', '부족'], ['spare', '여유']];
+const dayIsOpen = (d, m) => (openDays.has(d.date) ? openDays.get(d.date) : m.staffDays.length === 1);
+const BASIS_TEXT = { speed: '물량 ÷ 평상시 속도', noSpeed: '평상시 속도 없음 — 기록 시간 그대로', record: '처리량 없는 업무 — 기록 시간 그대로' };
+const DAY_COLS = 8;
+
+/** 날 상태 칸 — 부족·여유는 실제 결과, 나머지는 왜 판정이 없는지 */
+function dayStatusHtml(d) {
+    if (d.verdict) return verdictHtml(d.verdict);
+    if (d.status === 'noQty') return `<span class="opv-chip is-warn" title="그날 처리량이 하나도 없어 기록 시간만으로 계산한 값입니다">${d.isToday ? '처리량 입력 전' : '처리량 없음'}</span>`;
+    if (d.status === 'noReq') return '<span class="opv-chip">계산할 업무 없음</span>';
+    if (d.status === 'noBase') return '';
+    return d.isToday ? '<span class="opv-chip">진행 중</span>' : '<span class="opv-chip is-ok">적정</span>';
+}
+
+function dayRowHtml(d, m) {
+    const open = dayIsOpen(d, m);
+    const base = m.meta.hasBaseline;
+    const judged = d.status === 'short' || d.status === 'spare' || d.status === 'even';
+    const gapCls = d.status === 'short' ? 'opv-down' : d.status === 'spare' ? 'opv-up' : 'opv-flat';
+    return `<tr data-ops-sday="${esc(d.date)}" class="opv-sday${d.status === 'short' ? ' is-short' : ''}">
+        <td><button type="button" class="opv-x${open ? ' is-open' : ''}" data-ops-sday-btn aria-expanded="${open ? 'true' : 'false'}" aria-label="${esc(fmtDay(d.date))} 계산 근거" title="계산 근거 보기"></button>${dayLinkHtml(d.date, fmtDay(d.date))}${d.estimated ? ' <span class="opv-chip" title="출퇴근 기록이 없어 업무 기록으로 추정">추정</span>' : ''}</td>
+        <td class="r">${escapeHtml(n0(d.attended))}</td><td class="r opv-wide">${escapeHtml(n0(d.worked))}</td>
+        <td class="r opv-wide">${escapeHtml(hrs(d.demandMinutes))}</td><td class="r opv-wide">${escapeHtml(n1(d.availHours))}</td>
+        <td class="r">${judged ? `<b>${escapeHtml(n1(d.required))}</b>` : `<span class="opv-flat">${escapeHtml(base ? n1(d.required) : '—')}</span>`}</td>
+        <td class="r">${judged ? `<b class="${gapCls}">${escapeHtml(signed1(d.gap))}</b>` : '—'}</td>
+        <td>${dayStatusHtml(d)}</td></tr>`;
+}
+
+/** 하루의 근거 — 식 한 줄 + 재실·구성 설명 + 업무별 표 */
+function dayDetailHtml(d, m, canTaskTable) {
+    const util = m.staffing.utilizationSetting;
+    const utilTxt = ok(util) ? `${Math.round(util * 100)}%` : '—';
+    const base = m.meta.hasBaseline;
+    const formula = base
+        ? `필요 시간 <b>${escapeHtml(hrs(d.demandMinutes))}시간</b> ÷ (1인 재실 <b>${escapeHtml(n1(d.availHours))}시간</b> × 가동률 설정 <b>${escapeHtml(utilTxt)}</b>) = 필요 인원 <b>${escapeHtml(n1(d.required))}명</b>`
+        : '평상시 속도 기준이 없어 필요 인원을 계산하지 못했습니다. 아래는 업무별 기록 시간입니다.';
+    const lines = [];
+    if (d.presenceCounted > 0) {
+        lines.push(`1인 재실(점심 제외): 퇴근 기록이 있는 ${d.presenceCounted}명 평균 ${n1(d.presenceAvgHours)}시간${d.stdCount > 0 ? ` + 퇴근 기록이 없는 ${d.stdCount}명은 표준 ${n1(d.stdHours)}시간으로 셈` : ''}`);
+    } else lines.push(`1인 재실: 퇴근 기록이 없어 표준 근무시간 ${n1(d.stdHours)}시간으로 셈`);
+    if (base && d.required > 0) {
+        const rec = d.tasks.filter(t => t.basis !== 'speed').reduce((s, t) => s + t.people, 0);
+        const r1 = (v) => Math.round(v * 10) / 10;   // 보이는 숫자끼리 더해도 필요 인원과 맞게(2.6 + 0.3 = 2.9)
+        lines.push(`필요 인원 구성: 물량 기준 ${n1(r1(d.required) - r1(rec))}명 + 기록 시간을 그대로 센 업무 ${n1(rec)}명`);
+    }
+    if (d.status === 'noQty') lines.push('처리량이 하나도 없는 날이라 실제 기록 시간만으로 낸 값입니다 — 부족·여유로 판정하지 않습니다.');
+    else if (d.isToday) lines.push('오늘은 진행 중이라 처리량과 기록이 더 들어오면 필요 인원이 달라집니다.');
+    if (d.capped > 0) lines.push(`12시간 넘는 업무 기록 ${d.capped}건이 있어 실제보다 크게 나왔을 수 있습니다(‘종료’를 안 누른 기록).`);
+    const missing = d.tasks.filter(t => t.qtyMissing).length;
+    if (missing > 0 && d.status !== 'noQty') lines.push(`처리량을 넣는 업무인데 처리량이 없는 업무 ${missing}개 — 기록 시간을 그대로 셌습니다.`);
+    let table;
+    if (!canTaskTable) table = '<p class="opv-note">업무별 내역은 볼 수 있는 권한이 없습니다.</p>';
+    else if (!d.tasks.length) table = '<p class="opv-note">업무 기록과 처리량이 없습니다.</p>';
+    else {
+        const rows = d.tasks.map(t => {
+            const none = t.basis === 'noSpeed' && !(t.needMinutes > 0);
+            const why = none ? '평상시 속도·기록 없음 — 계산에 안 들어감' : t.qtyMissing ? '처리량 미입력 — 기록 시간 그대로' : BASIS_TEXT[t.basis];
+            return `<tr><td>${esc(t.task)}</td><td class="r">${escapeHtml(t.qty > 0 ? n0(t.qty) : '—')}</td><td class="r">${escapeHtml(t.basis === 'speed' ? n1(t.stdUph) : '—')}</td>
+                <td class="r">${escapeHtml(hrs(t.needMinutes))}</td><td class="r">${escapeHtml(t.minutes > 0 ? hrs(t.minutes) : '—')}</td>
+                <td class="r"><b>${escapeHtml(base ? n1(t.people) : '—')}</b></td><td class="opv-note">${esc(why)}</td></tr>`;
+        }).join('');
+        const act = d.tasks.reduce((s, t) => s + t.minutes, 0);
+        table = `<div class="opv-table-wrap"><table class="opv-table opv-sub">
+            <thead><tr><th>업무</th><th class="r">처리량</th><th class="r" title="평상시 속도(개/시)">평상시(개/시)</th><th class="r">필요 시간(h)</th><th class="r">실제 시간(h)</th><th class="r">몇 명분</th><th>근거</th></tr></thead>
+            <tbody>${rows}</tbody>
+            <tfoot><tr><td>합계</td><td></td><td></td><td class="r">${escapeHtml(hrs(d.demandMinutes))}</td><td class="r">${escapeHtml(hrs(act))}</td><td class="r">${escapeHtml(base ? n1(d.required) : '—')}</td><td></td></tr></tfoot></table></div>`;
+    }
+    return `<tr class="opv-sday-detail" data-ops-sday-detail="${esc(d.date)}"><td colspan="${DAY_COLS}"><div class="opv-sday-box">
+        <p class="opv-formula">${formula}</p>
+        <ul class="opv-why">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>${table}</div></td></tr>`;
+}
+
+function staffDaysCardHtml(c, ctx) {
+    const m = c.model, S = m.staffing;
+    const canTask = !!(ctx && ctx.canTaskTable);
+    const canFilter = m.meta.hasBaseline && m.staffDays.length > 1;
+    const filter = canFilter ? dayFilter : 'all';   // 하루 보기·속도 기준 없음 = 고르기 단추도 없다(남은 고르기로 빈 표가 되지 않게)
+    const match = (d) => filter === 'all' || d.status === filter;
+    const dayBlock = (d) => dayRowHtml(d, m) + (dayIsOpen(d, m) ? dayDetailHtml(d, m, canTask) : '');
+    const months = ctx && ctx.gran === 'year' ? staffMonthsOf(m.staffDays) : [];
+    const shown = m.staffDays.filter(match);
+    let body;
+    if (!shown.length) body = `<tr><td colspan="${DAY_COLS}" class="opv-note">${filter === 'short' ? '부족(−0.5명 미만)한 날이 없습니다.' : '여유(+1명 초과)가 있는 날이 없습니다.'}</td></tr>`;
+    else if (months.length < 2) body = shown.map(dayBlock).join('');
+    else body = months.map(mo => {
+        const days = shown.filter(d => d.date.slice(0, 7) === mo.month);
+        if (!days.length) return '';
+        const open = openMonths.has(mo.month);
+        const sum = [`부족 ${mo.shortDays}일`, `여유 ${mo.spareDays}일`, mo.noQtyDays ? `처리량 없음 ${mo.noQtyDays}일` : ''].filter(Boolean).join(' · ');
+        return `<tr class="opv-smonth" data-ops-smonth="${esc(mo.month)}">
+            <td><button type="button" class="opv-x${open ? ' is-open' : ''}" data-ops-smonth-btn aria-expanded="${open ? 'true' : 'false'}" aria-label="${esc(mo.month)} 날짜 보기" title="날짜 보기"></button><b>${escapeHtml(`${mo.month.slice(0, 4)}년 ${Number(mo.month.slice(5))}월`)}</b> <span class="opv-note">평균 · ${escapeHtml(mo.days)}일</span></td>
+            <td class="r">${escapeHtml(n1(mo.attended))}</td><td class="r opv-wide">${escapeHtml(n1(mo.worked))}</td><td class="r opv-wide">${escapeHtml(hrs(mo.demandMinutes))}</td><td class="r opv-wide">${escapeHtml(n1(mo.availHours))}</td>
+            <td class="r"><b>${escapeHtml(m.meta.hasBaseline ? n1(mo.required) : '—')}</b></td><td class="r">${escapeHtml(m.meta.hasBaseline ? signed1(mo.gap) : '—')}</td><td class="opv-note">${escapeHtml(m.meta.hasBaseline ? sum : '')}</td></tr>${open ? days.map(dayBlock).join('') : ''}`;
+    }).join('');
+    const foot = m.staffDays.length > 1 ? `<tfoot><tr><td>기간 평균 <span class="opv-note">전체 ${escapeHtml(m.staffDays.length)}일</span></td>
+        <td class="r">${escapeHtml(n1(S.attended))}</td><td class="r opv-wide">${escapeHtml(n1(S.workers))}</td><td class="r opv-wide">${escapeHtml(hrs(S.avgDemandMinutes))}</td><td class="r opv-wide">${escapeHtml(n1(m.staffDays.reduce((t, d) => t + d.availHours, 0) / m.staffDays.length))}</td>
+        <td class="r">${escapeHtml(n1(S.required))}</td><td class="r">${escapeHtml(signed1(S.gap))}</td><td></td></tr></tfoot>` : '';
+    const w = m.meta.speedWindow;
+    const seg = `<span class="opv-seg" data-html2canvas-ignore="true">${DAY_FILTERS.map(([k, t]) => `<button type="button" class="opv-btn" data-ops-sfilter="${k}" aria-pressed="${dayFilter === k ? 'true' : 'false'}">${t}</button>`).join('')}</span>`;
+    const filterTxt = filter === 'short' ? '부족한 날만 · ' : filter === 'spare' ? '여유 있는 날만 · ' : '';
+    return `<div class="opv-card-head"><h4 class="opv-h">날짜별 필요 인원</h4>${m.meta.hasBaseline ? `<span class="opv-note">${escapeHtml(filterTxt)}${escapeHtml(daysHint(m.problems))}</span>${canFilter ? seg : ''}` : ''}</div>
+        <p class="opv-note">날짜 앞 ▸ 나 줄을 누르면 그날 필요 인원이 왜 그 숫자인지 업무별로 보입니다. 날짜를 누르면 그날 업무 이력으로 갑니다.<br>
+        평상시 속도 기준: ${w ? `${escapeHtml(w.from)} ~ ${escapeHtml(w.to)} 기록(기간 첫날 직전 4주) — 그때 기록이 적은 업무는 더 긴 이력으로 잽니다` : '직전 4주 기록이 없어 가지고 있는 이력 평균'}${w && ctx && ctx.gran === 'year' ? '. 연간은 연초 직전의 속도로 재므로 같은 날도 일·주·월 보기와 다를 수 있습니다' : ''}</p>
+        <div class="opv-table-wrap opv-sday-wrap"><table class="opv-table">
+            <thead><tr><th>날짜</th><th class="r">출근</th><th class="r opv-wide">실근무</th><th class="r opv-wide" title="그날 물량을 평상시 속도로 처리하는 데 드는 시간 + 처리량 없는 업무의 기록 시간">필요 시간(h)</th><th class="r opv-wide">1인 재실(h)</th><th class="r">필요</th><th class="r">과부족</th><th title="실제 종료 시각(퇴근·업무 기록 중 가장 늦은 것)·늦게 퇴근한 사람·그날 처리 속도(평상시 대비)로 본 실제 결과">실제 결과</th></tr></thead>
+            <tbody>${body}</tbody>${foot}</table></div>
+        <p class="opv-note">부족 = 과부족 −0.5명 미만, 여유 = +1명 초과. 실제 결과: 퇴근·업무 기록 중 가장 늦은 시각이 ${esc(OPS_VIEW_LEVELS.dayEnd)} + ${OPS_VIEW_LEVELS.lateGraceMin}분을 넘으면 늦게 끝난 날로 봅니다(마감 버튼을 늦게 누른 것은 보지 않음). 제시간에 끝났으면 그날 처리 속도(평상시 대비)와 기록 없는 시간으로 나눕니다.</p>`;
+}
+
+/** 카드만 다시 그린다(고르기·달 펼치기) — 누른 단추로 포커스를 되돌린다 */
+function redrawStaffDays(focusSel) {
+    const host = $('ops-staffdays');
+    if (!host || !cache) return;
+    host.innerHTML = staffDaysCardHtml(cache, lastCtx);
+    if (focusSel) host.querySelector(focusSel)?.focus({ preventScroll: true });
+}
+/** 날 하나 펼치기·접기 — 그 줄 아래에 근거 줄만 끼우고 뺀다 */
+function toggleStaffDay(tr) {
+    const date = tr.dataset.opsSday;
+    const d = cache && cache.model.staffDays.find(x => x.date === date);
+    if (!d) return;
+    const next = tr.nextElementSibling;
+    const isOpen = !!(next && next.dataset.opsSdayDetail === date);
+    if (isOpen) next.remove(); else tr.insertAdjacentHTML('afterend', dayDetailHtml(d, cache.model, !!(lastCtx && lastCtx.canTaskTable)));
+    openDays.set(date, !isOpen);
+    const btn = tr.querySelector('[data-ops-sday-btn]');
+    if (btn) { btn.setAttribute('aria-expanded', String(!isOpen)); btn.classList.toggle('is-open', !isOpen); }
+}
+/** 인력 카드 안의 클릭이면 처리하고 true */
+function onStaffDaysClick(e) {
+    const host = e.target.closest('#ops-staffdays');
+    if (!host) return false;
+    const f = e.target.closest('[data-ops-sfilter]');
+    if (f) { dayFilter = f.dataset.opsSfilter; redrawStaffDays(`[data-ops-sfilter="${dayFilter}"]`); return true; }
+    if (e.target.closest('a')) return false;                                   // 날짜 = 그날 업무 이력(2026-11-23 사용자 요청)
+    const mo = e.target.closest('tr[data-ops-smonth]');
+    if (mo) {
+        const k = mo.dataset.opsSmonth;
+        if (openMonths.has(k)) openMonths.delete(k); else openMonths.add(k);
+        redrawStaffDays(`tr[data-ops-smonth="${k}"] [data-ops-smonth-btn]`);
+        return true;
+    }
+    const day = e.target.closest('tr[data-ops-sday]');
+    if (day) { toggleStaffDay(day); return true; }
+    return false;
+}
+
+/** 업무별 필요 인원(하루 평균) — 합 = 위 '필요 인원' */
+function taskNeedsFold(m) {
+    const list = (m.staffing.taskNeeds || []).filter(t => t.people > 0);
+    if (!list.length) return '';
+    const total = list.reduce((s, t) => s + t.people, 0);
+    const rows = list.map(t => `<tr><td><button type="button" class="opv-row-btn" data-ops-task="${esc(t.task)}">${esc(t.task)}</button></td>
+        <td class="r"><b>${escapeHtml(n1(t.people))}</b></td><td class="r">${escapeHtml(n1(t.people / total * 100))}%</td><td class="r">${escapeHtml(t.qty > 0 ? n0(t.qty) : '—')}</td>
+        <td class="r">${escapeHtml(hrs(t.needMinutes))}</td><td class="r">${escapeHtml(t.minutes > 0 ? hrs(t.minutes) : '—')}</td>
+        <td class="opv-note">${t.recordPeople <= 0 ? '물량 ÷ 평상시 속도' : t.recordPeople >= t.people - 1e-9 ? '기록 시간 그대로' : `물량 기준 ${escapeHtml(n1(t.people - t.recordPeople))}명 + 기록 시간 ${escapeHtml(n1(t.recordPeople))}명`}</td></tr>`).join('');
+    const hint = list.slice(0, 3).map(t => `${esc(t.task)} ${escapeHtml(n1(t.people))}명`).join(' · ');
+    return fold('taskneeds', '업무별 필요 인원 (하루 평균)', `<div class="opv-table-wrap"><table class="opv-table">
+        <thead><tr><th>업무</th><th class="r">몇 명분</th><th class="r">비중</th><th class="r">처리량 합</th><th class="r">필요 시간 합(h)</th><th class="r">실제 시간 합(h)</th><th>근거</th></tr></thead>
+        <tbody>${rows}</tbody><tfoot><tr><td>합계</td><td class="r">${escapeHtml(n1(total))}</td><td class="r">100%</td><td></td><td></td><td></td><td></td></tr></tfoot></table></div>
+        <p class="opv-note">필요 시간이 실제 시간보다 크면 평상시보다 빨리 처리한 것이고, 작으면 더 걸린 것입니다. 업무를 누르면 업무 상세가 열립니다.</p>`, hint);
+}
+
+function renderStaffing(host, foldsHost, c, ctx) {
     const m = c.model;
     const S = m.staffing;
     const staffH = m.headline.find(h => h.key === 'staff') || {};
@@ -340,18 +508,9 @@ function renderStaffing(host, foldsHost, c) {
             ${kpiCard({ label: '실근무 인원', value: n1(S.workers), unit: '명', sub: '업무 기록에 이름이 있는 사람', title: '출근했어도 업무 기록이 없으면 빠집니다' })}
             ${kpiCard({ label: '필요 인원', value: n1(S.required), unit: '명', sub: `평상시 속도 · 가동률 설정 ${ok(S.utilizationSetting) ? Math.round(S.utilizationSetting * 100) + '%' : '—'}` })}
             ${kpiCard({ label: '과부족', value: `<span class="${gapCls}">${escapeHtml(ok(S.gap) ? signed1(S.gap) : '—')}</span>`, unit: '명', sub: '출근 − 필요' })}
-        </div>`;
-        // 처리량 입력 전인 날은 빼고(모델 집계 shortAll·spareAll 과 같게)
-        const rows = m.staffDays.filter(d => ok(d.gap) && d.required > 0 && d.qty > 0 && (d.gap < -0.5 || d.gap > 1)).map(d => `<tr class="${d.gap < -0.5 ? 'is-short' : ''}">
-            <td>${dayLinkHtml(d.date, fmtDay(d.date))}${d.estimated ? ' <span class="opv-chip" title="출퇴근 기록이 없어 추정">추정</span>' : ''}</td>
-            <td class="r">${escapeHtml(n0(d.attended))}</td><td class="r">${escapeHtml(n0(d.worked))}</td><td class="r">${escapeHtml(n1(d.required))}</td>
-            <td class="r"><b class="${d.gap < -0.5 ? 'opv-down' : 'opv-up'}">${escapeHtml(signed1(d.gap))}</b></td>
-            <td>${verdictHtml(d.verdict)}</td></tr>`).join('');
-        const days = !m.meta.hasBaseline ? '<p class="opv-note">평상시 속도가 없어 필요 인원을 계산하지 못했습니다.</p>'
-            : rows ? `<div class="opv-table-wrap"><table class="opv-table">
-                <thead><tr><th>날짜</th><th class="r">출근</th><th class="r">실근무</th><th class="r">필요</th><th class="r">과부족</th><th title="실제 종료 시각(퇴근·업무 기록 중 가장 늦은 것)·늦게 퇴근한 사람·그날 처리 속도(평상시 대비)로 본 실제 결과">실제 결과</th></tr></thead><tbody>${rows}</tbody></table></div>
-                <p class="opv-note">실제 결과: 퇴근·업무 기록 중 가장 늦은 시각이 ${esc(OPS_VIEW_LEVELS.dayEnd)} + ${OPS_VIEW_LEVELS.lateGraceMin}분을 넘으면 늦게 끝난 날로 봅니다(마감 버튼을 늦게 누른 것은 보지 않음). 제시간에 끝났으면 그날 처리 속도(평상시 대비)와 기록 없는 시간으로 나눕니다.</p>`
-                : '<p class="opv-note">부족(−0.5명 미만)·여유(+1명 초과)인 날이 없습니다.</p>';
+        </div>
+        <div id="ops-staffdays" class="opv-card">${staffDaysCardHtml(c, ctx)}</div>
+        ${ctx && ctx.canTaskTable ? taskNeedsFold(m) : ''}`;
         const step = (label, v, note) => `<tr><td>${esc(label)}</td><td class="r">${escapeHtml(n1(v))}명</td><td class="opv-note">${esc(note)}</td></tr>`;
         const fte = `<div class="opv-table-wrap"><table class="opv-table"><tbody>
             ${step('출근', S.attended, '출근 기록이 있는 사람(일평균)')}
@@ -360,8 +519,7 @@ function renderStaffing(host, foldsHost, c) {
             ${step('유효 인력', S.effective, '실작업 × 효율 × 품질')}
             ${step('명부(참고)', S.rosterAvg, '명부 − 휴가')}
         </tbody></table></div><p class="opv-note">1인 평균 재실 ${escapeHtml(n1(S.avgPresenceHours))}시간</p>`;
-        if (foldsHost) foldsHost.innerHTML = fold('days', '부족 · 여유 일자', days, daysHint(m.problems))
-            + fold('fte', 'FTE 단계', fte);
+        if (foldsHost) foldsHost.innerHTML = fold('fte', 'FTE 단계', fte);
     }
     // 앞날 전망은 선택 기간과 무관하다(예정 물량 기반) — 위쪽이 비어도 그린다. 예정 물량·미발 이력이 실리면 한 번 더.
     renderStaffingOutlook();
@@ -443,7 +601,7 @@ export function renderOpsTab(tab, ctx) {
         renderProductivity($('ops-productivity-body'), c, ctx);
         const fe = $('ops-fold-fillerror');
         if (fe && fe.open) renderFillErrorSection();    // 펼쳐 둔 채로 다시 그리면 차트도 다시
-    } else if (tab === 'staffing') renderStaffing($('ops-staffing-body'), $('ops-staffing-folds'), c);
+    } else if (tab === 'staffing') renderStaffing($('ops-staffing-body'), $('ops-staffing-folds'), c, ctx);
     else if (tab === 'cost') renderCost($('ops-cost-body'), c);
     // 업무 상세가 열린 채 기간이 바뀌었으면 머리 숫자도 새 기간으로
     if (isTaskDetailOpen() && detailTask) fillDetailHead(detailTask);
@@ -581,6 +739,7 @@ function bindOnce() {
     bound = true;
     panel.addEventListener('click', (e) => {
         if (e.target.closest('#ops-task-detail-close')) { closeTaskDetail(); return; }
+        if (onStaffDaysClick(e)) return;
         const t = e.target.closest('[data-ops-task]');
         if (t && panel.contains(t) && !e.target.closest('#ops-task-detail')) { openTaskDetail(t.dataset.opsTask); }
     });

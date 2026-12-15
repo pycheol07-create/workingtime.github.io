@@ -7,7 +7,7 @@ import {
     renderReportWeekly,
     renderReportMonthly,
     renderReportYearly
-} from './ui-history-reports.js?v=eb6573657ef5-9b003c86';
+} from './ui-history-reports.js?v=e702c6018dce-9b003c86';
 
 // 2. 근태 이력 관련 함수 (일별/주별/월별 근태)
 import {
@@ -27,7 +27,7 @@ import {
     renderWeeklyHistory,
     renderMonthlyHistory,
     renderYearlyHistory
-} from './ui-history-summary.js?v=9e155e764138-7f4aabf8';
+} from './ui-history-summary.js?v=eacf26e16c5d-7f4aabf8';
 
 // 5. 개인 리포트 관련 함수
 import {
@@ -38,7 +38,7 @@ import {
 import {
     renderManagementDaily,
     renderManagementSummary
-} from './ui-history-management.js?v=9cdf2acf6267-0bea53a2';
+} from './ui-history-management.js?v=2c25b92d2871-0bea53a2';
 
 // 7. 검수 이력 관련 함수
 import {
@@ -46,12 +46,12 @@ import {
     renderInspectionLogTable,
     renderInspectionLayout,
     renderInspectionListMode
-} from './ui-history-inspection.js?v=0aea4fa33c94-d0b312cf';
+} from './ui-history-inspection.js?v=1d6ec35f387b-d0b312cf';
 
 // ✅ [신규] 8. 실적 예측 관련 함수
 import {
     renderPredictionTab
-} from './ui-history-prediction.js?v=c55d44f375a5-a271b770';
+} from './ui-history-prediction.js?v=722f369bd9a6-a271b770';
 
 
 // --- 모든 함수를 ui.js 및 리스너가 사용할 수 있도록 다시 내보내기 ---

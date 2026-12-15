@@ -12,8 +12,8 @@
 
 import {
     opsSummary, periodMetrics, partSummary, baselineSpeeds, lastDayIdOf, previousPeriodOf, rollingBaselineOf,
-    periodDaysOf, PARTS, OEE_LEVELS, OVERLOAD_UTIL, overloadUtilOf, periodSpeeds
-} from './ops-metrics.js?v=5abf5efec2fb-58d6bcbb';
+    periodDaysOf, PARTS, OEE_LEVELS, OVERLOAD_UTIL, overloadUtilOf, periodSpeeds, speedWindowOf
+} from './ops-metrics.js?v=b095729461f4-2394b131';
 import { taskNameOf, TASK } from './task-ids.js?v=9c41e71742ef-83b1f46d';
 import { aliasTaskName } from './task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { taskListOf, ownerByPeriod, detectOwnerChanges, CAP_MINUTES } from './task-owner.js?v=82e303e4c972-e73c99c8';
@@ -109,6 +109,61 @@ export function dayVerdictOf(kind, res, { isToday = false } = {}) {
     if (!res.endAt) return { code: 'noEnd', tone: 'info', text: join('종료 기록 없음', eff, idle) };
     if ((res.efficiency != null && res.efficiency <= L.effBad) || idle) return { code: 'spareOk', tone: 'good', text: join('여유 확인', endTxt, eff, idle) };
     return { code: 'spareCalc', tone: 'info', text: join(endTxt, '계산상만 여유', eff) };
+}
+
+/**
+ * 하루 필요 인원의 업무별 내역 — people 합 = 그날 필요 인원(필요 시간 비율로 나눈다). 필요 시간 많은 순.
+ * qtyMissing = 처리량 입력 업무인데 처리량이 없음(기록 시간을 그대로 셌다).
+ */
+function dayTaskNeeds(s, qtySet) {
+    const total = num(s.demandMinutes);
+    return (s.demandParts || []).map(p => ({
+        task: p.task, qty: p.qty, minutes: p.minutes, needMinutes: p.needMinutes,
+        stdUph: p.speed > 0 ? p.speed * 60 : null, basis: p.basis,
+        qtyMissing: p.basis === 'record' && qtySet.has(p.task),
+        people: total > 0 ? s.requiredFTE * p.needMinutes / total : 0
+    })).sort((a, b) => b.needMinutes - a.needMinutes || (a.task < b.task ? -1 : 1));
+}
+
+/** 12시간 넘는 기록 가운데 필요 인원에 그대로 들어간 것(물량 ÷ 속도로 센 업무의 기록은 필요 인원과 무관). */
+function cappedInNeed(s) {
+    const byRecord = new Set((s.demandParts || []).filter(p => p.basis !== 'speed').map(p => p.task));
+    return arr(s.records).filter(r => r && byRecord.has(r.task) && num(r.duration) > CAP_MINUTES).length;
+}
+
+/** 기간의 업무별 필요 인원(하루 평균) — people 합 = 일평균 필요 인원. recordPeople = 그중 기록 시간을 그대로 센 몫. */
+function taskNeedsOf(staffDays) {
+    const map = new Map();
+    staffDays.forEach(d => d.tasks.forEach(t => {
+        const o = map.get(t.task) || { task: t.task, people: 0, recordPeople: 0, needMinutes: 0, minutes: 0, qty: 0 };
+        o.people += t.people;
+        if (t.basis !== 'speed') o.recordPeople += t.people;
+        o.needMinutes += t.needMinutes; o.minutes += t.minutes; o.qty += t.qty;
+        map.set(t.task, o);
+    }));
+    const n = staffDays.length;
+    return [...map.values()].map(o => ({ ...o, people: o.people / n, recordPeople: o.recordPeople / n }))
+        .sort((a, b) => b.people - a.people || (a.task < b.task ? -1 : 1));
+}
+
+/** 달별 묶음(연간 보기) — 평균은 그 달 운영일 평균, 날 수는 부족·여유·처리량 없는 날. 달 이른 순. */
+export function staffMonthsOf(staffDays) {
+    const map = new Map();
+    (staffDays || []).forEach(d => {
+        const k = String(d.date).slice(0, 7);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(d);
+    });
+    const avg = (list, f) => list.reduce((t, d) => t + f(d), 0) / list.length;
+    return [...map.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([month, list]) => ({
+        month, days: list.length,
+        attended: avg(list, d => d.attended), worked: avg(list, d => d.worked),
+        demandMinutes: avg(list, d => num(d.demandMinutes)), availHours: avg(list, d => d.availHours),
+        required: avg(list, d => d.required), gap: avg(list, d => d.gap),
+        shortDays: list.filter(d => d.status === 'short').length,
+        spareDays: list.filter(d => d.status === 'spare').length,
+        noQtyDays: list.filter(d => d.status === 'noQty').length
+    }));
 }
 
 /** 기간 하루 문서들의 첫날·마지막 날 id. */
@@ -337,12 +392,26 @@ export function buildOpsModel({
         lossMinutes: s.lossMinutes,
         estimated: !!s.estimated,
         usedPresence: !!s.usedPresence,
-        result: dayResultOf(day, s, speeds)
+        result: dayResultOf(day, s, speeds),
+        // 필요 인원의 근거(2026-12-16) — 필요 시간 ÷ (1인 재실 × 가동률 설정). 이름은 없이 사람 수만
+        isToday: day.id === today,
+        demandMinutes: num(s.demandMinutes),
+        availHours: s.availHours,
+        stdHours: s.stdHours,
+        presenceCounted: s.presence.counted,
+        presenceAvgHours: s.presence.counted > 0 ? s.presence.avgMinutesPerPerson / 60 : null,
+        stdCount: Math.max(0, s.attended.size - s.presence.counted),
+        capped: cappedInNeed(s),
+        tasks: dayTaskNeeds(s, qtySet)
     })).sort((a, b) => (a.date < b.date ? -1 : 1));
+    // 날 상태 — 부족·여유 집계와 화면 표가 같이 쓴다
+    staffDays.forEach(d => {
+        d.status = !hasBaseline ? 'noBase' : !(d.qty > 0) ? 'noQty' : !(d.required > 0) ? 'noReq'
+            : d.gap < -L.shortGap ? 'short' : d.gap > L.spareGap ? 'spare' : 'even';
+    });
     // 부족·여유는 처리량이 있고 필요 인원을 계산한 날만 — 처리량 입력 전인 날은 필요 인원이 '기록 시간' 으로만 잡혀 여유로 보인다
-    const withReq = hasBaseline ? staffDays.filter(d => d.required > 0 && d.qty > 0) : [];
-    const shortAll = withReq.filter(d => d.gap < -L.shortGap).sort((a, b) => a.gap - b.gap);
-    const spareAll = withReq.filter(d => d.gap > L.spareGap).sort((a, b) => b.gap - a.gap);
+    const shortAll = staffDays.filter(d => d.status === 'short').sort((a, b) => a.gap - b.gap);
+    const spareAll = staffDays.filter(d => d.status === 'spare').sort((a, b) => b.gap - a.gap);
     // 실제 결과 판정(마감시각 + 그날 속도) — 부족·여유 날에만 붙인다
     shortAll.forEach(d => { d.verdict = dayVerdictOf('short', d.result, { isToday: d.date === today }); });
     spareAll.forEach(d => { d.verdict = dayVerdictOf('spare', d.result, { isToday: d.date === today }); });
@@ -472,15 +541,20 @@ export function buildOpsModel({
         gap: hasBaseline ? cur.availableFTE - cur.requiredFTE : null,
         utilizationSetting: cur.utilizationSetting,
         avgPresenceHours: cur.staffing.avgPresenceHours,
-        rosterAvg: cur.rosterAvg
+        rosterAvg: cur.rosterAvg,
+        avgDemandMinutes: cur.staffing.dayCount > 0 ? cur.staffing.sumDemandMinutes / cur.staffing.dayCount : null,
+        taskNeeds: hasBaseline ? taskNeedsOf(staffDays) : null   // 업무별 필요 인원(하루 평균) — 합 = required
     };
+    // 평상시 속도를 잰 구간(기간 첫날 직전 4주). 그 구간에 기록이 없으면 null(전체 이력 평균을 쓴 것)
+    const win = speedWindowOf(list, { skipDate: today });
+    const speedWindow = win && (allDays || []).some(d => d && d.id >= win.from && d.id <= win.to && arr(d.workRecords).length > 0) ? win : null;
 
     return {
         meta: {
             from, to, today,
             operatingDays: cur.staffing.dayCount, calendarDays: list.length,
             prevOperatingDays: prev.staffing.dayCount, baseOperatingDays: base.staffing.dayCount,
-            baselineLabel: baselineLabel || '', hasPrev, hasBase, hasBaseline, canCost: !!canCost, empty
+            baselineLabel: baselineLabel || '', hasPrev, hasBase, hasBaseline, canCost: !!canCost, empty, speedWindow
         },
         headline,
         diagnoses: diagnosesOf(cur, prev, hasPrev, hasBaseline, lossTasks, shortAll.length, spareAll.length, empty),

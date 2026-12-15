@@ -3,10 +3,10 @@ import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getCurrentTime, getTodayDateString, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, arrayUnion, serverTimestamp, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { renderInspectionHistoryTable, renderInspectionLogTable, renderExpandedInspectionLog } from './ui-history-inspection.js?v=0aea4fa33c94-d0b312cf';
-import { getUniqueInboundCount } from './inspection-logic.js?v=0aea4fa33c94-4c39e921';
+import { renderInspectionHistoryTable, renderInspectionLogTable, renderExpandedInspectionLog } from './ui-history-inspection.js?v=1d6ec35f387b-d0b312cf';
+import { getUniqueInboundCount } from './inspection-logic.js?v=1d6ec35f387b-4c39e921';
 import { LABELS as CHECK_LABELS, hasBrushed } from './lib/insp-flow.js?v=1f0a47374a58-40844998';
-import { manualImageBase64, clearManualImageState, uploadInspectionPhoto, dataUrlToBlob } from './inspection-media.js?v=0aea4fa33c94-38a2c859';
+import { manualImageBase64, clearManualImageState, uploadInspectionPhoto, dataUrlToBlob } from './inspection-media.js?v=1d6ec35f387b-38a2c859';
 
 export let currentProductLogs = [];
 // 수동 사전등록 사진을 올린 결과 — 저장이 실패해 다시 누를 때 같은 사진을 또 올리지 않게
