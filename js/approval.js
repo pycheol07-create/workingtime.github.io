@@ -26,12 +26,12 @@ import { doc, getDoc, getDocs, getDocFromServer, collection, query, where, order
 import { initializeFirebase, updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { isPersistentLeaveType, OTHER_LEAVE_TYPE } from './state.js?v=c7f5fc984ef9-a2ce38c0';   // state.js 는 import 가 없어 이 화면에서 써도 앱 전체를 끌어오지 않는다
-import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=ba278b187224-6bfd2204';
+import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=0923f0f92f14-6bfd2204';
 import { getStorage, ref as sRef, uploadBytes, getBlob, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { showConfirm } from './utils.js?v=65bb3512764f-e315797c';   // utils.js 는 import 가 없어 앱 전체를 끌어오지 않는다
+import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';   // utils.js 는 import 가 없어 앱 전체를 끌어오지 않는다
 import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, COMMENT_MAX, mergeForms, normalizeForm, validateForm,
     validateValues, cleanValues, actionsFor, buildCreate, buildSave, buildSubmit, buildWithdraw, buildDecision,
     tardyPrefill, printFitLevel, rangeFields, rangeTimeField, fieldText, END_SUFFIX, RANGE_KIND, stampTime, sortDocs, docTitle, newFormId, lower, approverCandidates, whyNot,
@@ -41,7 +41,7 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     approversOf, stepOf, stampsOf, currentApprover, inLine, isTurn, checkApprovers, APPROVERS_MAX, buildDecisionStep, decisionNoti, sheetBoxes,
     inTodoList, waitingForMe, buildEditSubmit, stampsToClear, lastActIsEdit, decideGuard, DECIDE_GUARD_TEXT, seenAtFor,
     autoLine, rejudgeCcs, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, cleanDefaultCc, DEFAULT_CC_MAX, matchesSearch,
-    addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone } from './lib/approval-logic.js?v=90be72238c1b-58cd9f1e';
+    addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone, bulkDeleteText } from './lib/approval-logic.js?v=4f2828cc694b-fdff9d87';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
 import { resolve as resolvePerm, can } from './lib/perm.js?v=a3c1733dd8ed-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
 
@@ -53,6 +53,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const tsMs = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : (t instanceof Date ? t.getTime() : 0));
 // apDefaults = 기본 결재선 이름 목록(ApprovalSettings/defaults.line, 2026-11-12) — 못 읽으면 [](apDefaultsDenied)
 const S = { app: null, db: null, auth: null, storage: null, email: '', name: null, nameIssue: '', printHtml: null, isAdmin: false, canEdit: false, cfg: {}, forms: [], docs: [],
+    deleting: false, sel: new Set(),   // 목록에서 지우려고 체크한 문서 id(2026-12-16) — 화면에 보이는 것만 남긴다
     filter: null, scope: null, q: '', dirty: false, formsDenied: false, apDefaults: [], apDefaultCc: [], apDefaultsDenied: false, listOk: false, listAt: 0 };
 // 편집 권한(approval.edit, 권한 개편 2 — 2026-11-30): 없으면 작성·임시저장·제출·회수·수정·삭제·승인 후 증빙 추가·양식 관리를 하지 않는다.
 //   결재(승인·반려·대결)는 편집과 따로 — 결재선에 든 사람·관리자는 그대로(사용자 결정 2026-11-30).
@@ -145,12 +146,13 @@ async function apKeyOf(id) {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(id)));
     return apKeyFrom([...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''));
 }
-/** prev·next = 바뀌기 전·후 문서({id, form, formId, values, status, authorName}) | null(새 문서·삭제). → 안내 글('' = 할 말 없음) */
+/** prev·next = 바뀌기 전·후 문서({id, form, formId, values, status, authorName}) | null(새 문서·삭제). → 안내 글 목록([] = 할 말 없음) */
+const LEAVE_OUT_DAILY = '근태 카드에서 이 기안서의 근태를 뺐습니다.', LEAVE_OUT_SCHEDULE = '근태 일정에서 이 기안서의 근태를 뺐습니다.';
 async function syncLeave(prev, next) {
     const pI = intentOfDoc(prev), nRaw = intentOfDoc(next);
-    if (!pI && !nRaw) return '';
+    if (!pI && !nRaw) return [];
     const id = (next && next.id) || (prev && prev.id);
-    if (!id) return '';
+    if (!id) return [];
     const nI = wantsLeave(next) ? nRaw : null;
     const notes = [];
     if (nI && nI.store === null && nI.why) notes.push(nI.why);
@@ -182,7 +184,7 @@ async function syncLeave(prev, next) {
         });
         notes.push(...res.notes);
         const t = addedText(res, day, today, now);
-        if (t) notes.push(t); else if (res.removed) notes.push('근태 카드에서 이 기안서의 근태를 뺐습니다.');
+        if (t) notes.push(t); else if (res.removed) notes.push(LEAVE_OUT_DAILY);
     }
     // 날짜 근태(leaveSchedule)
     if ([pI, nRaw].some(x => x && x.store === 'schedule')) {
@@ -195,15 +197,27 @@ async function syncLeave(prev, next) {
         if (r.changed) notifyLeaveScheduleChanged('approval');
         notes.push(...res.notes);
         const t = addedText(res, want ? want.day : '', today, now);
-        if (t) notes.push(t); else if (res.removed) notes.push('근태 일정에서 이 기안서의 근태를 뺐습니다.');
+        if (t) notes.push(t); else if (res.removed) notes.push(LEAVE_OUT_SCHEDULE);
     }
-    return [...new Set(notes)].join(' ');
+    return [...new Set(notes)];
 }
 async function syncLeaveSafe(prev, next) {
-    try { return await syncLeave(prev, next); }
+    try { return (await syncLeave(prev, next)).join(' '); }
     catch (e) {
         console.error('[approval] 근태 반영 실패:', e && e.code);
         return '근태 반영을 못 했습니다 — 근태 설정에서 직접 넣어 주세요.';
+    }
+}
+// 지운 기안서의 근태 빼기 → { out: 뺀 글 목록, kept: 남은 까닭 목록 } — 기안서가 없어져 다시 찾을 수 없으니 남은 것은 따로 알린다(2026-12-16)
+async function dropLeaveOf(prev) {
+    try {
+        const list = await syncLeave(prev, null);
+        const isOut = (x) => x === LEAVE_OUT_DAILY || x === LEAVE_OUT_SCHEDULE;
+        return { out: list.filter(isOut), kept: wantsLeave(prev) ? list.filter(x => !isOut(x)) : [] };   // 임시저장·반려는 걸린 근태가 없다
+    } catch (e) {
+        console.error('[approval] 지운 기안서 근태 빼기 실패:', e && e.code);
+        const i = intentOfDoc(prev);
+        return { out: [], kept: [`${i && i.day ? `${i.day} ` : ''}근태를 빼지 못했습니다 — 근태 설정에서 직접 빼 주세요.`] };
     }
 }
 // 다시 맞추기(2026-11-12 리뷰) — 화면을 열 때 한 번. 걸려 있으면 안 되는 기안서(반려·임시저장 등, 이 사람이 볼 수 있는 것)의 근태를 뺀다.
@@ -422,7 +436,7 @@ const okLeave = () => {
     return true;
 };
 window.addEventListener('beforeunload', (e) => {
-    if (!S.dirty || leaveAlreadyConfirmed()) return;
+    if (!S.deleting && (!S.dirty || leaveAlreadyConfirmed())) return;   // 지우는 중에 닫으면 근태가 남을 수 있다
     e.preventDefault();
     e.returnValue = '';
 });
@@ -470,6 +484,8 @@ function ownBtns(d, big = false) {
     if (d.authorEmail !== S.email) return actsFor(d).includes('delete') ? b('delete', '삭제', 'd-btn-risk') : '';
     return b('edit', '수정') + b('withdraw', '회수') + b('delete', '삭제', 'd-btn-risk');
 }
+// 체크해서 지울 수 있는 문서(2026-12-16) — 행 [삭제] 와 같은 조건(임시저장은 작성자, 관리자는 전부)
+const canPick = (d) => actsFor(d).includes('delete');
 function bindRowActs(root) {
     root.querySelectorAll('[data-row-act]').forEach(btn => btn.addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -482,6 +498,26 @@ function bindRowActs(root) {
         else if (act === 'delete') deleteApproval(d);
     }));
     root.querySelectorAll('.ap-row-btns').forEach(cell => cell.addEventListener('click', (e) => e.stopPropagation()));   // 버튼 사이 빈칸을 눌러도 행 열기 안 함
+}
+// 체크 칸·전체 고르기·[선택 삭제] — 표를 다시 그리지 않고 글자·체크만 바꾼다
+function bindPick(body, ids) {
+    const sync = () => {
+        const n = S.sel.size;
+        body.querySelector('#ap-selbar').classList.toggle('is-on', n > 0);
+        body.querySelector('#ap-sel-n').textContent = n ? `${n}건 선택` : '';
+        body.querySelector('#ap-sel-del').textContent = n ? `선택 삭제 (${n})` : '선택 삭제';
+        body.querySelectorAll('[data-pick]').forEach(cb => { cb.checked = S.sel.has(cb.dataset.pick); });
+        body.querySelectorAll('[data-pick-all]').forEach(cb => { cb.checked = n === ids.length; cb.indeterminate = n > 0 && n < ids.length; });
+    };
+    body.querySelectorAll('td.ap-sel').forEach(td => td.addEventListener('click', (e) => e.stopPropagation()));   // 칸을 눌러도 상세로 가지 않게
+    body.querySelectorAll('[data-pick]').forEach(cb => cb.addEventListener('change', () => {
+        if (cb.checked) S.sel.add(cb.dataset.pick); else S.sel.delete(cb.dataset.pick);
+        sync();
+    }));
+    body.querySelectorAll('[data-pick-all]').forEach(cb => cb.addEventListener('change', () => { S.sel = new Set(cb.checked ? ids : []); sync(); }));
+    body.querySelector('#ap-sel-clear').addEventListener('click', () => { S.sel.clear(); sync(); });
+    body.querySelector('#ap-sel-del').addEventListener('click', () => deleteSelected());
+    sync();
 }
 function renderList(main) {
     setHead({ tab: 'list' });
@@ -516,15 +552,22 @@ function renderList(main) {
         const fit = (d, st) => st === 'all' || (st === 'nowehago' ? d.status === 'approved' && !wehagoDone(d) : d.status === st);
         const count = (st) => hit.filter(d => fit(d, st)).length;
         const rows = hit.filter(d => fit(d, S.filter));
+        // 체크 칸 — 지울 수 있는 줄이 있을 때만. 검색·칩·탭으로 안 보이게 된 것은 체크를 푼다(안 보이는 문서가 지워지지 않게)
+        const pickable = rows.filter(canPick).map(d => d.id);
+        S.sel = new Set(pickable.filter(id => S.sel.has(id)));
+        const pickCell = (d) => {
+            const why = canPick(d) ? '' : whyNot(d, S.email, S.isAdmin, 'delete') || '지울 수 없는 기안서입니다.';
+            return `<td class="ap-sel"><label title="${esc(why || '지울 기안서로 고르기')}"><input type="checkbox" class="pd-check" data-pick="${esc(d.id)}" aria-label="${esc(docTitle(d))} 고르기"${S.sel.has(d.id) ? ' checked' : ''}${why ? ' disabled' : ''}></label></td>`;
+        };
         const chip = (st, label) => `<button class="pd-chip${S.filter === st ? ' is-on' : ''}" data-filter="${st}">${esc(label)}<span class="num">${count(st)}</span></button>`;
         const empty = S.q.trim() && !hit.length ? `'${esc(S.q.trim())}' 에 맞는 기안서가 없습니다.`
             : base.length ? '이 상태의 기안서가 없습니다.' : S.scope === 'todo' ? '결재할 기안서가 없습니다.' : '아직 작성한 기안서가 없습니다.<br>위의 [새 기안] 으로 시작하세요.';
         body.innerHTML = `
-            <div class="ap-pills ap-chips">${chip('all', '전체')}${chip('submitted', '결재 대기')}${S.scope === 'mine' || S.scope === 'all' ? chip('draft', '임시저장') : ''}${chip('rejected', '반려')}${chip('approved', '승인')}${chip('nowehago', '위하고 미완료')}</div>
+            <div class="ap-pills ap-chips">${chip('all', '전체')}${chip('submitted', '결재 대기')}${S.scope === 'mine' || S.scope === 'all' ? chip('draft', '임시저장') : ''}${chip('rejected', '반려')}${chip('approved', '승인')}${chip('nowehago', '위하고 미완료')}${pickable.length ? '<label class="ap-selall-m"><input type="checkbox" class="pd-check" data-pick-all aria-label="보이는 기안서 모두 고르기"> 전체 선택</label>' : ''}</div>
             ${rows.length ? `<div class="pd-scroll"><table class="pd-t ap-t">
-                <thead><tr><th>상태</th><th>종류·제목</th>${showAuthor ? '<th>작성자</th>' : ''}<th>결재자</th><th>제출</th><th>최근 변경</th><th></th></tr></thead>
+                <thead><tr>${pickable.length ? '<th class="ap-sel"><label title="보이는 기안서 모두 고르기"><input type="checkbox" class="pd-check" data-pick-all aria-label="보이는 기안서 모두 고르기"></label></th>' : ''}<th>상태</th><th>종류·제목</th>${showAuthor ? '<th>작성자</th>' : ''}<th>결재자</th><th>제출</th><th>최근 변경</th><th></th></tr></thead>
                 <tbody>${rows.map(d => `<tr class="pd-click" data-id="${esc(d.id)}">
-                    <td>${pill(d.status)}${wehagoCell(d)}</td>
+                    ${pickable.length ? pickCell(d) : ''}<td>${pill(d.status)}${wehagoCell(d)}</td>
                     <td class="ap-title-cell">${esc(docTitle(d))}${(d.attachments || []).length ? ` <span class="pd-mute" title="첨부 ${d.attachments.length}개">📎${d.attachments.length}</span>` : ''}</td>
                     ${showAuthor ? `<td data-label="작성자">${esc(d.authorName)}${d.authorEmail === S.email ? '<span class="d-pill-accent ap-self">본인 기안</span>' : ''}</td>` : ''}
                     <td data-label="결재자">${lineHtml(d)}${myTurn(d) ? '<span class="d-pill-warn ap-self">내 차례</span>' : isAssigned(d) ? '<span class="d-pill-accent ap-self">나</span>' : ''}</td>
@@ -532,10 +575,15 @@ function renderList(main) {
                     <td class="num" data-label="최근 변경">${esc(stampTime(d._ms))}</td>
                     <td class="ap-row-btns"><button class="d-btn d-btn-sm" data-row-act="view" data-id="${esc(d.id)}">보기</button>${ownBtns(d)}${actsFor(d).includes('approve') ? `<button class="d-btn d-btn-sm d-btn-primary" data-row-act="view" data-id="${esc(d.id)}">${myTurn(d) || !currentApprover(d) ? '결재' : '대결'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
             : `<div class="ap-list-empty">${empty}</div>`}
+            ${pickable.length ? `<div class="ap-selbar" id="ap-selbar">
+                <span id="ap-sel-n" role="status"></span>
+                <button class="d-btn d-btn-sm" id="ap-sel-clear">선택 해제</button>
+                <button class="d-btn d-btn-sm d-btn-risk" id="ap-sel-del">선택 삭제</button></div>` : ''}
             ${S.isAdmin && S.docs.length >= ADMIN_LIST_LIMIT ? `<div class="pd-note" style="padding:0 24px 16px;">최근 ${esc(ADMIN_LIST_LIMIT)}건과 결재 대기 전부가 보입니다(검색·'위하고 미완료'도 이 안에서 — 더 오래된 승인 건은 빠집니다).</div>` : ''}`;
         body.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { S.filter = b.dataset.filter; paint(); }));
         body.querySelectorAll('tr[data-id]').forEach(tr => tr.addEventListener('click', () => { location.hash = 'd=' + encodeURIComponent(tr.dataset.id); }));
         bindRowActs(body);
+        if (pickable.length) bindPick(body, pickable);
         // 목록에서 바로 위하고 체크(2026-12-08) — 줄 클릭(상세 열기)으로 번지지 않게
         body.querySelectorAll('[data-wehago-id]').forEach(cb => {
             cb.addEventListener('click', (e) => e.stopPropagation());
@@ -884,25 +932,101 @@ async function deleteApproval(d) {
         : `[${STATUS[d.status] || d.status}] 기안서(${who})를 지울까요?\n\n결재 이력·의견·첨부가 모두 사라지고 되돌릴 수 없습니다.`;
     if (!(await showConfirm(msg, { okText: '지우기', danger: true }))) return;
     setLoading(true, '지우는 중…');
+    S.deleting = true;
     try {
-        const snap = await getDocFromServer(doc(S.db, DOCS, d.id));
-        const atts = snap.exists() ? (snap.data().attachments || []) : (d.attachments || []);
-        for (const a of atts) {
-            try { await deleteObject(sRef(storage(), a.path)); }
-            catch (e) { if (!(e && e.code === 'storage/object-not-found')) throw e; }
-        }
-        await deleteDoc(doc(S.db, DOCS, d.id));
-        S.docs = S.docs.filter(x => x.id !== d.id);
-        // 근태사유서였으면 걸어 둔 근태(아직 시작 전인 것)를 뺀다
-        const lv = snap.exists() ? await syncLeaveSafe({ ...snap.data(), id: d.id }, null) : '';
-        toast(withLeave('지웠습니다', lv), lv ? 7000 : 2800);
+        const { out, kept } = await deleteOne(d);
+        toast(withLeave('지웠습니다', out.join(' ')), out.length ? 7000 : 2800);
         if (location.hash) location.hash = ''; else route();
+        if (kept.length) showAlert(keptLeaveText([{ d, kept }]), { title: '근태를 확인해 주세요' });
     } catch (e) {
         console.error('[approval] 삭제 실패:', e && e.code);
-        toast('지우지 못했습니다 — ' + errText(e), 5000);
+        // 바뀐 상태로 다시 그린다. 보기 화면에서 결재 의견을 적던 중이면 화면도 목록(S.docs)도 그대로 둔다 —
+        //   목록만 새로 읽으면 화면의 옛 내용을 보고 누른 [승인]이 '그사이 바뀜' 검사(decideGuard)를 지나간다
+        const typing = !!($('ap-comment') && $('ap-comment').value.trim());
+        toast('지우지 못했습니다 — ' + delErrText(e) + (typing ? ' 새로고침하면 지금 내용이 보입니다.' : ''), 7000);
+        if (!typing) { await reloadAfterDelFail(e); route(); }
     } finally {
+        S.deleting = false;
         setLoading(false);
     }
+}
+// 삭제가 안 된 까닭 — 지운 첨부가 있으면 같이 알린다(문서는 남았지만 증빙은 이미 없다)
+const isOffline = (e) => !!e && (e.code === 'unavailable' || e.code === 'storage/retry-limit-exceeded');
+const delErrText = (e) => {
+    const code = String((e && e.code) || '');
+    const why = e && e.apStale ? e.message
+        : code === 'permission-denied' ? '이미 지워졌거나 지울 권한이 없습니다.'
+        : isOffline(e) ? '인터넷 연결이 끊겼습니다.'
+        : code.startsWith('storage/') ? '첨부 파일을 지우지 못했습니다.' : '지우는 중 문제가 생겼습니다.';
+    return e && e.apFiles ? `${why} 첨부 ${e.apFiles}개는 이미 지워졌으니 다시 [삭제]해 마무리해 주세요.` : why;
+};
+// 실패 뒤 목록을 다시 읽는다 — 다른 창에서 지운 문서가 목록에 남지 않게. 못 읽으면 지금 목록 그대로
+const reloadAfterDelFail = async (e) => { if (!isOffline(e)) await loadDocs().catch(() => null); };
+const keptLeaveText = (list) => '기안서는 지웠지만 근태는 남아 있을 수 있습니다. 근태 설정에서 확인해 주세요.\n\n'
+    + list.map(({ d, kept }) => `· ${docTitle(d)} (${d.authorName || '직원'})\n  ${kept.join(' ')}`).join('\n');
+// 한 건 지우기(확인은 부르는 쪽) → { out, kept } 근태 안내(dropLeaveOf). 못 지우면 던진다(apStale = 그사이 바뀜, apFiles = 이미 지운 첨부 수).
+async function deleteOne(d) {
+    const ref = doc(S.db, DOCS, d.id);
+    const snap = await getDocFromServer(ref);
+    // 목록을 연 뒤 바뀐 문서(제출·승인·내용 수정)는 지우지 않는다 — 확인창에서 본 것과 다르다(2026-12-16). 위하고 체크는 updatedAt 을 안 바꿔 걸리지 않는다
+    if (snap.exists() && (snap.data().status !== d.status || tsMs(snap.data().updatedAt) !== tsMs(d.updatedAt))) {
+        const st = snap.data().status;
+        throw Object.assign(new Error(st !== d.status ? `그사이 '${STATUS[st] || '다른'}' 상태로 바뀌었습니다. 확인하고 다시 지워 주세요.` : '그사이 내용이 바뀌었습니다. 확인하고 다시 지워 주세요.'), { apStale: true });
+    }
+    const atts = snap.exists() ? (snap.data().attachments || []) : (d.attachments || []);
+    let files = 0;
+    try {
+        for (const a of atts) {
+            try { await deleteObject(sRef(storage(), a.path)); files++; }
+            catch (e) { if (!(e && e.code === 'storage/object-not-found')) throw e; }
+        }
+        await deleteDoc(ref);
+    } catch (e) {
+        throw Object.assign(new Error('delete failed'), { code: e && e.code, apFiles: files });
+    }
+    S.docs = S.docs.filter(x => x.id !== d.id);
+    S.sel.delete(d.id);
+    // 근태사유서였으면 걸어 둔 근태(아직 시작 전인 것)를 뺀다
+    return snap.exists() ? dropLeaveOf({ ...snap.data(), id: d.id }) : { out: [], kept: [] };
+}
+// 고른 것 한꺼번에 지우기(2026-12-16) — 한 건씩 차례로(근태 반영이 같은 문서를 고친다). 못 지운 것은 고른 채로 남는다.
+async function deleteSelected() {
+    const list = S.docs.filter(d => S.sel.has(d.id) && canPick(d));
+    if (!list.length || S.deleting) return;
+    if (!(await showConfirm(bulkDeleteText(list, S.email), { title: '기안서 여러 건 지우기', okText: `${list.length}건 지우기`, danger: true }))) return;
+    let done = 0, outN = 0, lastErr = null;
+    const fails = [], keptList = [];
+    S.deleting = true;
+    try {
+        for (const [i, d] of list.entries()) {
+            setLoading(true, `지우는 중… ${i + 1}/${list.length}`);
+            try {
+                const { out, kept } = await deleteOne(d);
+                done++;
+                if (out.length) outN++;
+                if (kept.length) keptList.push({ d, kept });
+            } catch (e) {
+                console.error('[approval] 삭제 실패:', e && e.code);
+                lastErr = e;
+                fails.push({ d, why: delErrText(e) });
+                if (isOffline(e)) {   // 연결이 끊겼으면 나머지도 안 된다
+                    list.slice(i + 1).forEach(x => fails.push({ d: x, why: '인터넷 연결이 끊겨 시작하지 않았습니다.' }));
+                    break;
+                }
+            }
+        }
+        if (lastErr) await reloadAfterDelFail(lastErr);
+    } finally {
+        S.deleting = false;
+        setLoading(false);
+    }
+    toast((done ? `${done}건 지웠습니다` : '지우지 못했습니다') + (fails.length && done ? ` · ${fails.length}건은 못 지웠습니다` : '') + (outN ? ` · 근태 ${outN}건 뺌` : ''), fails.length || outN ? 7000 : 2800);
+    route();
+    // 못 지운 것·남은 근태는 어느 기안서인지 닫을 때까지 보여 준다
+    const parts = [];
+    if (fails.length) parts.push(`못 지운 기안서 ${fails.length}건\n` + fails.map(x => `· ${docTitle(x.d)} (${x.d.authorName || '직원'})\n  ${x.why}`).join('\n'));
+    if (keptList.length) parts.push(keptLeaveText(keptList));
+    if (parts.length) showAlert(parts.join('\n\n'), { title: '확인해 주세요' });
 }
 
 // ── 첨부 ─────────────────────────────────────────────────

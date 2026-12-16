@@ -692,6 +692,18 @@ export const docTitle = (d) => {
     return sub ? `${t} — ${sub}` : t;
 };
 
+/** 여러 건 삭제 확인창 글(2026-12-16) — 상태별 건수·제목 몇 개. 상태 순서는 지우면 아까운 것(승인)부터. */
+export const BULK_TITLES = 5;
+export function bulkDeleteText(list, email) {
+    const docs = Array.isArray(list) ? list : [];
+    const by = ['approved', 'submitted', 'rejected', 'draft'].map(st => [st, docs.filter(d => d.status === st).length]).filter(x => x[1]);
+    const others = docs.filter(d => lower(d.authorEmail) !== lower(email)).length;
+    const names = docs.slice(0, BULK_TITLES).map(d => `· [${STATUS[d.status] || d.status}] ${docTitle(d).slice(0, 40)}${lower(d.authorEmail) !== lower(email) ? ` (${d.authorName || '직원'})` : ''}`);
+    if (docs.length > BULK_TITLES) names.push(`· 외 ${docs.length - BULK_TITLES}건`);
+    return `고른 기안서 ${docs.length}건을 지울까요?\n${by.map(([st, n]) => `${STATUS[st]} ${n}건`).join(' · ')}${others ? ` (다른 사람 기안 ${others}건 포함)` : ''}\n\n${names.join('\n')}\n\n`
+        + '결재 이력·의견·첨부가 모두 사라지고 되돌릴 수 없습니다.';
+}
+
 /** 목록 검색(2026-11-13) — 종류(양식 제목)·제목·작성자·결재자·참조자·상태·내용(모든 칸 값)·첨부 이름·반려/승인 의견에서 찾는다.
  *  띄어쓰기로 나눈 낱말이 전부 들어 있어야 맞음(대소문자·띄어쓰기 무시). 빈 검색어면 전부 맞음. */
 export function docSearchText(d) {
