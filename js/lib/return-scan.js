@@ -39,11 +39,12 @@ export function legacyTarget(mode, search = '', hash = '') {
 /** 탭 제목 */
 export const pageTitle = (mode) => `${MODE_LABEL[isMode(mode) ? mode : DEFAULT_MODE]} — 교환반품 스캔`;
 
-/** 입고 칸 표시(작성 중·읽는 중) — 송장·이름 없이 참거짓만 받는다 */
+/** 입고 칸 표시(작성 중·읽는 중·사진 올리는 중) — 송장·이름 없이 참거짓만 받는다 */
 export function intakeBadge(state) {
     const s = state || {};
     if (s.busy) return '읽는 중';
     if (s.dirty) return '작성 중';
+    if (s.up) return '사진 올리는 중';
     return '';
 }
 
@@ -62,10 +63,12 @@ export function failText(mode, kind) {
         : `연결 필요 — ${label} 화면을 불러오지 못했습니다. 다시 누르세요.`;
 }
 
-/** 새로고침 전 확인 글자 — 입고가 작성 중(또는 읽는·저장 중)이면 묻는다. [확인] = 새로고침, [취소] = 그대로. 묻지 않으면 '' */
+/** 새로고침 전 확인 글자 — 입고가 작성 중(또는 읽는·저장 중)이거나 사진이 아직 올라가는 중이면 묻는다. [확인] = 새로고침, [취소] = 그대로. 묻지 않으면 '' */
 export function reloadAsk(state) {
     const s = state || {};
-    return s.dirty || s.busy
-        ? '입고 작성 중인 건이 사라집니다. 그래도 새로고침할까요?\n(취소를 누르면 그대로 두고 [입고] 칸에서 먼저 저장할 수 있습니다.)'
+    const lose = [s.dirty || s.busy ? '입고 작성 중인 건이 사라집니다.' : '',
+        s.up ? '입고 사진이 아직 올라가는 중입니다 — 새로고침하면 그 사진은 저장되지 않습니다(기록은 저장됨).' : ''].filter(Boolean);
+    return lose.length
+        ? `${lose.join('\n')} 그래도 새로고침할까요?\n(취소를 누르면 그대로 두고 [입고] 칸에서 먼저 마칠 수 있습니다.)`
         : '';
 }

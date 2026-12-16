@@ -10,11 +10,11 @@
     <!-- 교환반품 스캔(2026-12-14) — 입고·불량은 따로 하는 일이 아니라 순서 차이라(사용자 요청) 한 화면에서 위 [입고]/[불량] 으로 골라 쓴다.
          두 칸의 본문은 옛 return-intake.html·return-defect.html 그대로(id 같음 — js/return-intake.js·js/return-defect.js 가 그대로 쓴다).
          모드 고르기·모듈 불러오기는 js/return-scan.js(처음 고른 모드만 불러오고 다른 모드는 처음 고를 때). 옛 두 주소는 이 화면으로 옮겨 준다.
-         입고: ReturnParcels(송장 해시 문서·가린 보내는분, 사진은 폰 안에서만 읽고 버림) · 불량: ReturnDefects(수량 increment)·ReturnDefectSettings.
+         입고: ReturnParcels(송장 해시 문서·가린 보내는분 · 글자 인식은 폰 안에서만, 송장·반품서 사진은 그 건과 함께 비공개 저장 — js/return-photos.js, 2026-12-16) · 불량: ReturnDefects(수량 increment)·ReturnDefectSettings.
          권한 dash.defect(보기·받기) · dash.defectEdit(기록) — 두 모드 같은 기능. -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/return-intake.css?v=40ea5078c104-bbcb2b5e">
+    <link rel="stylesheet" href="css/return-intake.css?v=442c888edad0-c7851133">
     <link rel="stylesheet" href="css/return-defect.css?v=2bb5afbd23a5-13039942">
     <link rel="stylesheet" href="css/return-scan.css?v=85c8790f2563-8cb006ad">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
@@ -69,10 +69,11 @@
 
                 <div data-edit-only class="ri-shot-row">
                     <button type="button" id="ri-shot" class="d-btn d-btn-primary ri-shot">라벨 찍기</button>
-                    <!-- 사진은 폰 안에서만 글자 인식(js/ocr-engine.js) — 어디에도 올리지 않고, 읽은 뒤 바로 버린다 -->
+                    <!-- 글자 인식은 폰 안에서만(js/ocr-engine.js). 사진은 [이 건 저장] 때 그 건에 붙여 비공개로 올린다(js/return-photos.js, 2026-12-16) -->
                     <input type="file" id="ri-file" accept="image/*" capture="environment" hidden>
                 </div>
                 <p id="ri-ocr-msg" class="ri-small t-2" role="status" aria-live="polite"></p>
+                <p class="ri-small t-2">송장·반품서 사진은 이 건과 함께 저장되고, 교환반품 권한이 있는 직원만 볼 수 있습니다.</p>
                 <div id="ri-wb-cands" class="ri-chips" hidden></div>
 
                 <label for="ri-wb" class="ri-field-label">송장번호</label>
@@ -91,7 +92,7 @@
                 </div>
 
                 <h3 class="ri-h ri-sub-h">상품</h3>
-                <!-- 1차: 반품서(교환반품서) 사진 → 상품코드·수량(폰 안 글자 인식, 사진은 읽은 뒤 바로 버림). 반품서가 없으면 아래 바코드·검색 -->
+                <!-- 1차: 반품서(교환반품서) 사진 → 상품코드·수량(폰 안 글자 인식, 사진은 [이 건 저장] 때 같이 올림). 반품서가 없으면 아래 바코드·검색 -->
                 <div class="ri-shot-row">
                     <button type="button" id="ri-slip" class="d-btn d-btn-primary ri-shot">반품서 찍기</button>
                     <input type="file" id="ri-slip-file" accept="image/*" capture="environment" hidden>
@@ -111,6 +112,18 @@
                 <div id="ri-cands" class="ri-cands" hidden></div>
                 <ul id="ri-items" class="ri-items"></ul>
 
+                <!-- 저장할 사진(2026-12-16) — 송장 1장(다시 찍으면 바뀜)·반품서 3장까지, 화면 메모리에만 있다가 저장 때 올린다 -->
+                <div id="ri-shots" hidden>
+                    <div class="ri-field-label">같이 저장할 사진</div>
+                    <div id="ri-shots-list" class="ri-shots-list"></div>
+                    <!-- 새 라벨의 송장번호가 앞 번호와 다른데 반품서 사진이 이미 있을 때([새 건]을 안 눌렀을 수 있다) — 저장은 막지 않는다 -->
+                    <div id="ri-swap" class="ri-up warn ri-swap" role="alert" hidden>
+                        <span id="ri-swap-text">송장번호가 바뀌었습니다 — 반품서 사진·상품이 이 건 것인지 확인하세요.</span>
+                        <button type="button" id="ri-swap-drop" class="d-btn">반품서 사진 빼기</button>
+                    </div>
+                    <p id="ri-shots-msg" class="ri-small t-2" role="status" aria-live="polite" hidden></p>
+                </div>
+
                 <div class="ri-row ri-save-row">
                     <button type="button" id="ri-save" class="d-btn d-btn-primary ri-save" disabled>이 건 저장</button>
                 </div>
@@ -124,24 +137,54 @@
             </section>
 
             <div id="ri-result" class="ri-result" role="status" aria-live="polite" hidden></div>
+            <!-- 사진 올리기 상태(2026-12-16) — 기록은 저장됐고 사진만 뒤에서 한 장씩 -->
+            <div id="ri-up" class="ri-up" hidden>
+                <span id="ri-up-text" role="status" aria-live="polite"></span>
+                <button type="button" id="ri-up-retry" class="d-btn" hidden>사진 다시 올리기</button>
+            </div>
+            <div id="ri-lost" class="ri-up warn" hidden>
+                <span id="ri-lost-text" role="status" aria-live="polite"></span>
+                <button type="button" id="ri-lost-close" class="d-btn" aria-label="안내 닫기">✕</button>
+            </div>
 
-            <!-- 오늘 기록 — 같은 날짜 실시간(다른 사람 기록 포함), 박스별 -->
+            <!-- 오늘 기록 — 같은 날짜 실시간(다른 사람 기록 포함), 박스별. 날짜를 고르면 지난 기록(한 번 읽기) -->
             <section class="d-card ri-pad" aria-labelledby="ri-list-title">
-                <h2 id="ri-list-title" class="ri-h">오늘 기록</h2>
+                <div class="ri-row-head">
+                    <h2 id="ri-list-title" class="ri-h">오늘 기록</h2>
+                    <div class="ri-grow"></div>
+                    <button type="button" id="ri-list-today" class="d-btn" hidden>오늘</button>
+                    <input id="ri-list-date" class="ri-input ri-list-date" type="date" aria-label="볼 날짜">
+                </div>
                 <div id="ri-sum" class="ri-small t-2"></div>
                 <div id="ri-list" class="ri-list"></div>
+                <!-- 목록의 [+ 송장]·[+ 반품서](사진만 붙임, 글자 인식 없음) -->
+                <input type="file" id="ri-add-file" accept="image/*" capture="environment" hidden>
             </section>
 
             <!-- 엑셀 받기 -->
             <section class="d-card ri-pad" aria-labelledby="ri-exp-title">
                 <h2 id="ri-exp-title" class="ri-h">엑셀 받기</h2>
-                <div class="ri-row">
+                <div class="ri-row ri-exp-row">
                     <input id="ri-exp-date" class="ri-input" type="date" aria-label="받을 날짜">
                     <button type="button" id="ri-exp" class="d-btn d-btn-primary">엑셀 받기</button>
+                    <button type="button" id="ri-exp-plain" class="d-btn">사진 없이 받기</button>
                 </div>
-                <p id="ri-exp-msg" class="ri-small t-2">상품마다 한 줄(박스번호·구분(보내는분)·송장번호·상품정보·상품코드)로 받습니다. 하루 합계(박스 수·건수·상품 수)는 첫 줄에만 있습니다.</p>
+                <p id="ri-exp-msg" class="ri-small t-2">상품마다 한 줄(박스번호·구분(보내는분)·송장번호·상품정보·상품코드)로 받습니다. 하루 합계(박스 수·건수·상품 수)는 첫 줄에만 있습니다. 송장·반품서 사진은 뒤쪽 열(건마다 첫 줄)에 들어갑니다. [사진 없이 받기]는 표만 받습니다.</p>
+                <p class="ri-small ri-exp-warn">사진에 고객정보(이름·주소 등)가 있습니다 — 받은 파일을 회사 밖으로 보내지 마세요.</p>
             </section>
         </main>
+
+        <!-- 사진 크게 보기(2026-12-16) — 열 때만 원본을 받는다. 사진을 누르면 맞춤 ↔ 원래 크기, ESC 는 js/modal-esc.js(data-esc-modal) -->
+        <div id="ri-big" class="ri-big" data-esc-modal hidden>
+            <div class="ri-big-head">
+                <span id="ri-big-title" class="ri-big-title"></span>
+                <button type="button" id="ri-big-close" class="d-btn" data-esc-close>닫기</button>
+            </div>
+            <div id="ri-big-body" class="ri-big-body">
+                <p id="ri-big-msg" class="ri-big-msg" role="status" aria-live="polite"></p>
+                <img id="ri-big-img" class="ri-big-img" alt="크게 본 사진 — 누르면 맞춤·원래 크기" hidden>
+            </div>
+        </div>
     </div>
 
     <!-- 불량(옛 return-defect.html 본문) -->
@@ -259,7 +302,7 @@
 
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/return-scan.js?v=158272f18594-a351b094"></script>
+    <script type="module" src="js/return-scan.js?v=e62779166e30-bcb35885"></script>
     <script type="module" src="js/page-gate.js?v=ac0414e853e0-61542127" data-perm-page="dash.defect"></script>
     <script type="module" src="js/app-shell.js?v=6dc7d2e4201e-ea848efb"></script>
 </body>
