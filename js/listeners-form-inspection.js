@@ -11,7 +11,7 @@ import {
     deleteInspectionList,
     openInspectionListWindow
 } from './inspection-logic.js?v=1d6ec35f387b-4c39e921';
-import { openPackPicker } from './inspection-packs.js?v=8980384c6f7d-e3eb753a';
+import { openPackPicker } from './inspection-packs.js?v=18c25db7084d-e3eb753a';
 import { openManualAdd } from './inspection-manual.js?v=1d6ec35f387b-6555fd07';
 import { initInspSegments } from './inspection-segments.js?v=3497cc160acf-fc1be8ff';
 // 아래 함수들은 다른 작업 묶음에서 들어온다(goPrevInspectionItem·toggleTodoCollapsed — inspection-logic.js,

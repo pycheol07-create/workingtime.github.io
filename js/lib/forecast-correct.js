@@ -215,7 +215,8 @@ export function correctPlan(input) {
         const fixed = FIXED_SOURCES.includes(sources[k]);
         // ③-2 가끔 하는 계획 업무 — 편향 대신 '확률 × 하는 날 평균'
         const hitN = (hitDays.get(k) || []).length;
-        if (!fixed && W.length > 0 && hitN / W.length < o.freqMax) {
+        //     매일 하는 업무(출처 'daily', 교환반품 2026-12-17)는 확률로 줄이지 않는다
+        if (!fixed && sources[k] !== 'daily' && W.length > 0 && hitN / W.length < o.freqMax) {
             const pAll = hitN / W.length;
             const hits = new Set(hitDays.get(k) || []);
             const same = W.filter(d => 요일(d.id) === wd);

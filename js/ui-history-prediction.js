@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=722f369bd9a6-2b6d8a03';
+import { getSubscribedDate } from './app-sync.js?v=8c3212be7b5d-2b6d8a03';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=0469e72b3b04-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=d9e892d283a8-76618f4a';
@@ -16,7 +16,7 @@ import { TASK, tName, isT, tQty } from './task-names.js?v=33eb5ccd69bc-26ab8ff7'
 import { systemIdOfName, taskIdOf } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { LEGACY_SIM_TASKS, legacySimTasksOf, namesOf, timeTaskExcludeOf, DEFAULT_SIM_ALWAYS_TASKS, DEFAULT_SIM_ZERO_TASKS,
          DEFAULT_FORECAST_EXCLUDED_TASKS, DEFAULT_LOADOUT_SOURCES, defaultAutoModeOf, defaultTimeTaskDepsOf,
-         isDefaultNextDayDep, defaultPrecursorMapOf, transmitTaskIdOf } from './lib/forecast-task-ids.js?v=28bd3f560a2f-d1a439bd';
+         isDefaultNextDayDep, defaultPrecursorMapOf, transmitTaskIdOf } from './lib/forecast-task-ids.js?v=5acf6080f4bf-5f75e9eb';
 import { summarizeTransmitChunks, transmitValueFor, transmitNoneFor, lastWorkedDayBefore, lockedTransmitNone, mergeTransmitByDate, TRANSMIT_SOURCES,
          parsePickMarks, PICK_MARK_TASKS, PICK_MARK_KEEP_DAYS } from './lib/ship-transmit.js?v=9cea2bde16e8-85383ea2';
 import { setPickMark, PICK_MARKS_PATH } from './pick-mark-store.js?v=6ea634f8913a-a70d2e6b';
@@ -40,7 +40,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=722f369bd9a6-05c81804';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=8c3212be7b5d-05c81804';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -56,10 +56,10 @@ import { learnCarryPerOffDay, backlogFactor, carryReason, carrySourceNote,
          excessOffDays } from './lib/backlog-carry.js?v=2828abeda11d-b60237d5';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
 import { aliasHistoryView, aliasNameMap, aliasSnapshot, aliasTaskName, sameTaskKeys } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { withCorrected, correctSnapRange, correctInputOf, NOTE_CALC_FAILED, NOTE_SNAP_FETCH_FAILED } from './lib/forecast-correct-snap.js?v=e694e5ad0c6d-0f2d9ea9';
-import { correctPlan, toAccuracySnap } from './lib/forecast-correct.js?v=8f0424fb04ef-49e4bbc9';
+import { withCorrected, correctSnapRange, correctInputOf, NOTE_CALC_FAILED, NOTE_SNAP_FETCH_FAILED } from './lib/forecast-correct-snap.js?v=608f064ab706-0f2d9ea9';
+import { correctPlan, toAccuracySnap } from './lib/forecast-correct.js?v=e74042ed1467-36e3b0c2';
 import { correctedInputs, planBaseOf, noExtraKeysOf, RESERVE_KEY, presenceSureKeys, presenceDoneKeys,
-         maybeAltKeys, maybeBasisOf } from './lib/forecast-correct-apply.js?v=7674da9a18c3-d1ba69d4';
+         maybeAltKeys, maybeBasisOf } from './lib/forecast-correct-apply.js?v=d8b965c34b86-a992afab';
 import { readCache, writeCache, removeCache, sessionStore } from './lib/session-cache.js?v=3811bcb62513-ce1e78c3';   // 같은 탭에서 다시 열 때 보정 사본(2026-11-30)
 import { 상태 as ezadmin상태 } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
 import { subscribeShipAuto, morningForecastToday, morningAutoToday, domesticRatioPairs } from './ship-auto-sync.js?v=3c1bb413a79b-249b6957';
@@ -102,7 +102,7 @@ const getIncomingBoxesForDate = (dateStr) => {
 // ───────────────────────────────────────────────────────────
 // 모든 업무를 기본 등록으로 둔다('+ 추가 선택' 폐지).
 // 자동값 규칙: ai=국내배송 예측 / incoming=입고일정 / china-linked=그날 도착 패킹의 샘플검수 장수(없으면 중국제작 입고량×검수비율)
-//              last7=지난 7회 업무량 평균
+//              daily=매일 하는 업무(근무일마다 하루치, 교환반품) / last7=지난 7회 업무량 평균
 // 어느 경우든 '예정 물량'에 수기 입력값이 있으면 그 값이 최우선이다.
 // 🆔 업무 id 2단계(2026-10-30): 기존 10개(LEGACY_SIM_TASKS)·기본값 표는 업무 id 로 js/lib/forecast-task-ids.js 에 있고,
 //    key·label(지금 이름)은 설정에서 얻는다. id 는 화면 칸(sim-qty-<id>)용 짧은 이름이라 그대로 둔다.
@@ -257,7 +257,7 @@ const recentQtyTotals = (historyData) => {
  *  — 연동 업무명을 코드에 숨겨 두면, 다른 업무를 이 모드로 지정했을 때 엉뚱한 입고에 붙는다.
  *  설정값 simAutoModes({업무명: 모드}) 로 바꿀 수 있다.
  *  🆔 기본값(상.하차 → 'incoming-boxes:<중국제작 지금 이름>')은 업무 id 로 적는다 — forecast-task-ids.js defaultAutoModeOf. */
-const AUTO_MODES = new Set(['ai', 'incoming', 'china-linked', 'incoming-boxes', 'cadence', 'last7']);
+const AUTO_MODES = new Set(['ai', 'incoming', 'china-linked', 'incoming-boxes', 'cadence', 'daily', 'last7']);
 /** 📦 '다음날 상차'를 만드는 출고 업무 — 설정값 simLoadoutSources 로 바꿀 수 있다. 기본값(직진·에이블리)은 업무 id. */
 const loadoutSourceTasks = () => {
     const cfg = State.appConfig?.simLoadoutSources;
@@ -1330,6 +1330,28 @@ ${why}`;
     return { value: 0, source: 'cadence-maybe', prob: p, dayValue: dayQty, uncertain: true, detail };
 };
 
+/** 📆 매일 하는 업무(교환반품, 2026-12-17 사용자 결정) — 근무일마다 '하는 날 물량'을 넣는다.
+ *  진행 빈도·확률·주간 배정은 보지 않는다(출처 'daily' 는 보정의 진행 판정 PRESENCE_SOURCES 에도 없다).
+ *  하루 값은 빈도형과 같은 최근 5회 평균(튄 날은 눌러서), 표본이 모자라면 지난 7회 평균. 주말은 0(공휴일은 부르는 쪽이 먼저 0). */
+const dailyValueFor = (historyData, taskKey, dateStr) => {
+    const c = analyzeCadence(historyData, taskKey);
+    const base = (c && c.hits >= CADENCE_MIN_HITS) ? c.dayQty : computeLast7Avg(historyData, taskKey);
+    if (isWeekendDate(dateStr)) {
+        return { value: 0, source: 'weekend-off', dayValue: base, detail: '주말이라 0 으로 둡니다. 출근해서 작업한다면 직접 물량을 넣으세요.' };
+    }
+    const why = `매일 하는 업무 · 최근 하루 평균 ${base.toLocaleString()}개` + (c?.lastDate ? ` · 마지막 진행 ${c.lastDate}` : '');
+    // 연휴 밀림은 설정(forecastBacklogTasks)에 이 업무를 넣었을 때만 — 빈도형과 같은 규칙(오늘 이후만)
+    const 밀림 = (dateStr >= getTodayDateString() && backlogTaskSet().has(taskKey)) ? backlogInfoFor(historyData, dateStr) : null;
+    if (밀림 && 밀림.factor > 1 && base > 0) {
+        const 평소 = (c && c.hits >= CADENCE_MIN_HITS && c.dayQtyClean) || base;
+        const value = carriedQty(평소, 밀림.factor);
+        return { value, source: 'cadence-carry', detail: carryReason(밀림, { holidayName: precedingHolidayName(dateStr),
+            dow: new Date(dateStr + 'T00:00:00').getDay(), baseValue: 평소, finalValue: value })
+            + `\n${carrySourceNote(밀림.learned, { fromTask: tName(TASK.domestic) })}\n${why}` };
+    }
+    return { value: base, source: 'daily', detail: why };
+};
+
 /** 📅 그 주에 '몇 번 하는 업무인지'를 지켜, 유력한 날에만 물량을 넣는다.
  *  하루만 떼어 확률로 보면 빈도 70~85% 업무가 거의 매일 잡혀 주간 총량이 부풀려진다.
  *  이미 진행했거나(지난 날 실적) 예정 물량이 저장된 날은 그 횟수를 빼고 남은 만큼만 배치한다.
@@ -2315,6 +2337,7 @@ const estimatedBaseFor = (dateStr, task, historyData) => {
         case 'incoming-boxes':
             return incomingBoxesValueFor(dateStr, task, historyData, arg);
         case 'cadence':  return cadenceValueFor(historyData, task.key, dateStr);
+        case 'daily':    return dailyValueFor(historyData, task.key, dateStr);
         default:         return { value: computeLast7Avg(historyData, task.key), source: 'last7' };
     }
 };
@@ -2354,6 +2377,9 @@ const SOURCE_BADGE = {
                 tip: '이 날은 공휴일이라 0 으로 둡니다.'
                    + ' 출근해서 작업한다면 칸에 직접 물량을 넣으세요.' },
     incoming: { text: '입고일정',    muted: true, tip: '대시보드 입고일정에서 도착일 기준 자동 반영' },
+    daily:    { text: '매일', muted: true,
+                tip: '매일 하는 업무라 근무일마다 최근 5회 평균 물량을 넣습니다(진행 빈도·확률은 보지 않음).' },
+    'weekend-off': { text: '주말', muted: true, tip: '매일 하는 업무지만 주말이라 0 으로 둡니다.' },
     last7:    { text: '지난 7회 평균', muted: true, tip: '이 업무가 발생한 최근 7일의 업무량 평균' },
     'cadence-on':    { text: '하는 날', muted: true,
                 tip: '매일 하는 업무가 아니어서, 최근 기록 기준 이번 주에 몇 번 하는지를 세고'
@@ -2478,7 +2504,7 @@ const minusDaysLocal = (ymd, n) => {
 };
 
 /** 접기 사유에 덮이면 안 되는 출처 — 그 자체가 '왜 이 값인지'의 답이다 */
-const KEEP_SOURCE_BADGE = new Set(['ai-carry', 'cadence-carry', 'holiday-off', 'ai-mibal', 'transmit', 'transmit-none', 'transmit-picked', 'refill', 'locrec', 'insp-list']);
+const KEEP_SOURCE_BADGE = new Set(['ai-carry', 'cadence-carry', 'holiday-off', 'weekend-off', 'ai-mibal', 'transmit', 'transmit-none', 'transmit-picked', 'refill', 'locrec', 'insp-list']);
 
 /** 값의 출처를 항목 아래에 표시. res = autoValueFor 결과 그대로(전날 피킹 버튼이 전송일을 본다 — 없으면 버튼 숨김) */
 const markSourceBadge = (task, source, detail = '', dayValue = null, res = null) => {

@@ -10,7 +10,7 @@ import { TASK, SYSTEM_TASKS, taskNameOf, isTask } from './task-ids.js?v=9c41e717
 
 /** 업무 예상의 기존 10개. id 는 화면 칸(sim-qty-<id>)용 짧은 이름, taskId 는 업무 id.
  *  자동값 규칙: ai=국내배송 예측 / incoming=입고일정 / china-linked=그날 도착 패킹의 샘플검수 장수(없으면 중국제작 입고량×검수비율)
- *               cadence=빈도형 / last7=지난 7회 업무량 평균 */
+ *               cadence=빈도형 / daily=매일 하는 업무(근무일마다 하루치) / last7=지난 7회 업무량 평균 */
 export const LEGACY_SIM_TASKS = Object.freeze([
     { id: 'domestic', taskId: TASK.domestic, auto: 'ai' },
     { id: 'china',    taskId: TASK.china,    auto: 'incoming' },
@@ -20,8 +20,9 @@ export const LEGACY_SIM_TASKS = Object.freeze([
     // 채우기도 빈도형으로 본다 — 요일 하나로는 안 잡히지만(월·화·수 중심),
     // '마지막 진행 후 며칠째'를 함께 보면 잡힌다(어제 했으면 75%, 이틀 쉬면 10%, 사흘 쉬면 86%).
     { id: 'fill',     taskId: TASK.fill,     auto: 'cadence' },
-    // 아래 넷도 매일 하는 업무가 아니다 — 빈도형으로 본다(표본이 모자라면 안에서 지난 7회 평균으로 물러난다)
-    { id: 'return',   taskId: TASK.return,   auto: 'cadence' },
+    // 교환반품은 이제 매일 하는 업무다(2026-12-17 사용자 결정) — 진행 빈도·확률로 '하는 날'을 고르지 않는다
+    { id: 'return',   taskId: TASK.return,   auto: 'daily' },
+    // 아래 셋은 매일 하는 업무가 아니다 — 빈도형으로 본다(표본이 모자라면 안에서 지난 7회 평균으로 물러난다)
     { id: 'full',     taskId: TASK.full,     auto: 'cadence' },
     { id: 'other',    taskId: TASK.other,    auto: 'cadence' },
     { id: 'localprod',taskId: TASK.localprod, auto: 'cadence' }

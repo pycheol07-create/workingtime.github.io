@@ -15,7 +15,7 @@
 //
 //  순수 모듈(DOM·State·Firebase 없음). 테스트: tests/forecast-correct-snap.test.js
 
-import { correctPlan } from './forecast-correct.js?v=8f0424fb04ef-49e4bbc9';
+import { correctPlan } from './forecast-correct.js?v=e74042ed1467-36e3b0c2';
 import { excludeTasksForAccuracy } from '../forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { aliasSnapshot } from './task-alias-view.js?v=2e131477eb8e-af660ceb';
 
