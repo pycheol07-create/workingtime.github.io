@@ -46,12 +46,12 @@ import {
     renderInspectionLogTable,
     renderInspectionLayout,
     renderInspectionListMode
-} from './ui-history-inspection.js?v=1d6ec35f387b-d0b312cf';
+} from './ui-history-inspection.js?v=416c6bc5c262-d0b312cf';
 
 // ✅ [신규] 8. 실적 예측 관련 함수
 import {
     renderPredictionTab
-} from './ui-history-prediction.js?v=2b7f689c4ec7-9fbe7baa';
+} from './ui-history-prediction.js?v=598d236e5407-9fbe7baa';
 
 
 // --- 모든 함수를 ui.js 및 리스너가 사용할 수 있도록 다시 내보내기 ---

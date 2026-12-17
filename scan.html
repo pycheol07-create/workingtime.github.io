@@ -363,6 +363,7 @@
         import { getAuth, onAuthStateChanged, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
         import { firebaseConfig } from './js/china-stock-config.js?v=b6238b6a4892-a009fb3d'; // china-stock 전용 설정(work-tool-e2943)
         import { setShellContext } from './js/app-shell-bridge.js?v=46a1a2e45ae0-82102f28';   // 공통 상단바(uid 만 — 메뉴는 캐시)
+        import { cameraSession } from './js/lib/camera-session.js?v=655639a4302c-f3894323';   // (2026-12-17) 카메라 켜기·화면 꺼졌다 켜진 뒤 되살리기
         import { checkProductCode } from './js/lib/product-code.js?v=642c44c54b4c-8f8f0217';  // 위치지정 상품코드 'S+숫자6자리' 판정
         import { availWithMine, myHoldsOf, heldByOthers, planTake, allocOf, staleHoldIds, floor2Step, isSplitItem, newHoldId, pendingExpired, HOLD_PENDING_MAX_MS } from './js/lib/scan-hold.js?v=0d77161d3524-8061d769'; // [Ver 10.7] 미발 동시 스캔 방지
         import { LOC_SCAN_COLL, buildLocScanDocs } from './js/lib/loc-scan-log.js?v=696b0986b508-7cdc6b24'; // 위치지정 건별 기록(문서 모양)
@@ -374,7 +375,7 @@
         import { isBoxQr } from './js/lib/box-qr.js?v=b6f91b6e9e93-9b7fb1d9';   // (2026-11-27) 박스 번호 QR 스티커 'GGSBOX:<번호>'(box-qr.html)   // (2026-11-27) 부족수량관리 '긴급' — 켜져 있을 때만 코드 Set
         import { loadFor as loadSupNames, loadAll as loadAllSupNames, supNameOf } from './js/sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // (2026-11-27) 공급처상품명 — 선택 창·박스 확인 줄에 표시만(못 읽으면 빈칸)
 
-        const SCAN_VERSION = '10.18'; // 웹 배포 버전과 함께 올림 (china-stock-version.json의 web)
+        const SCAN_VERSION = '10.19'; // 웹 배포 버전과 함께 올림 (china-stock-version.json의 web)
 
         // ---------------- 서버 선택 (URL 파라미터 → 저장값 → 기본 config) ----------------
         const params = new URLSearchParams(location.search);
@@ -596,33 +597,48 @@
         function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2200); }
 
         // ---------------- 스캐너 ----------------
-        async function startScan() {
-            if (scanning) return;
-            try {
-                const formats = [Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.EAN_13];
-                scanner = new Html5Qrcode('reader', {
-                    formatsToSupport: formats,
-                    verbose: false,
-                    // [Ver 3.5] 지원 기기(안드로이드 크롬 등)에서 하드웨어 가속 바코드 감지기 사용 → 네이티브급 인식
-                    experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-                });
-                await scanner.start(
-                    { facingMode: 'environment' },
-                    {
-                        fps: 15,
-                        // [Ver 3.8] qrbox 제거 → 카메라 화면 전체가 인식 영역 (구역 조준 불필요)
-                        disableFlip: true, // 후면 카메라라 반전 스캔 불필요 (속도 향상)
-                        // [Ver 3.5] 고해상도 요청 (작은 바코드 인식률 향상)
-                        videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
-                    },
-                    onCamScan, () => {});
+        // (2026-12-17) 켜기와 '폰 화면이 꺼졌다 켜지면 검은 화면으로 멈추던 것' 되살리기는 js/lib/camera-session.js
+        let camOnce = false, capturing = false;
+        const cam = cameraSession({
+            reader: 'reader',
+            lib: async () => { if (!window.Html5Qrcode) throw new Error('스캐너 도구를 불러오지 못했습니다'); return window.Html5Qrcode; },
+            options: () => ({
+                formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.EAN_13],
+                verbose: false,
+                // [Ver 3.5] 지원 기기(안드로이드 크롬 등)에서 하드웨어 가속 바코드 감지기 사용 → 네이티브급 인식
+                experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+            }),
+            constraints: { facingMode: 'environment' },
+            config: {
+                fps: 15,
+                // [Ver 3.8] qrbox 제거 → 카메라 화면 전체가 인식 영역 (구역 조준 불필요)
+                disableFlip: true, // 후면 카메라라 반전 스캔 불필요 (속도 향상)
+                // [Ver 3.5] 고해상도 요청 (작은 바코드 인식률 향상)
+                videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+            },
+            onText: (text) => onCamScan(text),
+            hold: () => processing || capturing || !!$('sc-login'),   // 알림창·수량창이 떠 있거나 사진을 찍는 중·로그인 전이면 미룬다 — 풀리면 resumeScan 이 poke
+            onLive: (inst) => {
+                scanner = inst;
                 scanning = true;
                 $('btn-start').style.display = 'none';
                 $('btn-capture').style.display = 'block'; // [Ver 3.9] 수동 촬영 버튼
-                speak(''); // iOS 음성 잠금 해제
+                if (!camOnce) { camOnce = true; speak(''); } // iOS 음성 잠금 해제(되살릴 때는 안 함 — 나오던 음성이 끊긴다)
                 setupCamControls(); // [Ver 3.5] 초점/손전등/줌
-            } catch (e) { showAlert('카메라를 시작할 수 없습니다.\n(카메라 권한을 허용해주세요)\n' + e); }
-        }
+            },
+            onDown: () => {
+                scanner = null; scanning = false; camTrack = null;
+                if (torchOn) { torchOn = false; $('btn-torch').style.opacity = '0.5'; }   // 카메라를 놓으면 손전등도 꺼진다
+            },
+            onOff: (why, err) => {
+                $('btn-start').style.display = '';
+                $('btn-capture').style.display = 'none';
+                $('cam-controls').style.display = 'none';
+                if (why === 'start' || why === 'lib') showAlert('카메라를 시작할 수 없습니다.\n(카메라 권한을 허용해주세요)\n' + err);
+                else toast('카메라가 멈췄습니다 — [스캔 시작]을 다시 눌러 주세요');   // 열려 있는 알림창을 덮지 않게 토스트로
+            }
+        });
+        function startScan() { cam.start(); }
 
         // [Ver 3.5] 카메라 제어: 연속 자동초점 + 손전등/줌 버튼 (지원 기기에서만 표시)
         let camTrack = null, torchOn = false, hasTorch = false, zoomCaps = null, zoomLevel = 1;
@@ -637,7 +653,12 @@
                 }
                 hasTorch = !!caps.torch;
                 zoomCaps = caps.zoom || null;
-                if (zoomCaps) zoomLevel = Math.max(1, zoomCaps.min || 1);
+                if (zoomCaps) {
+                    const keep = zoomLevel;   // 되살린 카메라에도 맞춰 둔 배율을 그대로(처음엔 1)
+                    zoomLevel = Math.min(zoomCaps.max || 4, Math.max(zoomCaps.min || 1, keep));
+                    $('zoom-label').textContent = zoomLevel.toFixed(1) + 'x';
+                    if (keep !== 1) applyCam();
+                }
                 $('btn-torch').style.display = hasTorch ? '' : 'none';
                 $('btn-zoom-out').style.display = $('btn-zoom-in').style.display = $('zoom-label').style.display = zoomCaps ? '' : 'none';
                 if (hasTorch || zoomCaps) $('cam-controls').style.display = 'flex';
@@ -681,11 +702,14 @@
         let fileScanner = null;
         // (2026-11-27) 지금 카메라 사진 한 장(Blob) — 수동 촬영과 박스 확인 [사진으로 읽기]가 같이 쓴다. 못 얻으면 null
         async function grabCamPhoto() {
+            for (let i = 0; i < 30 && cam.wanted() && !camTrack; i++) await new Promise(r => setTimeout(r, 100));   // 화면이 켜진 직후 카메라를 다시 여는 중 — 잠깐 기다린다
             if (!scanning || !camTrack) return null;
             // 1) 풀해상도 사진 (안드로이드 크롬 등 지원 기기)
             try {
                 if (window.ImageCapture) {
-                    const blob = await new ImageCapture(camTrack).takePhoto();
+                    capturing = true;   // 찍는 동안 미리보기가 잠깐 멈춘다 — 끊긴 것으로 보고 다시 열지 않게
+                    let blob = null;
+                    try { blob = await new ImageCapture(camTrack).takePhoto(); } finally { capturing = false; }
                     if (blob) return blob;
                 }
             } catch (e) {}
@@ -714,7 +738,7 @@
             } catch (e) { toast('바코드를 못 찾았어요 (다시 시도)'); }
         }
         function pauseScan() { try { scanner.pause(true); } catch (e) {} }
-        function resumeScan(delay = 700) { setTimeout(() => { try { scanner.resume(); } catch (e) {} processing = false; flushLateWarn(); }, delay); }
+        function resumeScan(delay = 700) { setTimeout(() => { try { scanner.resume(); } catch (e) {} processing = false; cam.poke(); flushLateWarn(); }, delay); }
 
         // [Ver 9.7] 폰 뒤로가기 버튼: 스캔 팝업(수량/알림)이 열려 있으면 페이지 이탈 대신 팝업만 닫기
         let scanModalPushed = false;
@@ -1734,7 +1758,7 @@
         setLocSubMode(locSubMode); // [Ver 4.1] 세부 작업 표시 — (2026-10-16) 열 때마다 '당일 입고분'으로 시작
         setMode(mode);
         // (2026-11-27) supAll = 공급처상품명(GGS…-…)으로 박스 찾기 — 처음 필요할 때 한 번 loadAll
-        try { boxChk = setupScanBoxCheck({ db, doc, getDoc, speak, camReady: () => !!(scanning && camTrack), grabPhoto: grabCamPhoto, urgent: () => scanUrgent,
+        try { boxChk = setupScanBoxCheck({ db, doc, getDoc, speak, camReady: () => cam.wanted(), grabPhoto: grabCamPhoto, urgent: () => scanUrgent,
             supLoad: (codes) => loadSupNames(db, codes), supName: supNameOf,
             supAll: () => loadAllSupNames(db) }); } catch (e) { console.warn('[scan] 박스 확인 준비 실패', e); }   // [박스] 단추는 js/scan-boxcheck.js 가 연결
         checkVersion();

@@ -15,6 +15,7 @@ import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
 import { findByBarcode } from './lib/supplies-units.js?v=6f7b30092b9b-6e75c9a0';
+import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import { isLive, atMs } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';
 import { ledgerErrorText } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
 import { newBatchId, loadStock, watchCart, cartPress, cartSend, cartClear, cartEntryId, ledgerEntryOnServer, loadLedger, commitRevert } from './supplies-ledger-store.js?v=49fb9e2b4ad5-2b92609d';
@@ -85,7 +86,7 @@ const confirmBox = (msg, opts) => ask(() => showConfirm(msg, opts));
 const alertBox = (msg, opts) => ask(() => showAlert(msg, opts));
 // 찾기 칸으로 초점 — USB 스캐너용(PC). 터치 화면(휴대폰)은 화면 키보드가 올라와 가리므로 옮기지 않는다(2026-11-26)
 const isTouch = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (_) { return false; } };
-const focusSearch = () => { if (!scanner && !isTouch() && !$('si-work').hidden) $('si-search').focus(); };
+const focusSearch = () => { if (!scanCam.wanted() && !isTouch() && !$('si-work').hidden) $('si-search').focus(); };
 const online = () => navigator.onLine !== false;
 // 음성 안내 — 앞 음성은 끊고 새로. 지원 안 되거나 막히면 조용히 넘어간다
 //   휴대폰(특히 iPhone)은 화면을 누른 그 순간에 시작한 음성만 허용한다 — 누름 결과는 서버 저장 뒤(await)에 읽으므로
@@ -243,7 +244,7 @@ function renderAll() {
     }
     $('si-work').hidden = live !== true;
     $('si-scan').disabled = live !== true;
-    if (live !== true && scanner) stopScan();
+    if (live !== true && scanCam.wanted()) stopScan();
     renderLeftovers();
     if (live !== true) return;
     renderResults();
@@ -676,7 +677,6 @@ const loadQrLib = () => {
     return qrLibP;
 };
 
-let scanner = null;        // { inst, starting }
 let lastCode = { text: '', at: 0 };
 
 function setScanUi(on) {
@@ -685,51 +685,45 @@ function setScanUi(on) {
     $('si-reader-wrap').hidden = !on;
 }
 
-async function startScan() {
-    if (scanner) return;
-    const me1 = { inst: null, starting: null, stopped: false };
-    scanner = me1;
-    setScanUi(true);
-    try { await loadQrLib(); }
-    catch (e) {
-        console.warn('[supplies-io]', e && e.message);
-        if (scanner === me1) { scanner = null; setScanUi(false); }
-        alertBox('스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.', { title: '스캔', isError: true });
-        return;
-    }
-    if (me1.stopped) return;
-    me1.inst = new window.Html5Qrcode('si-reader');
-    me1.starting = me1.inst.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 260, height: 140 } }, (text) => {
+// 켜기·끄기와 폰 화면이 꺼졌다 켜진 뒤 되살리기는 js/lib/camera-session.js
+const scanCam = cameraSession({
+    reader: 'si-reader',
+    lib: loadQrLib,
+    constraints: { facingMode: 'environment' },
+    config: { fps: 10, qrbox: { width: 260, height: 140 } },
+    onText: (text) => {
         if (asking) return;   // 확인창이 떠 있는 동안 읽은 것은 버린다(창 뒤에서 비품이 바뀌지 않게)
         const now = Date.now();
         if (text === lastCode.text && now - lastCode.at < 2500) return;   // 같은 바코드를 계속 비추는 동안은 한 번만
         lastCode = { text, at: now };
         try { if (navigator.vibrate) navigator.vibrate(40); } catch (_) { /* 없음 */ }
         handleCode(text, true);
-    });
-    me1.starting.catch((err) => {
-        console.warn('[supplies-io] 카메라 시작 실패:', err && (err.name || err.message || err));
-        if (scanner === me1) { scanner = null; setScanUi(false); }
-        if (!me1.stopped) alertBox('카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너는 찾기 칸에 바로 읽히면 됩니다.', { title: '스캔', isError: true });
-    });
+    },
+    onOff: (why, err) => {
+        setScanUi(false);
+        if (why === 'gone') return;
+        console.warn('[supplies-io] 카메라 꺼짐:', why, err && (err.name || err.message || err));
+        alertBox(why === 'lib' ? '스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.'
+            : why === 'lost' ? LOST_TEXT
+            : '카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너는 찾기 칸에 바로 읽히면 됩니다.', { title: '스캔', isError: true });
+    }
+});
+
+function startScan() {
+    if (scanCam.wanted()) return;
+    setScanUi(true);
+    scanCam.start();
 }
 
-async function stopScan() {
-    const s = scanner;
-    scanner = null;
+function stopScan() {
+    scanCam.stop();
     setScanUi(false);
-    if (!s) return;
-    s.stopped = true;
-    if (!s.inst) return;
-    if (s.starting) { try { await s.starting; } catch (_) { return; } }
-    try { await s.inst.stop(); } catch (_) { /* 이미 멈춤 */ }
-    try { s.inst.clear(); } catch (_) { /* 무시 */ }
 }
 
 // ───────── 이벤트 ─────────
 function wire() {
     $('si-dir').addEventListener('click', (e) => { const b = e.target.closest('[data-dir]'); if (b) switchDir(b.dataset.dir); });
-    $('si-scan').addEventListener('click', () => (scanner ? stopScan() : startScan()));
+    $('si-scan').addEventListener('click', () => (scanCam.wanted() ? stopScan() : startScan()));
     const search = $('si-search');
     search.addEventListener('input', () => { setMsg(''); renderResults(); });
     search.addEventListener('keydown', (e) => {
@@ -793,7 +787,7 @@ function wire() {
     }, true);
     window.addEventListener('online', () => renderAll());
     window.addEventListener('offline', () => renderAll());
-    window.addEventListener('pagehide', () => { if (scanner) stopScan(); });
+    window.addEventListener('pagehide', () => { if (scanCam.wanted()) stopScan(); });
     // 'n분 전'·'오래됨' 표시를 1분마다 새로(데이터는 안 읽음)
     setInterval(() => { if (live === true && !$('si-work').hidden) { renderAcc(); renderCard(); } }, 60000);
 }
@@ -818,7 +812,7 @@ onAuthStateChanged(auth, async (user) => {
         stopWatch();
         $('si-gate').hidden = false;
         $('si-main').hidden = true;
-        if (scanner) stopScan();
+        if (scanCam.wanted()) stopScan();
         return;
     }
     me = { email: String(user.email || '').toLowerCase(), name: '' };

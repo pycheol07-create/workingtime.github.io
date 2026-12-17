@@ -31,6 +31,7 @@ import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=65bb3512
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
+import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, guessOrig, pickWaybill, parseSender, parseSenderEx, SENDER_WEAK, normSender, typedSender, nameFromLine, nameFromTap, parseSlipLines, mergeSlip, applySlip,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs, EDIT_HOURS,
@@ -1489,50 +1490,47 @@ const loadQrLib = () => {
     });
     return qrLibP;
 };
-let scanner = null;
 let lastCode = { text: '', at: 0 };
 function setScanUi(on) {
     $('ri-scan').setAttribute('aria-pressed', on ? 'true' : 'false');
     $('ri-scan').textContent = on ? '스캔 끄기' : '스캔';
     $('ri-reader-wrap').hidden = !on;
 }
-async function startScan() {
-    if (scanner || !editOk('dash.defectEdit')) return;
-    const me1 = { inst: null, starting: null, stopped: false };
-    scanner = me1;
-    setScanUi(true);
-    try { await loadQrLib(); } catch (e) {
-        console.warn('[교환반품 입고]', e && e.message);
-        if (scanner === me1) { scanner = null; setScanUi(false); }
-        showAlert('스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.', { title: paneHidden() ? '입고 스캔' : '스캔', isError: true });
-        return;
-    }
-    if (me1.stopped) return;
-    const F = window.Html5QrcodeSupportedFormats;
-    const formats = F ? [F.CODE_128, F.CODE_39, F.EAN_13, F.QR_CODE].filter(v => v !== undefined) : undefined;
-    me1.inst = new window.Html5Qrcode('ri-reader', { formatsToSupport: formats, verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
-    me1.starting = me1.inst.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 260, height: 140 } }, (text) => {
+// 켜기·끄기와 폰 화면이 꺼졌다 켜진 뒤 되살리기는 js/lib/camera-session.js
+const scanCam = cameraSession({
+    reader: 'ri-reader',
+    lib: loadQrLib,
+    options: () => {
+        const F = window.Html5QrcodeSupportedFormats;
+        const formats = F ? [F.CODE_128, F.CODE_39, F.EAN_13, F.QR_CODE].filter(v => v !== undefined) : undefined;
+        return { formatsToSupport: formats, verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } };
+    },
+    constraints: { facingMode: 'environment' },
+    config: { fps: 10, qrbox: { width: 260, height: 140 } },
+    allow: () => canEdit(),
+    onText: (text) => {
         const now = Date.now();
         if (text === lastCode.text && now - lastCode.at < 2500) return;   // 같은 바코드를 비추는 동안은 한 번만
         lastCode = { text, at: now };
         handleCode(text, 'scan');
-    });
-    me1.starting.catch((err) => {
-        console.warn('[교환반품 입고] 카메라 시작 실패:', err && (err.name || err.message || err));
-        if (scanner === me1) { scanner = null; setScanUi(false); }
-        if (!me1.stopped) showAlert('카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너는 상품 칸에 바로 읽히면 됩니다.', { title: paneHidden() ? '입고 스캔' : '스캔', isError: true });
-    });
+    },
+    onOff: (why, err) => {
+        setScanUi(false);
+        if (why === 'gone' || why === 'denied') return;
+        console.warn('[교환반품 입고] 카메라 꺼짐:', why, err && (err.name || err.message || err));
+        showAlert(why === 'lib' ? '스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.'
+            : why === 'lost' ? LOST_TEXT
+            : '카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너는 상품 칸에 바로 읽히면 됩니다.', { title: paneHidden() ? '입고 스캔' : '스캔', isError: true });
+    }
+});
+function startScan() {
+    if (scanCam.wanted() || !editOk('dash.defectEdit')) return;
+    setScanUi(true);
+    scanCam.start();
 }
-async function stopScan() {
-    const s = scanner;
-    scanner = null;
+function stopScan() {
+    scanCam.stop();
     setScanUi(false);
-    if (!s) return;
-    s.stopped = true;
-    if (!s.inst) return;
-    if (s.starting) { try { await s.starting; } catch (_) { return; } }
-    try { await s.inst.stop(); } catch (_) { /* 이미 멈춤 */ }
-    try { s.inst.clear(); } catch (_) { /* 무시 */ }
 }
 
 // ───────── 권한에 따라 보이기 ─────────
@@ -1586,7 +1584,7 @@ function wire() {
         const b = e.target.closest('[data-dup-edit]'); if (b) { startEdit(b.dataset.dupEdit); return; }
         const p = e.target.closest('[data-dup-photo]'); if (p) attachShots(p.dataset.dupPhoto);
     });
-    $('ri-scan').addEventListener('click', () => (scanner ? stopScan() : startScan()));
+    $('ri-scan').addEventListener('click', () => (scanCam.wanted() ? stopScan() : startScan()));
     $('ri-search').addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.isComposing) return;
         e.preventDefault();
@@ -1643,7 +1641,7 @@ function wire() {
         e.returnValue = '';
     });
     onBeforeLeave(() => !queueState().left || confirm(`사진 ${queueState().left}장이 아직 안 올라갔습니다. 지금 나가면 그 사진은 저장되지 않습니다(기록은 저장됨).\n나갈까요?`));
-    window.addEventListener('pagehide', () => { dropPeek(); if (scanner) stopScan(); stopOcr(); stopRec(); });   // 이름 인식 세션도(다음엔 저장분에서)
+    window.addEventListener('pagehide', () => { dropPeek(); if (scanCam.wanted()) stopScan(); stopOcr(); stopRec(); });   // 이름 인식 세션도(다음엔 저장분에서)
     // 화면을 숨기면 남긴 라벨 사진을 비운다(아이폰은 숨은 탭이 큰 그림을 쥐고 있으면 다시 불러온다)
     document.addEventListener('visibilitychange', () => { if (document.hidden) dropPeek(); });
     $('ri-peek-box')?.addEventListener('click', onPeekTap);
@@ -1691,7 +1689,7 @@ onAuthStateChanged(auth, async (user) => {
         renderList();   // 가려진 목록에도 앞 사람 기록·사진을 남기지 않는다
         $('ri-gate').hidden = false;
         $('ri-main').hidden = true;
-        if (scanner) stopScan();
+        if (scanCam.wanted()) stopScan();
         return;
     }
     me = { email: String(user.email || '').toLowerCase(), name: '' };
@@ -1711,7 +1709,7 @@ function focusStart() {
 }
 /** [불량]으로 바꿀 때 — 카메라만 끈다. 글자 인식·작성 중인 건·저장은 그대로(돌아오면 이어서) */
 export function leaveMode() {
-    if (scanner) stopScan();
+    if (scanCam.wanted()) stopScan();
 }
 /** [입고]로 돌아올 때 — 저장 단추 다시 판정(그 사이 연결·인식 끝남), PC 는 입력칸에 커서 */
 export function enterMode() {

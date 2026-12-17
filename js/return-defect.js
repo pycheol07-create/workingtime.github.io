@@ -18,6 +18,7 @@ import { escapeHtml as esc, showAlert } from './utils.js?v=65bb3512764f-e315797c
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
+import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import { supplierLookup } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';   // 거래처 칸(공급처 코드) — 데이터 관리 교환반품 이력과 한 벌
 import {
     settingsOf, normBox, normMemo, normCode, kstDate, docIdOf, checkEntry, docOf, rowOf, visibleRows, detailText, clsLabel,
@@ -67,7 +68,7 @@ const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (_) {
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* 저장 막힘 — 이 화면 동안만 기억 */ } };
 const isTouch = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (_) { return false; } };
 const paneOn = () => { const p = $('rs-pane-defect'); return !p || !p.hidden; };   // 교환반품 스캔에서 [불량] 칸이 보일 때만 커서를 옮긴다
-const focusSearch = () => { if (!scanner && !isTouch() && paneOn()) $('rd-search').focus(); };
+const focusSearch = () => { if (!scanCam.wanted() && !isTouch() && paneOn()) $('rd-search').focus(); };
 const errText = (e) => (e && e.code === 'permission-denied'
     ? '권한이 없습니다 — 관리자에게 교환반품 불량 기록 권한을 요청하세요.'
     : '저장하지 못했습니다 — 연결을 확인한 뒤 다시 눌러 주세요.');
@@ -525,50 +526,46 @@ const loadQrLib = () => {
     });
     return qrLibP;
 };
-let scanner = null;
 let lastCode = { text: '', at: 0 };
 function setScanUi(on) {
     $('rd-scan').setAttribute('aria-pressed', on ? 'true' : 'false');
     $('rd-scan').textContent = on ? '스캔 끄기' : '스캔';
     $('rd-reader-wrap').hidden = !on;
 }
-async function startScan() {
-    if (scanner) return;
-    const me1 = { inst: null, starting: null, stopped: false };
-    scanner = me1;
-    setScanUi(true);
-    try { await loadQrLib(); } catch (e) {
-        console.warn('[교환반품]', e && e.message);
-        if (scanner === me1) { scanner = null; setScanUi(false); }
-        showAlert('스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.', { title: '스캔', isError: true });
-        return;
-    }
-    if (me1.stopped) return;
-    const F = window.Html5QrcodeSupportedFormats;
-    const formats = F ? [F.CODE_128, F.CODE_39, F.EAN_13, F.QR_CODE].filter(v => v !== undefined) : undefined;
-    me1.inst = new window.Html5Qrcode('rd-reader', { formatsToSupport: formats, verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
-    me1.starting = me1.inst.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 260, height: 140 } }, (text) => {
+// 켜기·끄기와 폰 화면이 꺼졌다 켜진 뒤 되살리기는 js/lib/camera-session.js
+const scanCam = cameraSession({
+    reader: 'rd-reader',
+    lib: loadQrLib,
+    options: () => {
+        const F = window.Html5QrcodeSupportedFormats;
+        const formats = F ? [F.CODE_128, F.CODE_39, F.EAN_13, F.QR_CODE].filter(v => v !== undefined) : undefined;
+        return { formatsToSupport: formats, verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } };
+    },
+    constraints: { facingMode: 'environment' },
+    config: { fps: 10, qrbox: { width: 260, height: 140 } },
+    onText: (text) => {
         const now = Date.now();
         if (text === lastCode.text && now - lastCode.at < 2500) return;   // 같은 바코드를 비추는 동안은 한 번만
         lastCode = { text, at: now };
         handleCode(text);
-    });
-    me1.starting.catch((err) => {
-        console.warn('[교환반품] 카메라 시작 실패:', err && (err.name || err.message || err));
-        if (scanner === me1) { scanner = null; setScanUi(false); }
-        if (!me1.stopped) showAlert('카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너는 상품 칸에 바로 읽히면 됩니다.', { title: '스캔', isError: true });
-    });
+    },
+    onOff: (why, err) => {
+        setScanUi(false);
+        if (why === 'gone' || why === 'denied') return;
+        console.warn('[교환반품] 카메라 꺼짐:', why, err && (err.name || err.message || err));
+        showAlert(why === 'lib' ? '스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.'
+            : why === 'lost' ? LOST_TEXT
+            : '카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너는 상품 칸에 바로 읽히면 됩니다.', { title: '스캔', isError: true });
+    }
+});
+function startScan() {
+    if (scanCam.wanted()) return;
+    setScanUi(true);
+    scanCam.start();
 }
-async function stopScan() {
-    const s = scanner;
-    scanner = null;
+function stopScan() {
+    scanCam.stop();
     setScanUi(false);
-    if (!s) return;
-    s.stopped = true;
-    if (!s.inst) return;
-    if (s.starting) { try { await s.starting; } catch (_) { return; } }
-    try { await s.inst.stop(); } catch (_) { /* 이미 멈춤 */ }
-    try { s.inst.clear(); } catch (_) { /* 무시 */ }
 }
 
 // ───────── 이벤트 ─────────
@@ -578,7 +575,7 @@ function wire() {
     $('rd-box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitBox(); $('rd-box').blur(); } });
     $('rd-box').addEventListener('input', () => { renderHead(); renderList(); });
     $('rd-cls').addEventListener('click', (e) => { const b = e.target.closest('[data-cls]'); if (b) chooseCls(b.dataset.cls); });
-    $('rd-scan').addEventListener('click', () => (scanner ? stopScan() : startScan()));
+    $('rd-scan').addEventListener('click', () => (scanCam.wanted() ? stopScan() : startScan()));
     $('rd-search').addEventListener('input', () => cancelAsk());   // 묻는 중 검색 입력(USB 스캐너 포함) → 취소
     $('rd-search').addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.isComposing) return;
@@ -624,7 +621,7 @@ function wire() {
         if (inputs.length) inputs[inputs.length - 1].focus();
     });
     $('rd-admin-save').addEventListener('click', saveAdmin);
-    window.addEventListener('pagehide', () => { if (scanner) stopScan(); });
+    window.addEventListener('pagehide', () => { if (scanCam.wanted()) stopScan(); });
     // 자정이 지나면 오늘 목록을 새 날짜로(1분마다 날짜만 본다 — 읽기 없음)
     setInterval(() => {
         if (!unwatch || kstDate() === watchDate) return;
@@ -670,7 +667,7 @@ onAuthStateChanged(auth, async (user) => {
         stopWatch();
         $('rd-gate').hidden = false;
         $('rd-main').hidden = true;
-        if (scanner) stopScan();
+        if (scanCam.wanted()) stopScan();
         return;
     }
     me = { email: String(user.email || '').toLowerCase(), name: '' };
@@ -690,7 +687,7 @@ onAuthStateChanged(auth, async (user) => {
 /** [입고]로 바꿀 때 — 수선 여부 묻는 중이면 조용히 취소(기록 없음, '취소됨' 안내도 안 냄), 카메라 끔 */
 export function leaveMode() {
     cancelAsk({ quiet: true });
-    if (scanner) stopScan();
+    if (scanCam.wanted()) stopScan();
 }
 /** [불량]으로 돌아올 때 — 목록 다시 그림(그 사이 들어온 기록), PC 는 검색칸에 커서 */
 export function enterMode() {

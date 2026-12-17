@@ -6,14 +6,14 @@
 //   기록 모양은 image = 첫 장, 2장 이상이면 images = 전부(js/lib/insp-flow.js withPhotos).
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { searchProductHistory } from './inspection-logic.js?v=1d6ec35f387b-4c39e921';
-import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=1d6ec35f387b-6555fd07';
+import { searchProductHistory } from './inspection-logic.js?v=416c6bc5c262-4c39e921';
+import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=416c6bc5c262-6555fd07';
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { inspPhotoPath, samplePhotoList, isDataUrl, PHOTO_MAX } from './lib/insp-flow.js?v=1f0a47374a58-40844998';
+import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 
-export let html5QrCode = null;
 export let manualImageBase64 = null;
 
 // photos = [{ src }](불러온 기록의 사진 — URL 또는 옛 Base64) | [{ blob, preview(object URL), url(올린 뒤), upload(올리는 중 Promise) }](이번에 고른 사진)
@@ -231,89 +231,51 @@ const loadQrLib = () => {
     return qrLibP;
 };
 
-/** 다른 창 안에 붙이는 바코드 스캐너(2026-11-17 — 전량검수 개별 추가 창). 샘플검수 스캐너(#reader)와 따로 돈다.
- *  readerId = 카메라 화면을 넣을 빈 div id. onText(글자) 는 한 번 읽으면 부르고 스스로 멈춘다. onFail() 은 켜지 못했을 때.
+/** 창 안에 붙이는 바코드 스캐너 — 샘플검수(#reader)·전량검수 개별 추가·상품 재작업이 같이 쓴다.
+ *  readerId = 카메라 화면을 넣을 빈 div id. onText(글자) 는 한 번 읽으면 멈추고 부른다. onFail() 은 켜지 못했거나 저절로 꺼졌을 때 한 번.
+ *  폰 화면이 꺼졌다 켜지면 스스로 다시 켠다(js/lib/camera-session.js, 2026-12-17).
  *  @returns {{ stop: () => Promise<void> }} */
 export const startInlineScanner = (readerId, onText, onFail) => {
-    let inst = null;
-    let starting = null;     // start() 가 끝나기를 기다리는 Promise — 켜지는 중 닫으면 끝난 뒤 멈추고 지운다(리뷰 4)
-    let stopped = false;
-    const stop = async () => {
-        stopped = true;
-        const q = inst;
-        inst = null;
-        if (!q) return;
-        if (starting) { try { await starting; } catch (e) { /* 못 켰으면 멈출 것도 없다 */ } }
-        try { await q.stop(); } catch (e) { /* 이미 멈춤 */ }
-        try { q.clear(); } catch (e) { /* 무시 */ }
-    };
-    (async () => {
-        try {
-            await loadQrLib();
-        } catch (e) {
-            console.error(e);
-            if (!stopped) { showToast('스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.', true); if (onFail) onFail(); }
-            return;
-        }
-        if (stopped || !document.getElementById(readerId)) return;   // 받는 사이 닫았다
-        inst = new Html5Qrcode(readerId);
-        const me = inst;
-        starting = me.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 250, height: 250 } }, (text) => {
-            if (inst !== me) return;
+    const cam = cameraSession({
+        reader: readerId,
+        lib: loadQrLib,
+        constraints: { facingMode: 'environment' },
+        config: { fps: 10, qrbox: { width: 250, height: 250 } },
+        onText: (text) => {
+            cam.stop();
             showToast(`바코드 인식: ${text}`);
-            stop().then(() => onText(text));
-        });
-        starting.then(() => { starting = null; }, () => { starting = null; });
-        starting.catch(err => {
-            console.error('Error starting inline scanner', err);
-            if (inst === me) inst = null;
-            if (!stopped) { showToast('카메라를 시작할 수 없습니다.', true); if (onFail) onFail(); }
-        });
-    })();
-    return { stop };
+            onText(text);
+        },
+        onOff: (why, err) => {
+            if (why !== 'gone') {   // 'gone' = 스캐너를 켠 채 창을 닫음 — 조용히 끈다
+                console.error('스캐너 꺼짐:', why, err);
+                showToast(why === 'lib' ? '스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.'
+                    : why === 'lost' ? LOST_TEXT : '카메라를 시작할 수 없습니다.', true);
+            }
+            if (onFail) onFail();
+        }
+    });
+    cam.start();
+    return { stop: () => cam.stop() };
 };
 
-let scannerLoading = false;
-const startScanner = async () => {
-    if (html5QrCode || scannerLoading) return;
-    scannerLoading = true;
-    try {
-        await loadQrLib();
-    } catch (e) {
-        console.error(e);
-        showToast("스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.", true);
+let mainScan = null;   // 샘플검수 스캐너(#reader)
+const startScanner = () => {
+    if (mainScan) return;
+    mainScan = startInlineScanner('reader', onScanSuccess, () => {
+        mainScan = null;
         if (DOM.inspScannerContainer) DOM.inspScannerContainer.classList.add('hidden');
-        feedManualScan(null);
-        return;
-    } finally {
-        scannerLoading = false;
-    }
-    // 받는 사이 스캐너를 닫았으면 켜지 않는다
-    if (html5QrCode || !DOM.inspScannerContainer || DOM.inspScannerContainer.classList.contains('hidden')) return;
-    html5QrCode = new Html5Qrcode("reader");
-    const config = { fps: 10, qrbox: { width: 250, height: 250 } };
-    html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess)
-    .catch(err => {
-        console.error("Error starting scanner", err);
-        showToast("카메라를 시작할 수 없습니다.", true);
-        if(DOM.inspScannerContainer) DOM.inspScannerContainer.classList.add('hidden');
         feedManualScan(null);
     });
 };
 
 const stopScanner = () => {
-    if (html5QrCode) {
-        html5QrCode.stop().then(() => {
-            html5QrCode.clear();
-            html5QrCode = null;
-        }).catch(err => console.error("Failed to stop scanner", err));
-    }
+    if (mainScan) { mainScan.stop(); mainScan = null; }
 };
 
-const onScanSuccess = (decodedText, decodedResult) => {
+const onScanSuccess = (decodedText) => {
     const toManual = isManualAddOpen();   // 스캐너를 닫기 전에 본다(닫힌 뒤엔 '숨긴 개별 추가 창'을 열린 것으로 보지 않는다)
-    showToast(`바코드 인식: ${decodedText}`);
-    stopScanner(); 
+    stopScanner();
     if(DOM.inspScannerContainer) DOM.inspScannerContainer.classList.add('hidden');
     // 개별 추가 창이 열려 있으면 그 창 검색칸으로(js/inspection-manual.js), 아니면 지금처럼 [조회]로
     if (toManual) { feedManualScan(decodedText); return; }
