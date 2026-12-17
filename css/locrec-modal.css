@@ -45,6 +45,7 @@
     border: 1px solid transparent; border-radius: var(--r-pill, 999px); font-family: inherit; font-size: 13px; font-weight: 600;
     cursor: pointer; white-space: nowrap;
 }
+#locrec-modal .btn[hidden] { display: none; }
 #locrec-modal .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 #locrec-modal .btn-primary { background: var(--c-accent, #2F62C9); color: #FFFFFF; }
 #locrec-modal .btn-primary:hover { background: var(--c-accent-deep, #1E4699); }

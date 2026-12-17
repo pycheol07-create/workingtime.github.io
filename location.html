@@ -814,6 +814,7 @@
         .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-ctl); padding: 0 18px;
                border: 1px solid transparent; border-radius: var(--r-pill); font-family: inherit; font-size: 14px; font-weight: 600;
                cursor: pointer; white-space: nowrap; box-shadow: none; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+        .btn[hidden] { display: none; }   /* 위 inline-flex 가 hidden 을 덮지 않게(2026-12-17) */
         .btn:disabled { opacity: 0.45; cursor: not-allowed; }
         .btn-primary { background: var(--c-accent); color: var(--c-on-fill,#FFFFFF); }
         .btn-primary:hover { background: var(--c-accent-deep); }
@@ -1471,8 +1472,8 @@
                 </table>
             </div>
             <div class="modal-footer" style="justify-content: flex-end; margin-top: 12px; gap: 8px;">
-                <!-- '한 로케이션 2+ 상품' 리스트일 때만 보인다(js/location.js __dashShowLocList) -->
-                <button type="button" id="dash-loc-excel-btn" class="btn btn-secondary" hidden onclick="window.__dashDownloadDupLocExcel()">엑셀 받기</button>
+                <!-- 지금 열린 리스트를 받는다(js/location.js __dashShowLocList 가 적어 둔 __dashLocSheet) -->
+                <button type="button" id="dash-loc-excel-btn" class="btn btn-secondary" onclick="window.__dashDownloadLocExcel()">엑셀 받기</button>
                 <button class="btn btn-secondary" onclick="document.getElementById('dash-loc-modal').style.display='none'">닫기</button>
             </div>
         </div>
@@ -1833,7 +1834,7 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script type="module" src="js/location.js?v=4c9d35d54a73-6b08776d"></script>
+    <script type="module" src="js/location.js?v=0a0ec43806fd-7f9f0181"></script>
     <!-- 권한 개편 5단계: location.js 가 만든 window.* 위험 함수를 바깥에서 감싼다(반드시 location.js 다음) -->
     <script type="module" src="js/location-guard.js?v=454b1ff90172-f5212d38"></script>
     <script type="module" src="js/locdash-layout.js?v=2db0a0ac651c-bc6313c6"></script>

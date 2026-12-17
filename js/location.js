@@ -8298,6 +8298,18 @@ window.__dashOpenIncoming = function () {
     if (typeof window.toggleIncomingSidebar === 'function') window.toggleIncomingSidebar();
 };
 
+// 지금 창에 열린 리스트(엑셀 받기가 이걸 그대로 받는다) — { type, name 파일·시트 이름, rows }
+let __dashLocSheet = null;
+/** [엑셀 받기] — 열려 있는 리스트를 받는다(2026-12-17: 어느 리스트에서 눌러도 '한 로케이션 2+ 상품'이 받아지던 것) */
+window.__dashDownloadLocExcel = function () {
+    const s = __dashLocSheet;
+    if (s && s.type === 'duploc') { window.__dashDownloadDupLocExcel(); return; }
+    if (!s || !s.rows || !s.rows.length) { showAlert('다운로드할 데이터가 없습니다.'); return; }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s.rows), s.name);
+    XLSX.writeFile(wb, `${s.name}_${toDateStr()}.xlsx`);
+};
+
 window.__dashShowLocList = function (type) {
     const modal = document.getElementById('dash-loc-modal');
     const titleEl = document.getElementById('dash-loc-title');
@@ -8306,8 +8318,6 @@ window.__dashShowLocList = function (type) {
     const tbody = document.getElementById('dash-loc-tbody');
     if (!modal || !tbody || !thead) return;
     modal.dataset.type = type; // '비축포함보기' 토글이 열린 다중위치 리스트를 다시 그릴 때 본다
-    const excelBtn = document.getElementById('dash-loc-excel-btn');   // 엑셀 받기 — '한 로케이션 2+ 상품'만(2026-12-03 사용자 요청)
-    if (excelBtn) excelBtn.hidden = type !== 'duploc';
 
     const locs3F = originalData.filter(d => (d.id || '').charAt(0).toUpperCase() !== 'K');
     // 빈 자리(랙 사용률) 리스트는 '기타'(비축/샘플 등) 위치를 제외한 실제 피킹 랙 기준
@@ -8323,6 +8333,8 @@ window.__dashShowLocList = function (type) {
         const rows = locsUsage.filter(l => !isUsed(l)).sort((a, b) => (a.id || '').localeCompare(b.id || ''));
         setTitle(`빈 자리 리스트 (${rows.length}칸)`);
         if (metaEl) metaEl.textContent = '현재 비어 있는 3층 로케이션 — 입고/이동 배치에 사용 가능';
+        __dashLocSheet = { type, name: '빈자리', rows: rows.map(l => ({ '로케이션': l.id, '구역': (l.id || '').charAt(0).toUpperCase(),
+            '동': String(l.dong || '').trim(), '위치': String(l.pos || '').trim() })) };
         thead.innerHTML = th([{ t: '로케이션', w: '130px' }, { t: '구역', w: '80px' }, { t: '동', w: '80px' }, { t: '위치' }]);
         tbody.innerHTML = rows.length ? rows.map(l => `<tr>
             <td style="font-family:monospace; font-weight:bold;">${escAttr(l.id)}</td>
@@ -8335,6 +8347,8 @@ window.__dashShowLocList = function (type) {
             .sort((a, b) => (a.codeTag || '').localeCompare(b.codeTag || '') || (a.id || '').localeCompare(b.id || ''));
         setTitle(`선지정 / 당일지정 리스트 (${rows.length}건)`);
         if (metaEl) metaEl.textContent = '선지정(미입고 찜) · 당일지정(오늘 작업) 상태인 로케이션';
+        __dashLocSheet = { type, name: '선지정_당일지정', rows: rows.map(l => ({ '로케이션': l.id, '구분': l.codeTag,
+            '상품코드': l.preAssignedCode || l.code || '', '상품명': l.name || '', '동': String(l.dong || '').trim() })) };
         thead.innerHTML = th([{ t: '로케이션', w: '130px' }, { t: '구분', w: '90px' }, { t: '상품코드', w: '120px' }, { t: '상품명' }, { t: '동', w: '70px' }]);
         const tagBadge = (tag) => tag === '선지정'
             ? '<span class="badge badge-risk">선지정</span>'
@@ -8361,6 +8375,9 @@ window.__dashShowLocList = function (type) {
         if (metaEl) metaEl.innerHTML = `<div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">`
             + `<span>한 상품코드가 2곳 이상에 분산된 상품 — 통합 시 빈 슬롯 확보 가능 (${multiLocIncludeReserve ? '비축 자리 포함' : '비축 자리 제외 — 포함하려면 오른쪽 체크'})</span>`
             + multiLocReserveToggle('dash-loc-multiloc-include-reserve') + `</div>`;
+        __dashLocSheet = { type, name: '다중위치상품', rows: rows.map(r => ({ '상품코드': r.code, '상품명': r.name || '', '분산 위치': r.locs,
+            ...(multiLocIncludeReserve ? {} : { '제외한 비축 자리 수': r.reserveCount || 0 }),   // 비축포함보기면 위치·칸수에 이미 들어 있다
+            '칸수': r.count, '정상재고': r.stock })) };
         thead.innerHTML = th([{ t: '상품코드', w: '120px' }, { t: '상품명' }, { t: '분산 위치' }, { t: '칸수', w: '70px' }, { t: '정상재고', w: '90px' }]);
         tbody.innerHTML = rows.length ? rows.map(r => `<tr>
             <td style="font-family:monospace; font-size:11px; font-weight:600; color:var(--c-accent-deep);">${esc(r.code)}</td>
@@ -8371,6 +8388,7 @@ window.__dashShowLocList = function (type) {
             : `<tr><td colspan="5" style="padding:30px; text-align:center; color:var(--c-text-3);">다중 위치 상품이 없습니다.</td></tr>`;
     } else if (type === 'duploc') {
         const dups = window.__dupLocations || [];
+        __dashLocSheet = { type, name: '한로케이션2+상품', rows: null };   // 상품마다 한 줄 — 받을 때 만든다(__dashDownloadDupLocExcel)
         setTitle(`한 로케이션 2+ 상품 (${dups.length}건)`);
         if (metaEl) metaEl.textContent = '최근 데이터 최신화 시 같은 로케이션에 서로 다른 상품코드가 들어온 경우 — 모두 저장되며 데이터 리스트에서 대표 줄 아래 ㄴ 줄로 보입니다(2026-12-03~).';
         thead.innerHTML = th([{ t: '로케이션', w: '160px' }, { t: '지정된 상품코드들' }, { t: '개수', w: '70px' }]);
