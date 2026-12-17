@@ -26,7 +26,7 @@ import { doc, getDoc, getDocs, getDocFromServer, collection, query, where, order
 import { initializeFirebase, updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { isPersistentLeaveType, OTHER_LEAVE_TYPE } from './state.js?v=c7f5fc984ef9-a2ce38c0';   // state.js 는 import 가 없어 이 화면에서 써도 앱 전체를 끌어오지 않는다
-import { leaveIntentOf, dailyWant, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=0923f0f92f14-6bfd2204';
+import { leaveIntentOf, dailyWant, leaveExpected, planDailySync, planScheduleSync, planCleanup, tidyDrop, pastCutWarning, addedText, apKeyFrom } from './lib/approval-leave.js?v=06b6283b4f65-da9e991b';
 import { getStorage, ref as sRef, uploadBytes, getBlob, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
@@ -41,7 +41,8 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     approversOf, stepOf, stampsOf, currentApprover, inLine, isTurn, checkApprovers, APPROVERS_MAX, buildDecisionStep, decisionNoti, sheetBoxes,
     inTodoList, waitingForMe, buildEditSubmit, stampsToClear, lastActIsEdit, decideGuard, DECIDE_GUARD_TEXT, seenAtFor,
     autoLine, rejudgeCcs, sameLine, cleanDefaultLine, DEFAULT_LINE_MAX, cleanDefaultCc, DEFAULT_CC_MAX, matchesSearch,
-    addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone, bulkDeleteText } from './lib/approval-logic.js?v=4f2828cc694b-fdff9d87';
+    addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone, bulkDeleteText,
+    buildAdminEdit, adminEditsOf, adminEditLog, adminEditPrintText, valueDiff, newErrors, EDIT_REASON_MAX } from './lib/approval-logic.js?v=659fd346d50f-48ac2ea9';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
 import { resolve as resolvePerm, can } from './lib/perm.js?v=a3c1733dd8ed-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
 
@@ -57,7 +58,7 @@ const S = { app: null, db: null, auth: null, storage: null, email: '', name: nul
     filter: null, scope: null, q: '', dirty: false, formsDenied: false, apDefaults: [], apDefaultCc: [], apDefaultsDenied: false, listOk: false, listAt: 0 };
 // 편집 권한(approval.edit, 권한 개편 2 — 2026-11-30): 없으면 작성·임시저장·제출·회수·수정·삭제·승인 후 증빙 추가·양식 관리를 하지 않는다.
 //   결재(승인·반려·대결)는 편집과 따로 — 결재선에 든 사람·관리자는 그대로(사용자 결정 2026-11-30).
-const AUTHOR_ACTS = ['edit', 'submit', 'delete', 'withdraw', 'addAfter'];
+const AUTHOR_ACTS = ['edit', 'submit', 'delete', 'withdraw', 'addAfter', 'adminEdit'];
 const actsFor = (d, admin = S.isAdmin) => {
     const a = actionsFor(d, S.email, admin);
     // 승인 후 증빙 추가는 작성자만 편집 권한이 필요(결재선·관리자는 결재와 같이 따로 — 저장소 규칙과 같음)
@@ -141,6 +142,7 @@ async function rejudgeLine(approvers, ccs) {
 //   실패해도 기안서 처리는 그대로 두고 안내만 한다. 기록에는 사유·내용을 넣지 않는다(직원 전원이 읽는 문서).
 const LEAVE_OPT = { isPersistent: isPersistentLeaveType, otherType: OTHER_LEAVE_TYPE };
 const intentOfDoc = (x) => (x ? leaveIntentOf(normalizeForm(x.form, x.formId), x.values, x.authorName, LEAVE_OPT) : null);
+const leaveChanged = (a, b) => JSON.stringify(intentOfDoc(a)) !== JSON.stringify(intentOfDoc(b));   // 근태로 이어지는 값(날짜·구분·시각)이 바뀌었나
 const wantsLeave = (x) => !!x && (x.status === 'submitted' || x.status === 'approved');
 async function apKeyOf(id) {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(id)));
@@ -200,6 +202,24 @@ async function syncLeave(prev, next) {
         if (t) notes.push(t); else if (res.removed) notes.push(LEAVE_OUT_SCHEDULE);
     }
     return [...new Set(notes)];
+}
+// 승인 후 수정의 근태 맞추기(2026-12-17) — 이 기안서가 건 근태가 남아 있을 때만 바꾼다.
+//   사람이 지운 근태를 되살리거나, 직접 등록해 둔 근태(apKey 없음) 옆에 하나 더 넣지 않게(리뷰 지적)
+async function syncLeaveFix(prev, next) {
+    const was = intentOfDoc(prev), today = kstDay();
+    if (leaveExpected(was, today)) {
+        try {
+            const key = await apKeyOf(prev.id);
+            let list;
+            if (was.store === 'schedule') list = await readLeaves(true);
+            else { const sn = await getDocFromServer(doc(S.db, APP_BASE, 'daily_data', was.day)); list = sn.exists() ? sn.data().onLeaveMembers : []; }
+            if (!(Array.isArray(list) ? list : []).some(e => e && e.apKey === key)) return `${was.day} 근태에 이 기안서로 걸린 기록이 없어(지웠거나 직접 등록했거나 업무 마감됨) 근태는 바꾸지 않았습니다 — 필요하면 근태 설정에서 고치세요.`;
+        } catch (e) {
+            console.error('[approval] 걸린 근태 확인 실패:', e && e.code);
+            return '근태를 확인하지 못해 바꾸지 않았습니다 — 근태 설정에서 확인해 주세요.';
+        }
+    }
+    return syncLeaveSafe(prev, next);
 }
 async function syncLeaveSafe(prev, next) {
     try { return (await syncLeave(prev, next)).join(' '); }
@@ -481,8 +501,9 @@ function ownBtns(d, big = false) {
         return `<button class="${cls} ${esc(extra)}${why ? ' is-off' : ''}" data-row-act="${act}" data-id="${esc(d.id)}"${why ? ` title="${esc(why)}" aria-disabled="true"` : ''}>${label}</button>`;
     };
     if (!S.canEdit) return '';   // 보기만 — 작성자 단추 없음
-    if (d.authorEmail !== S.email) return actsFor(d).includes('delete') ? b('delete', '삭제', 'd-btn-risk') : '';
-    return b('edit', '수정') + b('withdraw', '회수') + b('delete', '삭제', 'd-btn-risk');
+    const fix = actsFor(d).includes('adminEdit') ? b('adminEdit', '내용 수정') : '';   // 승인된 기안서 — 관리자(2026-12-17)
+    if (d.authorEmail !== S.email) return fix + (actsFor(d).includes('delete') ? b('delete', '삭제', 'd-btn-risk') : '');
+    return (fix || b('edit', '수정')) + b('withdraw', '회수') + b('delete', '삭제', 'd-btn-risk');
 }
 // 체크해서 지울 수 있는 문서(2026-12-16) — 행 [삭제] 와 같은 조건(임시저장은 작성자, 관리자는 전부)
 const canPick = (d) => actsFor(d).includes('delete');
@@ -493,7 +514,7 @@ function bindRowActs(root) {
         const d = findDoc(btn.dataset.id); if (!d) return;
         const act = btn.dataset.rowAct;
         if (act === 'view') location.hash = 'd=' + encodeURIComponent(d.id);
-        else if (act === 'edit') location.hash = 'e=' + encodeURIComponent(d.id);
+        else if (act === 'edit' || act === 'adminEdit') location.hash = 'e=' + encodeURIComponent(d.id);
         else if (act === 'withdraw') { if (await showConfirm('결재 전 기안서를 회수할까요?\n임시저장으로 돌아가 고칠 수 있습니다.')) authorWrite(d.id, 'withdraw'); }
         else if (act === 'delete') deleteApproval(d);
     }));
@@ -626,7 +647,8 @@ function stampHtml(st) {
 function sheetHtml(form, values, meta = {}) {
     const v = values || {};
     const ccs = meta.ccs || [];
-    const fit = printFitLevel(form, v, ccs.length ? 1 : 0);   // 참조 줄이 있으면 한 줄 더
+    const fixText = adminEditPrintText(meta.adminEdits, tsMs);   // 승인 후 관리자 수정(2026-12-17)
+    const fit = printFitLevel(form, v, (ccs.length ? 1 : 0) + (fixText ? 1 : 0));   // 참조·승인 후 수정 줄이 있으면 한 줄씩 더
     const line = meta.approvers || [];
     const stamps = meta.stamps || [];
     const boxes = sheetBoxes(form.boxes || [], line, stamps, meta.authorStamp);   // 결재자 칸은 결재선 인원만큼
@@ -648,11 +670,12 @@ function sheetHtml(form, values, meta = {}) {
         ${form.pledge ? `<div class="ap-pledge">${esc(form.pledge)}</div>` : ''}
         <div class="ap-sign"><span class="num">${esc(dateMs ? kstDay(dateMs).replace(/^(\d+)-(\d+)-(\d+)$/, (m, y, mo, d) => `${y}년 ${Number(mo)}월 ${Number(d)}일`) : '')}</span><br>
             작성자&nbsp;&nbsp;${esc(meta.authorName || '')}</div>
+        ${fixText ? `<div class="ap-after">승인 후 수정: ${esc(fixText)}</div>` : ''}
         ${afterText ? `<div class="ap-after">승인 후 추가(결재 대상 아님): ${esc(afterText)}</div>` : ''}
     </div>`;
 }
 const metaOf = (d) => ({ authorName: d.authorName, createdMs: tsMs(d.createdAt), submittedMs: tsMs(d.submittedAt), status: d.status,
-    authorStamp: d.authorStamp, approvers: approversOf(d), ccs: ccsOf(d), stamps: stampsOf(d), step: stepOf(d), attachments: d.attachments || [] });
+    authorStamp: d.authorStamp, approvers: approversOf(d), ccs: ccsOf(d), stamps: stampsOf(d), step: stepOf(d), attachments: d.attachments || [], adminEdits: adminEditsOf(d) });
 // 인쇄의 파일 칸 — '첨부 2개: a.pdf, b.jpg'. 승인 후 추가는 서명 아래 따로(양식 칸 키가 'after' 여도 섞이지 않게)
 const attachText = (list, key) => {
     const a = (list || []).filter(x => x && x.key === key && x.addedAfter !== true);
@@ -676,7 +699,7 @@ window.addEventListener('beforeprint', () => { if (!document.body.classList.cont
 window.addEventListener('afterprint', () => fillPrintRoot(''));
 
 // ── 보기 ─────────────────────────────────────────────────
-const ACT_LABEL = { submit: '제출', resubmit: '재제출', edit: '수정 제출', withdraw: '회수', approve: '승인', reject: '반려', addline: '결재자 추가', addcc: '참조 추가' };
+const ACT_LABEL = { submit: '제출', resubmit: '재제출', edit: '수정 제출', withdraw: '회수', approve: '승인', reject: '반려', addline: '결재자 추가', addcc: '참조 추가', adminedit: '승인 후 수정' };
 async function renderView(main, id) {
     let d = findDoc(id);
     if (!d) {
@@ -709,6 +732,9 @@ async function renderView(main, id) {
     const ccs = ccsOf(d);
     const ccHtml = ccs.length || acts.includes('addCc') ? `<section class="pd-card pd-card-pad"><h3 class="pd-h3">참조 ${ccs.length}명</h3>${ccs.length ? `<ul class="ap-hist">${ccs.map(c => `<li><span>${esc(c.name)}${c.email === S.email ? ' <span class="d-pill-accent ap-self">나</span>' : ''}</span></li>`).join('')}</ul>` : ''}
         ${inCc(d, S.email) ? '<div class="pd-note" style="margin-top:8px;">참조로 지정된 기안서입니다. 결재 순서와는 별개로 내용과 첨부를 읽고 인쇄할 수 있습니다.</div>' : ''}${addCcHtml(d, acts)}</section>` : '';
+    // 승인 후 관리자 수정(2026-12-17) — 승인 뒤에는 이력이 늘지 않으므로 이력 끝에 이어 붙인다
+    const fixes = adminEditLog(d);
+    const hist = [...(d.history || []), ...fixes.map(x => ({ act: 'adminedit', at: x.at }))];
     // 위하고 기안 완료(2026-12-08) — 승인 문서만. 체크는 관리자·결재선·참조자, 나머지는 보기만
     const whOn = wehagoDone(d);
     const whHtml = d.status === 'approved' ? `<section class="pd-card pd-card-pad"><h3 class="pd-h3">위하고 기안</h3>
@@ -755,8 +781,12 @@ async function renderView(main, id) {
                 <div class="pd-note" style="margin-top:4px;">${esc(dec.byName || '')}${dec.proxy ? ' (대결)' : ''} · ${esc(stampTime(tsMs(dec.at)))}${d.status !== 'approved' && d.status !== 'rejected' ? (lastActIsEdit(d) ? ' (작성자가 고쳐 다시 냄)' : ' (반려 뒤 다시 냄)') : ''}</div>
                 <div class="ap-decision">${esc(dec.comment || '(의견 없음)')}</div>
             </section>` : ''}
-            ${(d.history || []).length ? `<section class="pd-card pd-card-pad"><h3 class="pd-h3">처리 이력</h3>
-                <ul class="ap-hist">${d.history.map(x => `<li><span>${esc(ACT_LABEL[x.act] || x.act)}</span><span class="num pd-mute">${esc(stampTime(tsMs(x.at)))}</span></li>`).join('')}</ul></section>` : ''}
+            ${fixes.length ? `<section class="pd-card pd-card-pad" id="ap-fix-log"><h3 class="pd-h3">승인 후 수정 ${fixes.length}번</h3>
+                <div class="pd-note" style="margin-top:4px;">결재가 끝난 뒤 관리자가 고친 기록입니다. 도장은 고치기 전 내용에 찍힌 것입니다.</div>
+                ${fixes.map(x => `<div class="ap-fix"><div class="pd-note">${esc(x.byName || '')} · ${esc(stampTime(tsMs(x.at)))}</div><div class="ap-decision">사유: ${esc(x.reason || '')}</div>
+                    ${x.diff.map(c => `<div class="ap-fix-row"><b>${esc(c.label)}</b><div class="ap-fix-from">${esc(c.from || '(빈칸)')}</div><div class="ap-fix-to">→ ${esc(c.to || '(빈칸)')}</div></div>`).join('')}</div>`).reverse().join('')}</section>` : ''}
+            ${hist.length ? `<section class="pd-card pd-card-pad"><h3 class="pd-h3">처리 이력</h3>
+                <ul class="ap-hist">${hist.map(x => `<li><span>${esc(ACT_LABEL[x.act] || x.act)}</span><span class="num pd-mute">${esc(stampTime(tsMs(x.at)))}</span></li>`).join('')}</ul></section>` : ''}
         </aside></div>`;
     const on = (act, fn) => main.querySelector(`[data-act-btn="${act}"]`)?.addEventListener('click', fn);
     bindRowActs(main);
@@ -1222,7 +1252,7 @@ async function decide(id, act, comment) {
     const seenStep = cd ? stepOf(cd) : 0;
     const last = seenStep + 1 >= ln.length;
     if (!(await showConfirm((proxy ? `차례 결재자(${cur.name}) 대신 결재(대결)합니다.\n` : '')
-        + (act === 'approve' ? (last ? '승인할까요? 마지막 결재라 승인하면 고칠 수 없습니다.' : `승인할까요? 다음 결재자(${ln[seenStep + 1].name})에게 넘어갑니다.`)
+        + (act === 'approve' ? (last ? '승인할까요? 마지막 결재라 승인하면 작성자는 고칠 수 없습니다.' : `승인할까요? 다음 결재자(${ln[seenStep + 1].name})에게 넘어갑니다.`)
             : '반려할까요? 작성자가 고쳐서 다시 낼 수 있습니다(다시 내면 1차부터).'),
         (act === 'approve' && last) ? { okText: '승인', danger: true } : {}))) return;
     const me = { email: S.email, name: S.name };
@@ -1272,11 +1302,120 @@ function fieldInput(f, val) {
     const type = f.type === 'date' ? 'date' : f.type === 'time' ? 'time' : 'text';
     return `<input ${common} type="${type}" value="${esc(val)}"${type === 'text' ? ` maxlength="${f.max}"` : ''}>`;
 }
+// 내용 칸 그리기·읽기 — 작성·고치기와 승인 후 수정이 같이 쓴다
+const fieldsHtml = (form, fields, vals, range) => fields.map(f => (range && f.key === range.time.key)
+    // 외출이면 시작·종료(둘 다 필수) — 아니면 시작 칸만 보인다(종료 칸은 숨기고 저장 때 버림)
+    ? `<div class="pd-field" role="group" aria-labelledby="ap-range-label"><span id="ap-range-label">${esc(f.label)}<b class="ap-range-req"${f.required ? '' : ' hidden'}>*</b> <small class="ap-range-note" id="ap-range-note" aria-live="polite" hidden>(${esc(RANGE_KIND)} — 시작·종료 시각 모두)</small></span>
+        <div class="ap-range"><input id="ap-f-${esc(f.key)}" class="pd-in" data-key="${esc(f.key)}" type="time" value="${esc(vals[f.key] || '')}" aria-label="${esc(f.label)}">
+        <span class="ap-range-end" hidden>~ <input id="ap-f-${esc(f.key)}${esc(END_SUFFIX)}" class="pd-in" data-key="${esc(f.key)}${esc(END_SUFFIX)}" type="time" value="${esc(vals[f.key + END_SUFFIX] || '')}" aria-label="${esc(f.label)} 종료" aria-describedby="ap-range-note"></span></div></div>`
+    : `<label class="pd-field"><span>${esc(f.label)}${f.required ? '<b>*</b>' : ''}</span>${fieldInput(f, vals[f.key] || '')}
+${f.prefill === 'day' ? '<span class="ap-hint" id="ap-prefill-hint"></span>' : ''}</label>`).join('');
+const readFields = (main) => {
+    const out = {};
+    main.querySelectorAll('[data-key]').forEach(el => { out[el.dataset.key] = el.value; });
+    return out;
+};
+function bindFields(main, form, range) {
+    main.querySelectorAll('[data-key]').forEach(el => ['input', 'change'].forEach(ev => el.addEventListener(ev, () => { S.dirty = true; })));
+    if (!range) return;
+    const syncRange = () => {
+        const on = !!rangeTimeField(form, readFields(main));
+        main.querySelector('.ap-range-end').hidden = !on;
+        main.querySelector('.ap-range-note').hidden = !on;
+        main.querySelector('.ap-range-req').hidden = !(on || range.time.required);
+        $('ap-f-' + range.time.key).setAttribute('aria-label', on ? `${range.time.label} 시작` : range.time.label);
+    };
+    $('ap-f-' + range.kind.key)?.addEventListener('change', syncRange);
+    syncRange();
+}
+
+// ── 승인된 기안서 내용 수정(2026-12-17) — 관리자만. 승인·도장·결재선·첨부는 그대로, 고치기 전 내용과 사유를 adminEdits 에 남긴다(규칙 apAdminEditOk) ──
+async function renderAdminEdit(main, id) {
+    const here = location.hash;
+    setHead({ title: '승인된 기안서 수정', back: true });
+    main.innerHTML = '<div class="pd-card pd-empty">불러오는 중…</div>';
+    const d = await fetchDoc(id).catch(() => null);   // 목록 사본은 옛것일 수 있다 — 늘 새로 읽는다
+    if (location.hash !== here) return;
+    if (!d || !actsFor(d).includes('adminEdit')) { main.innerHTML = '<div class="pd-card pd-empty">이 기안서는 지금 고칠 수 없습니다(지워졌거나 승인 상태가 아닙니다).</div>'; return; }
+    const form = d.form, range = rangeFields(form), old = d.values || {};
+    const toView = () => { location.hash = 'd=' + encodeURIComponent(id); };
+    main.innerHTML = `<section class="pd-card pd-card-pad">
+        <div class="pd-alert info"><b>결재가 끝난 기안서를 고칩니다.</b> 승인과 도장은 그대로 남고, 화면과 인쇄에 '승인 후 수정'이 표시됩니다. 결재자·참조자·첨부는 여기서 바꿀 수 없습니다.
+            고치기 전 내용도 기록에 남아 작성자·결재자·참조자·관리자가 볼 수 있습니다.</div>
+        ${!S.name ? `<div class="pd-alert warn" style="margin-top:10px;">${esc(nameWarnText())}</div>` : ''}
+        <div class="pd-row" style="margin-top:12px;"><h2 class="pd-h2">${esc(form.title)}</h2><span class="pd-grow"></span><span class="pd-note">성명 ${esc(d.authorName || '-')}</span></div>
+        <div class="ap-form">${fieldsHtml(form, form.fields.filter(f => f.type !== 'file'), old, range)}
+            <label class="pd-field"><span>수정 사유<b>*</b> <small>(${esc(EDIT_REASON_MAX)}자까지 — 기록에 남습니다)</small></span><textarea id="ap-fix-why" class="pd-in" maxlength="${esc(EDIT_REASON_MAX)}"></textarea></label></div>
+        <div id="ap-errs"></div>
+        <div class="ap-bar"><button class="d-btn" id="ap-preview">미리보기</button><span class="pd-grow"></span>
+            <button class="d-btn" id="ap-cancel">취소</button>
+            <button class="d-btn d-btn-primary" id="ap-fix-save" ${S.name ? '' : 'disabled'}>수정 저장</button></div>
+        <div id="ap-prev-box" class="ap-sheet-wrap" style="margin-top:16px;"></div>
+    </section>`;
+    bindFields(main, form, range);
+    $('ap-fix-why').addEventListener('input', () => { S.dirty = true; });
+    $('ap-preview').addEventListener('click', () => {
+        $('ap-prev-box').innerHTML = sheetHtml(form, cleanValues(form, readFields(main)), metaOf(d));
+        $('ap-prev-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('ap-cancel').addEventListener('click', () => { if (okLeave()) toView(); });
+    $('ap-fix-save').addEventListener('click', async () => {
+        const values = cleanValues(form, readFields(main)), why = $('ap-fix-why').value;
+        const diff = valueDiff(form, old, values);
+        const errs = [...(diff.length ? [] : ['바뀐 내용이 없습니다.']), ...newErrors(form, old, values, d.attachments), ...(why.trim() ? [] : ['수정 사유를 적어 주세요.'])];
+        $('ap-errs').innerHTML = errs.length ? `<div class="pd-alert risk" style="margin-top:14px;"><ul class="ap-errs">${errs.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+        if (errs.length) { $('ap-errs').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        const intent = intentOfDoc({ ...d, values });
+        // 오늘 이미 시작된 근태는 시각을 고쳐도 그대로 두므로 '업무가 끝납니다' 경고를 띄우지 않는다
+        const was = intentOfDoc(d), begun = was && was.store === 'daily' && was.day === kstDay() && was.startTime <= kstClock();
+        const cut = !begun && leaveChanged(d, { ...d, values }) ? pastCutWarning(intent, kstDay(), kstClock()).replace('제출하면', '저장하면') : '';
+        if (!(await showConfirm(`승인된 기안서를 고칠까요?\n바뀌는 칸: ${diff.map(x => x.label).join(', ')}\n승인과 도장은 그대로 두고 바로 반영됩니다.${wehagoDone(d) ? '\n\n⚠️ 위하고 기안 완료로 표시된 기안서입니다 — 위하고 쪽 내용은 바뀌지 않습니다.' : ''}${cut ? `\n\n⚠️ ${cut}` : ''}`,
+            { title: '승인된 기안서 수정', okText: '수정 저장' }))) return;
+        let prev = null, next = null;
+        setLoading(true, '저장 중…');
+        try {
+            await runTransaction(S.db, async (tx) => {
+                const ref = doc(S.db, DOCS, id);
+                const snap = await tx.get(ref);
+                if (!snap.exists()) throw new Error('기안서가 없습니다.');
+                const cur = { ...snap.data(), form: normalizeForm(snap.data().form, snap.data().formId) };
+                const patch = buildAdminEdit(cur, { email: S.email, name: S.name }, values, why, { ts: serverTimestamp(), seen: old });
+                tx.update(ref, patch);
+                prev = { ...cur, id };
+                next = { ...cur, ...patch, id };
+            });
+            S.dirty = false;
+            // 근태 내용이 바뀐 때만 맞춘다 — 사유 글만 고쳤는데 사람이 지운 근태가 되살아나지 않게
+            const notes = [];
+            if (leaveChanged(prev, next)) {
+                const was = intentOfDoc(prev);
+                if (was && was.store === 'daily' && was.day < kstDay()) notes.push(`${was.day} 근태 기록은 그대로입니다 — 필요하면 데이터 관리에서 고치세요.`);
+                const lv = await syncLeaveFix(prev, next);
+                if (lv) notes.push(lv);
+            }
+            if (wehagoDone(prev)) notes.push('위하고 쪽 내용은 바뀌지 않았습니다.');
+            toast(withLeave('고쳤습니다', notes.join(' ')), notes.length ? 8000 : 2800);
+            if (lower(d.authorEmail) !== S.email && d.authorName) {
+                const r = await sendApprovalNoti(S.db, { collection, addDoc }, [d.authorName], MSG_TO_AUTHOR);
+                if (r.failed) toast('고쳤지만 작성자 알림을 못 보냈습니다', 5000);
+            }
+            await fetchDoc(id).catch(() => null);
+            if (location.hash === here) toView();
+        } catch (e) {
+            console.error('[approval] 승인 후 수정 실패:', e && e.code);
+            toast('고치지 못했습니다 — ' + errText(e), 7000);   // 적은 글은 화면에 그대로 둔다
+        } finally {
+            setLoading(false);
+        }
+    });
+}
+
 async function renderEditor(main, { id, formId }) {
     if (!S.canEdit) { setHead({ title: '기안서', back: true }); main.innerHTML = NO_EDIT_HTML; return; }
     let d = null, form;
     if (id) {
         d = findDoc(id) || await fetchDoc(id).catch(() => null);
+        if (d && actsFor(d).includes('adminEdit')) return renderAdminEdit(main, id);   // 승인된 기안서 — 관리자 내용 수정
         if (!d || !actsFor(d, false).includes('edit')) {
             setHead({ title: '기안서', back: true });
             main.innerHTML = '<div class="pd-card pd-empty">이 기안서는 지금 고칠 수 없습니다(승인됐거나 본인 기안이 아닙니다).</div>';
@@ -1336,13 +1475,7 @@ async function renderEditor(main, { id, formId }) {
                 <div id="ap-cc" class="ap-line"></div>
                 ${ccGone.length ? `<span class="ap-hint pd-warn">저장된 참조자(${esc(ccGone.map(a => a.name).join(', '))})는 지금 지정할 수 없는 사람이라 뺐습니다.</span>` : ''}
                 <span class="ap-hint pd-warn" id="ap-cc-hint"></span></div>
-            ${form.fields.map(f => (range && f.key === range.time.key)
-                // 외출이면 시작·종료(둘 다 필수) — 아니면 시작 칸만 보인다(종료 칸은 숨기고 저장 때 버림)
-                ? `<div class="pd-field" role="group" aria-labelledby="ap-range-label"><span id="ap-range-label">${esc(f.label)}<b class="ap-range-req"${f.required ? '' : ' hidden'}>*</b> <small class="ap-range-note" id="ap-range-note" aria-live="polite" hidden>(${esc(RANGE_KIND)} — 시작·종료 시각 모두)</small></span>
-                    <div class="ap-range"><input id="ap-f-${esc(f.key)}" class="pd-in" data-key="${esc(f.key)}" type="time" value="${esc(vals[f.key] || '')}" aria-label="${esc(f.label)}">
-                    <span class="ap-range-end" hidden>~ <input id="ap-f-${esc(f.key)}${esc(END_SUFFIX)}" class="pd-in" data-key="${esc(f.key)}${esc(END_SUFFIX)}" type="time" value="${esc(vals[f.key + END_SUFFIX] || '')}" aria-label="${esc(f.label)} 종료" aria-describedby="ap-range-note"></span></div></div>`
-                : `<label class="pd-field"><span>${esc(f.label)}${f.required ? '<b>*</b>' : ''}</span>${fieldInput(f, vals[f.key] || '')}
-            ${f.prefill === 'day' ? '<span class="ap-hint" id="ap-prefill-hint"></span>' : ''}</label>`).join('')}</div>
+            ${fieldsHtml(form, form.fields, vals, range)}</div>
         ${form.pledge ? `<div class="pd-note" style="margin-top:14px; white-space:pre-wrap;">${esc(form.pledge)}</div>` : ''}
         <div id="ap-errs"></div>
         <div class="ap-bar">
@@ -1354,11 +1487,7 @@ async function renderEditor(main, { id, formId }) {
         </div>
         <div id="ap-prev-box" class="ap-sheet-wrap" style="margin-top:16px;"></div>
     </section>`;
-    const read = () => {
-        const out = {};
-        main.querySelectorAll('[data-key]').forEach(el => { out[el.dataset.key] = el.value; });
-        return out;
-    };
+    const read = () => readFields(main);
     // 결재선 → [{name, email}] (빈 줄은 뺀다)
     const readApprovers = () => line.map(em => cands.find(x => x.email === em)).filter(Boolean).map(c => ({ name: c.name, email: c.email }));
     const readCcs = () => cc.map(em => ccCands.find(x => x.email === em)).filter(Boolean).map(c => ({ name: c.name, email: c.email }));
@@ -1407,19 +1536,7 @@ async function renderEditor(main, { id, formId }) {
         drawCc();   // 결재자가 바뀌면 참조 후보도 바뀐다
     };
     drawLine();
-    main.querySelectorAll('[data-key]').forEach(el => el.addEventListener('input', () => { S.dirty = true; }));
-    main.querySelectorAll('[data-key]').forEach(el => el.addEventListener('change', () => { S.dirty = true; }));
-    if (range) {
-        const syncRange = () => {
-            const on = !!rangeTimeField(form, read());
-            main.querySelector('.ap-range-end').hidden = !on;
-            main.querySelector('.ap-range-note').hidden = !on;
-            main.querySelector('.ap-range-req').hidden = !(on || range.time.required);
-            $('ap-f-' + range.time.key).setAttribute('aria-label', on ? `${range.time.label} 시작` : range.time.label);
-        };
-        $('ap-f-' + range.kind.key)?.addEventListener('change', syncRange);
-        syncRange();
-    }
+    bindFields(main, form, range);
     // 근태사유서: 발생일 → 그날 내 지각(읽기만)을 빈 칸에
     const dayField = form.fields.find(f => f.prefill === 'day');
     if (dayField && S.name) $('ap-f-' + dayField.key)?.addEventListener('change', (e) => prefillTardy(form, e.target.value));

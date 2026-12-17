@@ -320,7 +320,7 @@ export const noneApproved = (d) => stepOf(d) === 0 && stampsOf(d).length === 0;
 
 /** 이 사람이 이 기안서에 할 수 있는 일 — 'edit'·'submit'·'delete'·'withdraw'·'approve'·'reject'·'print'.
  *  전이표(규칙과 같음): 작성자 draft→수정·제출·삭제(회수·반려를 거친 임시저장도 삭제 가능, 2026-11-05) / rejected→수정·재제출 /
- *  submitted→수정(회수 없이, 승인한 사람이 있으면 1차부터 다시 — 2026-11-12)·회수(아무도 승인 안 했을 때만), 차례 결재자·관리자(대결) submitted→승인·반려. approved 는 인쇄와 승인 후 증빙 추가('addAfter' — 작성자·결재선 전원·관리자)만.
+ *  submitted→수정(회수 없이, 승인한 사람이 있으면 1차부터 다시 — 2026-11-12)·회수(아무도 승인 안 했을 때만), 차례 결재자·관리자(대결) submitted→승인·반려. approved 는 인쇄와 승인 후 증빙 추가('addAfter' — 작성자·결재선 전원·관리자), 관리자의 내용 수정('adminEdit', 2026-12-17)만.
  *  관리자는 누구 문서든 모든 상태에서 삭제('delete', 2026-11-10).
  *  결재선에 있는 사람은 제출 뒤(draft 아님) 인쇄·열람. */
 export function actionsFor(d, email, isAdmin) {
@@ -338,6 +338,7 @@ export function actionsFor(d, email, isAdmin) {
     if (d.status === 'submitted' && currentApprover(d) && ((isAdmin && !mine) || isTurn(d, email))) out.push('approve', 'reject');
     else if (d.status === 'submitted' && !approversOf(d).length && isAdmin && !mine) out.push('approve', 'reject');   // 결재자 지정이 없던 첫 판 문서 — 관리자만
     if (d.status === 'approved' && (mine || isAdmin || assigned)) out.push('addAfter');
+    if (d.status === 'approved' && isAdmin) out.push('adminEdit');   // 승인 후 내용 수정(2026-12-17, 규칙 apAdminEditOk) — 본인 기안서도(사용자 결정)
     // 결재 대기 중 결재자·참조 추가(2026-12-08) — 관리자·결재선 전원(차례 무관). 새 문서(approvers 칸)만. 규칙 apAddLineOk·apAddCcOk 와 같음
     if (d.status === 'submitted' && Array.isArray(d.approvers) && (isAdmin || assigned)) {
         if (approversOf(d).length < APPROVERS_MAX) out.push('addLine');
@@ -371,7 +372,7 @@ export function whyNot(d, email, isAdmin, act) {
     const mine = !!email && lower(d.authorEmail) === lower(email);
     if (!mine) return '본인이 쓴 기안서만 고치거나 지울 수 있습니다.';
     const st = d.status;
-    if (act === 'edit') return '승인된 기안서는 고칠 수 없습니다.';
+    if (act === 'edit') return '승인된 기안서는 관리자만 고칠 수 있습니다.';
     if (act === 'withdraw') return st === 'draft' ? '아직 제출하지 않은 기안서입니다.'
         : st === 'rejected' ? '반려된 기안서는 회수 없이 바로 [수정] 할 수 있습니다.'
         : st === 'submitted' ? '이미 승인한 결재자가 있어 회수할 수 없습니다 — [수정] 하면 도장이 지워지고 1차부터 다시 결재합니다.' : '승인된 기안서는 회수할 수 없습니다.';
@@ -1027,3 +1028,62 @@ export function buildWehago(d, me, on, { ts } = {}) {
 }
 /** 위하고 기안 완료인가 */
 export const wehagoDone = (d) => !!(d && d.wehago && typeof d.wehago === 'object' && d.wehago.by);
+
+// ── 승인 후 관리자 수정(2026-12-17) — 승인·도장은 그대로 두고 내용(values)만 고친다. 규칙 apAdminEditOk 와 같은 조건 ──
+//   adminEdits = 맵 {'0': {at, by, byName, reason, before}, '1': …}(배열 안에는 서버 시각을 못 넣어 맵 — stamps 와 같은 모양).
+//   before = 고치기 직전 values 전체(규칙이 지금 문서의 values 와 같은지 본다 — 고치기 전 내용을 꾸며 적을 수 없게).
+export const ADMIN_EDIT_KEYS = ['values', 'adminEdits', 'updatedAt'];
+export const ADMIN_EDIT_MAX = 20;      // 규칙 apAdminEditOk 와 같다
+export const EDIT_REASON_MAX = 200;    // 규칙 apAdminEditOk 와 같다
+
+/** 승인 후 수정 기록 [{at, by, byName, reason, before}] (먼저 고친 것부터) */
+export function adminEditsOf(d) {
+    const m = d && d.adminEdits && typeof d.adminEdits === 'object' ? d.adminEdits : {};
+    const out = [];
+    for (let i = 0; m[String(i)]; i++) out.push(m[String(i)]);
+    return out;
+}
+/** 두 내용이 같은가 — 칸 순서는 상관없고, 없는 칸은 빈 칸과 같다 */
+export function sameValues(a, b) {
+    const x = a && typeof a === 'object' ? a : {}, y = b && typeof b === 'object' ? b : {};
+    const s = (v) => (v == null ? '' : String(v));
+    return [...new Set([...Object.keys(x), ...Object.keys(y)])].every(k => s(x[k]) === s(y[k]));
+}
+/** 바뀐 칸 [{label, from, to}] — 화면에 보이는 글(외출은 '시작 ~ 종료') 기준 */
+export function valueDiff(form, before, after) {
+    return ((form && form.fields) || []).filter(f => f.type !== 'file')
+        .map(f => ({ label: f.label, from: fieldText(form, f, before), to: fieldText(form, f, after) }))
+        .filter(x => x.from !== x.to);
+}
+/** 고치면서 새로 생긴 오류만 — 고치기 전에도 있던 오류(옛 외출 문서의 종료 시각 없음 등)는 막지 않는다 */
+export function newErrors(form, before, after, attachments) {
+    const old = new Set(validateValues(form, before, attachments));
+    return validateValues(form, after, attachments).filter(x => !old.has(x));
+}
+/** 수정 기록마다 무엇이 바뀌었나 — i 번째의 '고친 뒤' = 다음 기록의 before, 마지막은 지금 values */
+export function adminEditLog(d) {
+    const list = adminEditsOf(d);
+    return list.map((x, i) => ({ ...x, diff: valueDiff(d.form, x.before, i + 1 < list.length ? list[i + 1].before : d.values) }));
+}
+/** 승인된 기안서 내용 고치기 — d 는 서버 문서(트랜잭션에서 읽은 것), seen 은 화면을 열 때의 values */
+export function buildAdminEdit(d, me, values, reason, { ts, seen } = {}) {
+    if (!d || d.status !== 'approved') throw new Error('승인된 기안서가 아닙니다 — 새로고침해 주세요.');
+    const m = ME(me);
+    needName(m);
+    if (seen !== undefined && !sameValues(seen, d.values)) throw new Error('그사이 다른 관리자가 내용을 고쳤습니다 — 새로고침한 뒤 다시 고쳐 주세요.');
+    const why = str(reason, EDIT_REASON_MAX);
+    if (!why) throw new Error('수정 사유를 적어 주세요.');
+    const next = cleanValues(d.form, values);
+    if (!valueDiff(d.form, d.values, next).length) throw new Error('바뀐 내용이 없습니다.');
+    const n = adminEditsOf(d).length;
+    if (n >= ADMIN_EDIT_MAX) throw new Error(`승인 후 수정은 ${ADMIN_EDIT_MAX}번까지입니다.`);
+    return { values: next, updatedAt: ts,
+        adminEdits: { ...(d.adminEdits || {}), [String(n)]: { at: ts, by: m.email, byName: m.name, reason: why, before: d.values || {} } } };
+}
+/** 인쇄 한 줄 — '홍길동 2026.12.17 10:30' (여러 번이면 마지막 것 + '외 N번'). 안 고쳤으면 '' */
+export function adminEditPrintText(list, msOf) {
+    const a = Array.isArray(list) ? list : [];
+    if (!a.length) return '';
+    const x = a[a.length - 1];
+    return `${x.byName || ''} ${stampTime(msOf(x.at))}${a.length > 1 ? ` 외 ${a.length - 1}번` : ''}`.trim();
+}

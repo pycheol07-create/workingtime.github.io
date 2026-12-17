@@ -23,7 +23,7 @@
 import { SCHEDULED_LEAVE_TYPES } from './leave-timing.js?v=56494f977986-82fd27e6';
 import { findDailyLeaveDup } from './attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { normalizeClock } from './clock-in-out.js?v=2b0fa162a240-d1eeb61e';
-import { END_SUFFIX } from './approval-logic.js?v=4f2828cc694b-fdff9d87';
+import { END_SUFFIX } from './approval-logic.js?v=659fd346d50f-48ac2ea9';
 
 const 지각 = '지각';
 const 외출 = '외출';
@@ -82,6 +82,10 @@ export function dailyWant(intent, today) {
     if (intent.day > addDays(today, FUTURE_DAYS_MAX)) return { want: null, note: `${FUTURE_DAYS_MAX}일보다 먼 날의 근태는 미리 넣지 않습니다 — 가까워지면 근태 설정에서 넣어 주세요.` };
     return { want: intent, note: '' };
 }
+
+/** 이 근태라면 기안서가 건 기록이 지금 남아 있어야 하나 — 승인 후 수정(2026-12-17)이 '사람이 지웠거나 직접 등록한 근태'를 가려낼 때 쓴다.
+ *  날짜 근태는 늘, 시각 근태는 오늘·앞날의 넣을 수 있는 것만(지난 날·먼 날·미래 지각은 원래 안 건다) */
+export const leaveExpected = (intent, today) => !!intent && (intent.store === 'schedule' || !!dailyWant(intent, today).want);
 
 // 외출 — 같은 사람 외출과 시간이 겹치나(끝이 없으면 하루 끝까지로 본다)
 const 끝 = (e) => normalizeClock(e.endTime) || normalizeClock(e.planEnd) || '24:00';
