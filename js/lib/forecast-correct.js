@@ -70,8 +70,8 @@ export const DEFAULTS = Object.freeze({
     presOnP: 0.6            // 이 이상이면 '하는 날', 그 사이는 '불확실'
 });
 
-/** 물량을 자료(전송·채우기 지시서·예정 입력·밀림 배수)로 정한 출처 — 물량 편향은 빼고 속도만 보정한다. */
-export const FIXED_SOURCES = Object.freeze(['transmit', 'transmit-none', 'transmit-picked', 'refill', 'insp-list', 'planned', 'planned-time', 'ai-carry', 'cadence-carry']);
+/** 물량을 자료(전송·채우기 지시서·예정 입력·밀림 배수·매일 하는 업무의 요일 반영값 'daily')로 정한 출처 — 물량 편향은 빼고 속도만 보정한다. */
+export const FIXED_SOURCES = Object.freeze(['transmit', 'transmit-none', 'transmit-picked', 'refill', 'insp-list', 'planned', 'planned-time', 'ai-carry', 'cadence-carry', 'daily']);
 
 /** 진행 여부를 판정하는 물량 업무의 출처 — 그 밖의 출처는 기본 엔진 판정을 그대로 둔다(시간형은 출처가 없어 따로 본다). */
 export const PRESENCE_SOURCES = Object.freeze(['cadence-on', 'last7']);
@@ -215,8 +215,7 @@ export function correctPlan(input) {
         const fixed = FIXED_SOURCES.includes(sources[k]);
         // ③-2 가끔 하는 계획 업무 — 편향 대신 '확률 × 하는 날 평균'
         const hitN = (hitDays.get(k) || []).length;
-        //     매일 하는 업무(출처 'daily', 교환반품 2026-12-17)는 확률로 줄이지 않는다
-        if (!fixed && sources[k] !== 'daily' && W.length > 0 && hitN / W.length < o.freqMax) {
+        if (!fixed && W.length > 0 && hitN / W.length < o.freqMax) {
             const pAll = hitN / W.length;
             const hits = new Set(hitDays.get(k) || []);
             const same = W.filter(d => 요일(d.id) === wd);
