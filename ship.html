@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
     <link rel="stylesheet" href="css/products-d.css?v=98857a18352a-b587a581">
-    <link rel="stylesheet" href="css/ship-d.css?v=b355841a80b2-2447e4b2">
+    <link rel="stylesheet" href="css/ship-d.css?v=c307af582043-ce42479a">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
 </head>
 <body data-shell="ship">
@@ -68,6 +68,19 @@
                 <ul id="sd-result" class="sd-result"></ul>
                 <ul id="sd-saved" class="sd-saved"></ul>
                 <div class="sd-foot"><span id="sd-folder-name"></span> <button id="sd-folder" class="d-btn d-btn-sm">저장 폴더 바꾸기</button></div>
+                <!-- 확정본(2026-12-18, js/lib/ship-final.js · final-folder.js) — 고친 초안 → 실제 요청 파일 → NAS 외부출고 하위 폴더 -->
+                <div class="sd-final">
+                    <div class="sd-step"><b>2. 확정본 만들기</b> <span class="sd-sub">고친 초안 → 실제 출고요청 파일 → NAS 외부출고의 각 폴더</span></div>
+                    <div id="sd-fdrop" class="sp-intake sd-drop">
+                        <div class="sp-intake-title">엑셀에서 확인·수정한 초안을 여기에 놓으세요 (직진·에이블리 함께 가능)</div>
+                        <div class="sp-intake-sub">첫 시트 값만 실제 요청 양식에 다시 채웁니다 — 초안 메모·셀 메모·⚠ 문구는 빠집니다. 넣으면 검사만 하고, [NAS 에 올리기]를 눌러야 올라갑니다.</div>
+                        <div class="sd-btns"><button id="sd-fpick" class="d-btn">고친 초안 고르기</button><button id="sd-fup" class="d-btn d-btn-primary" hidden>NAS 에 올리기</button></div>
+                        <input id="sd-ffile" type="file" accept=".xlsx" multiple hidden>
+                    </div>
+                    <div id="sd-fstatus" class="sd-status" aria-live="polite" hidden></div>
+                    <ul id="sd-fresult" class="sd-result sd-fresult"></ul>
+                    <div class="sd-foot"><span id="sd-fbase"></span> <button id="sd-fbase-btn" class="d-btn d-btn-sm">외부출고 폴더 바꾸기</button></div>
+                </div>
             </details>
 
             <section class="pd-card pd-card-pad sp-card sp-main-card">
@@ -246,7 +259,7 @@
 
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/ship.js?v=a91712e40986-87955424"></script>
+    <script type="module" src="js/ship.js?v=dc5008aae837-87955424"></script>
     <script type="module" src="js/page-gate.js?v=ac0414e853e0-61542127" data-perm-page="ship.platform"></script>
     <script type="module" src="js/app-shell.js?v=6dc7d2e4201e-ea848efb"></script>
 </body>

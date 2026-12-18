@@ -324,3 +324,11 @@
 .sd-saved { color: var(--c-text-2); }
 .sd-foot { margin-top: 10px; font-size: 12px; color: var(--c-text-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sd-card.is-busy .sd-drop { opacity: .6; }
+.sd-final { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--c-line); }
+.sd-step { font-size: 14px; }
+.sd-fresult li { margin-bottom: 4px; }
+.sd-fresult .sd-bad { color: var(--c-risk-text); }
+.sd-fresult .sd-up { color: var(--c-ok-text); font-weight: 600; }
+.sd-fresult .sd-why { margin: 2px 0 0; padding-left: 16px; font-size: 12px; color: var(--c-risk-text); }
+.sd-fresult .sd-note { margin: 2px 0 0; padding-left: 16px; font-size: 12px; color: var(--c-text-2); }
+.sd-fresult .d-btn { margin-left: 6px; }

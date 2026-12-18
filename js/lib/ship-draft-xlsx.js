@@ -230,9 +230,10 @@ async function addSheet(zip, info, ct, name, xml, filter) {
 /**
  * 한 플랫폼 초안 파일 바이트(초안._만들기한쪽 의 파일 부분).
  * r: ship-draft 결과(zikjinResult/ablyResult), key: 'zikjin'|'ably'
+ * backSheets=false: 뒤 시트 3개(초안 메모·뺀 상품·초안 기준)와 그 서식을 붙이지 않는다 — 확정본(js/lib/ship-final.js, 2026-12-18)
  * @returns {Promise<{ bytes: Uint8Array, fileName: string, notes: number, fillFixed: number }>}
  */
-export async function draftBytes({ X, JSZip, key, template, r, cellNotes = DRAFT_CELL_NOTES }) {
+export async function draftBytes({ X, JSZip, key, template, r, cellNotes = DRAFT_CELL_NOTES, backSheets = true }) {
     const P = PLATFORMS[key], spec = TEMPLATE_SPEC[key];
     checkTemplate(X, key, template);
     const ncol = spec.heads.length;
@@ -269,13 +270,17 @@ export async function draftBytes({ X, JSZip, key, template, r, cellNotes = DRAFT
             notes = list.length;
             zip.file(s.part, xml, { createFolders: false });
             const stPath = 'xl/styles.xml';
-            const st = addDraftStyles(await zip.file(stPath).async('string'));
-            const memo = tableSheetXml(memoHead, r.memoRows, MEMO_SHEET_WIDTHS, st);
-            await addSheet(zip, info, ct, '초안 메모', memo.xml, memo.filter);
-            const out = tableSheetXml(outHead, r.outRows, OUT_SHEET_WIDTHS, st);
-            await addSheet(zip, info, ct, '뺀 상품', out.xml, out.filter);
-            await addSheet(zip, info, ct, '초안 기준', criteriaSheetXml(r.criteria, st), null);
-            const fx = addApplyFill(st.xml);
+            let stXml = await zip.file(stPath).async('string');
+            if (backSheets) {
+                const st = addDraftStyles(stXml);
+                stXml = st.xml;
+                const memo = tableSheetXml(memoHead, r.memoRows, MEMO_SHEET_WIDTHS, st);
+                await addSheet(zip, info, ct, '초안 메모', memo.xml, memo.filter);
+                const out = tableSheetXml(outHead, r.outRows, OUT_SHEET_WIDTHS, st);
+                await addSheet(zip, info, ct, '뺀 상품', out.xml, out.filter);
+                await addSheet(zip, info, ct, '초안 기준', criteriaSheetXml(r.criteria, st), null);
+            }
+            const fx = addApplyFill(stXml);
             fillFixed = fx.n;
             zip.file(stPath, fx.xml, { createFolders: false });
         },

@@ -52,7 +52,7 @@ import { kstDay, baseDateWarning, targetArea, STOCK_OUT_MSG, PACK_PREFIX, baseDa
 import { peekBook, classifyPeek, assignFiles, routeFiles, SLOTS, KIND, KIND_LABEL } from './lib/ship-assign.js?v=708df4d64cfe-b42e8f10';
 import { openShipStore, isFileRecord, sizeText, savedText, KEY_TEMPLATE, KEY_OUT_DIR, KEY_MASTER_APP, isMasterCache } from './lib/ship-file-store.js?v=991686f633b7-1720d890';
 import { createSaver, mimeOf } from './lib/save-file.js?v=bcbfafcc4809-4b712714';
-import { initDraftCard, isGipFile } from './ship-draft-ui.js?v=93917a5d624b-2ad7b5c0';
+import { initDraftCard, isGipFile } from './ship-draft-ui.js?v=9e68f494d391-75de1311';
 import { normalizeSettings, validateEdit, settingsWrite, parseLimit, activeRuleCount, MAX_RULES } from './lib/ship-settings.js?v=b885b4c6fd0c-eec03030';
 import { flowState, foldState, modeView, loadMode, tabForMode, MODE_STORE_KEY, MODE_LABEL } from './lib/ship-flow.js?v=97909419b826-5ee302fe';
 import { summarizeRun, fileSummary, SUMMARY_MAX_BYTES } from './lib/ship-summary.js?v=3cc7c142974a-1fc730e3';
