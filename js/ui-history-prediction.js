@@ -8,7 +8,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=598d236e5407-2b6d8a03';
+import { getSubscribedDate } from './app-sync.js?v=c4a78ae10e68-2b6d8a03';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=0469e72b3b04-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=d9e892d283a8-76618f4a';
@@ -16,7 +16,7 @@ import { TASK, tName, isT, tQty } from './task-names.js?v=33eb5ccd69bc-26ab8ff7'
 import { systemIdOfName, taskIdOf } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { LEGACY_SIM_TASKS, legacySimTasksOf, namesOf, timeTaskExcludeOf, DEFAULT_SIM_ALWAYS_TASKS, DEFAULT_SIM_ZERO_TASKS,
          DEFAULT_FORECAST_EXCLUDED_TASKS, DEFAULT_LOADOUT_SOURCES, defaultAutoModeOf, defaultTimeTaskDepsOf,
-         isDefaultNextDayDep, defaultPrecursorMapOf, transmitTaskIdOf } from './lib/forecast-task-ids.js?v=5acf6080f4bf-5f75e9eb';
+         isDefaultNextDayDep, defaultPrecursorMapOf, transmitTaskIdOf, BASIC_SIM_TASKS } from './lib/forecast-task-ids.js?v=95bc71a1ca59-4199b83e';
 import { summarizeTransmitChunks, transmitValueFor, transmitNoneFor, lastWorkedDayBefore, lockedTransmitNone, mergeTransmitByDate, TRANSMIT_SOURCES,
          parsePickMarks, PICK_MARK_TASKS, PICK_MARK_KEEP_DAYS } from './lib/ship-transmit.js?v=9cea2bde16e8-85383ea2';
 import { setPickMark, PICK_MARKS_PATH } from './pick-mark-store.js?v=6ea634f8913a-a70d2e6b';
@@ -40,7 +40,7 @@ import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=598d236e5407-05c81804';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=c4a78ae10e68-05c81804';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
          nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
@@ -2612,15 +2612,28 @@ const renderSimTaskInputs = () => {
             ${rowsHtml}
         </div>`;
 
-    const qtyBlocks = SIM_GROUPS.map(g => {
-        const rows = g.ids.map(id => SIM_TASKS.find(t => t.id === id)).filter(Boolean);
+    // 🧺 기본업무(2026-12-18 사용자 요청) — 매일 보는 업무 8개를 정한 순서로 맨 위 한 묶음에. 물량 줄·시간 줄이 섞인다.
+    //    줄(id·칸)은 그대로라 읽기·저장·접기는 묶음과 상관없다. 목록에 없는 업무(기록이 없어 안 뽑힌 시간 업무 등)는 건너뛴다.
+    //    여기 넣은 업무는 아래 다른 묶음에서 뺀다(한 업무가 두 번 나오면 칸 id 가 겹친다).
+    const shown = activeTimeTasks();
+    const basicNames = namesOf(BASIC_SIM_TASKS, State.appConfig);
+    const basicSet = new Set(basicNames);
+    const basicRows = basicNames.map(n => {
+        const q = SIM_TASKS.find(t => t.key === n);
+        if (q) return row(q);
+        const tt = shown.find(t => t.key === n);
+        return tt ? timeRow(tt) : '';
+    }).join('');
+    const basicBlock = basicRows ? block('기본업무', '매일 보는 업무', basicRows, 'text-emerald-600 dark:text-emerald-300') : '';
+
+    const qtyBlocks = basicBlock + SIM_GROUPS.map(g => {
+        const rows = g.ids.map(id => SIM_TASKS.find(t => t.id === id)).filter(t => t && !basicSet.has(t.key));
         return rows.length > 0 ? block(escapeHtml(g.label), '', rows.map(row).join('')) : '';
     }).join('');
 
     // 자주 하는 업무와 가끔 하는 업무를 나눈다 — 목록이 길어져도 위쪽은 평소 모습 그대로 남는다
-    const shown = activeTimeTasks();
-    const freqTime = shown.filter(t => !t.rare);
-    const rareTime = shown.filter(t => t.rare);
+    const freqTime = shown.filter(t => !t.rare && !basicSet.has(t.key));
+    const rareTime = shown.filter(t => t.rare && !basicSet.has(t.key));
     const timeBlock =
         (freqTime.length > 0
             ? block('담당 · 시간 업무', '처리량이 없는 업무 — 총 투입시간(분)', freqTime.map(timeRow).join(''),

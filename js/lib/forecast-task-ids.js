@@ -48,6 +48,8 @@ export const TIME_TASK_EXCLUDE_LEAVE = Object.freeze(['출장', '연차', '휴�
 export const timeTaskExcludeOf = (cfg) => new Set([...namesOf(TIME_TASK_EXCLUDE_IDS, cfg), ...TIME_TASK_EXCLUDE_LEAVE]);
 
 // ── 기본 목록(설정이 배열이 아니면 쓰는 값) — 업무 id ────────────────────────
+/** 작업량 입력의 '기본업무' 묶음 — 이 순서로 맨 위에 보인다(2026-12-18 사용자 요청). 물량 업무·시간 업무가 섞여 있다(로케이션 동선관리는 시간). 화면 묶음만 — 계산은 그대로 */
+export const BASIC_SIM_TASKS = Object.freeze([TASK.domestic, TASK.direct, TASK.ably, TASK.china, TASK.loadunload, TASK.fill, TASK.locroute, TASK.return]);
 /** 늘 보여야 하는 주요 업무(simAlwaysShowTasks 기본값) */
 export const DEFAULT_SIM_ALWAYS_TASKS = Object.freeze([TASK.domestic, TASK.direct, TASK.ably, TASK.china]);
 /** 기본 0명으로 두는 업무(simTimeTasksZero 기본값) */
