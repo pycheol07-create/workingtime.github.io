@@ -34,7 +34,7 @@ import { buildScanLogDocs, expandScanLogDocs, checkScanLogParts, docIdOf, scanLo
 import { setupLiveLoc } from './china-mibal2-live-loc.js?v=cf3c4b57511a-2a0650dd';
 import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=c889dc12d519-dc6a7a55';
 import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=7bbac97987bd-c768cbb7';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
-import { remainTotalsOf, pauseRecordOf, parsePause, pauseBannerLines, pauseConfirmText, closeWarnOf, isPartialClose } from './lib/mibal2-pause.js?v=33f41423fbf6-28ab0980';   // [중간 저장](2026-11-27)
+import { remainTotalsOf, pauseRecordOf, parsePause, pauseBannerLines, pauseConfirmText, closeWarnOf, isPartialClose, pauseDoneText, pauseBlockedText } from './lib/mibal2-pause.js?v=8ecbfa0153d3-4f1d1976';   // [중간 저장](2026-11-27)
 import { shipMismatchOf, mismatchLine, mismatchBlockText } from './lib/ship-mismatch.js?v=18b1bfe6bfc0-42172506';
 import { writeXls, xlsBytes } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
 import { autoStopReason, autoStopText, serverBatchOpen, AUTO_TOAST_MS } from './lib/mibal2-auto-apply.js?v=594903dc6df2-338fd92d';
@@ -149,7 +149,11 @@ export function startLive(ctx) {
         $('btn-scan-off-sync').addEventListener('click', () => guard(applyToScanner));
         $('btn-scan-off-version').addEventListener('click', () => guard(rollbackLast));
         $('btn-scan-off-reset').addEventListener('click', () => guard(closeWork));
-        $('btn-live-pause').addEventListener('click', () => guard(pauseWork));
+        // [중간 저장] 안내는 모두 가운데 창(2026-12-18 사용자 요청 — 아래 토스트는 처음 누를 때 잘 안 보였다)
+        $('btn-live-pause').addEventListener('click', () => {
+            if (busy) { const t = pauseBlockedText('busy'); showAlert(t.message, { title: t.title }); return; }
+            guard(pauseWork);
+        });
         $('btn-scan-off-diffrec').addEventListener('click', () => guard(recordDiffManual));
         $('btn-live-archive').addEventListener('click', () => openArchive());
         $('btn-live-admin').addEventListener('click', () => admin.open());
@@ -258,7 +262,11 @@ export function startLive(ctx) {
      * [중간 저장] — 지우거나 확정하는 것 없음. 작업(batch) 이 그대로일 때만 settings.pause 를 바꾼다(트랜잭션, pause 칸 하나 통째로).
      */
     async function pauseWork() {
-        if (!editOk('china.edit')) return;
+        if (!editOk('china.edit', { quiet: true })) {
+            const deny = !!currentPerm(), t = pauseBlockedText(deny ? 'deny' : 'pending');
+            await showAlert(t.message, { title: t.title, isError: deny });
+            return;
+        }
         const fresh = await reloadOrStop('중간 저장');
         if (!fresh) return;
         // 부분 마감 뒤(입고이력이 이미 지워짐)에는 남은 수가 모두 '남음'으로 잡힌다 — 마감을 끝낼 차례
@@ -284,7 +292,8 @@ export function startLive(ctx) {
         if (r.moved) { showAlert('확인하는 동안 다른 PC 에서 작업이 바뀌었습니다(마감 또는 새 작업) — 아무것도 쓰지 않았습니다.\n화면을 확인한 뒤 다시 누르세요.', { title: '쓰지 않았습니다', isError: true }); return; }
         ctx.patchSettings({ pause: { ...rec, at: new Date() } });
         renderBatchNote();
-        showToast(`⏸ 중간 저장 — 기록했습니다${totals.remainCodes ? ` · 남은 상품 ${n(totals.remainCodes)}개` : ''}`);
+        const done = pauseDoneText(totals, ships);
+        await showAlert(done.message, { title: done.title });
     }
 
     /** 다른 PC 값을 서버에서 다시 읽는다 — 못 읽으면 옛 값으로 진행하지 않고 null. quiet(자동 반영) = 창 대신 quiet(짧은 이유) */

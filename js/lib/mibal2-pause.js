@@ -100,6 +100,26 @@ export function pauseConfirmText(t, ships, pendingFix = 0) {
         + '다음에 화면을 열면 위에 멈춘 작업 안내가 보입니다.';
 }
 
+/** [중간 저장] 끝 안내(가운데 창, 2026-12-18 — 예전 아래 토스트는 잘 안 보였다) → { title, message } */
+export function pauseDoneText(t, ships) {
+    const tt = t || {};
+    const left = tt.remainCodes > 0 ? `아직 입고 안 됨: ${remainText(tt)}` : '아직 입고 안 된 상품 없음 — 다 끝났으면 [작업 마감]을 누르세요.';
+    return {
+        title: '중간 저장했습니다',
+        message: `진행 상황을 기록했습니다 (출고일 ${(ships || []).map(fmtMD).join(', ')}).\n\n${left}\n\n`
+            + '다음에 스캐너로 이어서 찍고, 다 끝나면 [작업 마감]을 누르세요.\n'
+            + '새 패킹이 온 게 아니면 [스캐너에 반영]은 다시 누르지 않습니다.'
+    };
+}
+
+/** [중간 저장]을 못 한 이유 안내(가운데 창) — why = 'busy'(앞 작업 진행 중) | 'pending'(권한 확인 전) | 'deny'(편집 권한 없음) */
+export function pauseBlockedText(why) {
+    const msg = why === 'busy' ? '앞의 작업이 아직 끝나지 않았습니다 — 끝난 뒤 [중간 저장]을 다시 누르세요.'
+        : why === 'deny' ? '중국제작 편집 권한이 없어 중간 저장할 수 없습니다 — 관리자에게 요청하세요.'
+        : '권한을 확인하는 중입니다 — 잠시 뒤 [중간 저장]을 다시 누르세요(계속되면 새로고침).';
+    return { title: '중간 저장하지 않았습니다', message: msg + '\n\n아무것도 기록하지 않았습니다.' };
+}
+
 /**
  * [작업 마감] 확인창 머리 — 남은 상품이 있으면 경고(제목·단추 글자도 바꿈). 없으면 null(예전 그대로).
  * @returns {null | { head, title, okText }}
