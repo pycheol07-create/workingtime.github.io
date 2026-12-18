@@ -27,13 +27,13 @@ import { scanApplyPlan, versionDataOf, archiveRecordOf, shrinkArchive, archiveAo
     fileRowsOf, inboundFileAoa, mibalFileAoa, floor2FileAoa, readAllPages } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';
 import { buildDiffRecord, shouldAutoSave, mergeRev, shrinkIfLarge, diffSummaryText, overlapping, queryRange } from './lib/inbound-diff.js?v=6028b21f8c15-bb911da2';
 import { inboundMapOf, floor2MapOf } from './lib/scan-link.js?v=143bf19ba572-01119c1f';
-import { liveHiddenCss } from './lib/mibal2-cols.js?v=572b94a9239e-d28a8d4c';
+import { liveHiddenCss } from './lib/mibal2-cols.js?v=14679c86d3c9-e3dae7fa';
 import { inboundSig } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
 import { buildScanLogDocs, expandScanLogDocs, checkScanLogParts, docIdOf, scanLogInputOf, scanLogListHtml, scanLogExcelRows,
     SCANLOG_JOBS_COLL, SCANLOG_MAX_PARTS } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
-import { setupLiveLoc } from './china-mibal2-live-loc.js?v=cf3c4b57511a-2a0650dd';
-import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=c889dc12d519-dc6a7a55';
-import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=7bbac97987bd-c768cbb7';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
+import { setupLiveLoc } from './china-mibal2-live-loc.js?v=712900bd9933-2a0650dd';
+import { setupLiveAdmin, readSheetRowsAOA, packMap, unpackMap } from './china-mibal2-live-admin.js?v=3a653c4cd4bb-dc6a7a55';
+import { setupLiveUrgent } from './china-mibal2-live-urgent.js?v=dfd1f08c37a6-c768cbb7';   // 긴급 상품 쓰기(mibal2/urgent, 2026-11-27)
 import { remainTotalsOf, pauseRecordOf, parsePause, pauseBannerLines, pauseConfirmText, closeWarnOf, isPartialClose, pauseDoneText, pauseBlockedText } from './lib/mibal2-pause.js?v=8ecbfa0153d3-4f1d1976';   // [중간 저장](2026-11-27)
 import { shipMismatchOf, mismatchLine, mismatchBlockText } from './lib/ship-mismatch.js?v=18b1bfe6bfc0-42172506';
 import { writeXls, xlsBytes } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
@@ -41,7 +41,7 @@ import { autoStopReason, autoStopText, serverBatchOpen, AUTO_TOAST_MS } from './
 import { setupScanBar } from './china-mibal2-bar.js?v=c661cd2d4e4d-63dd0088';
 import { mdhmPad } from './lib/mibal2-closed-view.js?v=99af493d6d0f-f6895793';
 import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
-import { editOk, currentPerm } from './feature-gate.js?v=03f4458da011-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
+import { editOk, currentPerm } from './feature-gate.js?v=10c412e6c8bb-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 const roErr = () => Object.assign(new Error(currentPerm() ? '부족수량관리 편집 권한이 없습니다(보기만 할 수 있습니다)' : '권한을 확인하는 중입니다 — 잠시 뒤 다시 해 주세요'), { code: 'permission-denied' });
 
 // 마감된 작업(보관함)을 보는 동안 끄는 버튼 — 고른 출고일 기준으로 쓰는 것만(js/lib/mibal2-closed-view.js). 되돌리기·바코드·위치·관리는 그대로

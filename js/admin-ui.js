@@ -2,9 +2,9 @@
 // 설명: 관리자 페이지의 UI 렌더링을 전담하는 모듈입니다. (다크모드 지원)
 
 import { cleanPosition, POSITIONS } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { withBuiltinMenus, MENU_TARGETS, isActionMenuName, BUILTIN_MENU_ITEMS, HIDDEN_MENU_PAGES } from './menu-catalog.js?v=9cd46ad09ce2-95b79f5b';
+import { withBuiltinMenus, MENU_TARGETS, isActionMenuName, BUILTIN_MENU_ITEMS, HIDDEN_MENU_PAGES } from './menu-catalog.js?v=30afdd71c979-95b79f5b';
 import { menuLabel } from './app-shell-data.js?v=80150b6a9a67-c82793b1';   // 보이는 이름만 바꾼 메뉴(예: 내 연차관리 → 내 연차·근태관리)
-import { renderPermissionPanel } from './admin-perm.js?v=de4ecc8c890c-72efcfec';
+import { renderPermissionPanel } from './admin-perm.js?v=cee0db36b310-72efcfec';
 import { taskIdOf, isSystemTaskId } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { duplicateTasks, taskWidgetDefs, taskIdOfWidget, taskWidgetId } from './lib/task-config-sync.js?v=970a6d3589ff-85dd0720';
 import { isAutoLeave, isYmd, leaveEntitlement, cleanPeriods, setManualPeriod, roundHalf, manualRangeFor, BASIS_LABEL, nextLeaveText } from './lib/leave-entitle.js?v=65b1754a7140-7afd3716';

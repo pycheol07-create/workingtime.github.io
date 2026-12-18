@@ -40,7 +40,7 @@ import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emu
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { friendlyFirebaseError, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
-import { resolve, can } from './lib/perm.js?v=9ac82c008b9f-7ac181cd';
+import { resolve, can } from './lib/perm.js?v=098305173981-7ac181cd';
 import { readBook, headerColumns } from './lib/ship-read.js?v=9772641941be-c8ccce98';
 import { zikjinStep1, zikjinStep2, readZikjinMaster, extractZikjinMaster, indexZikjinMaster, MASTER_SHEET } from './lib/ship-zikjin.js?v=e91f1b7bf357-79e18ba5';
 import { masterPayload, encodeMaster, decodeMaster, chunksToGz, normalizeMeta, planMaster, masterAppText, kstShort, PLAN_TEXT } from './lib/ship-master-app.js?v=90ee884f7363-6523adec';

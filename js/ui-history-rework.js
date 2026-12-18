@@ -13,8 +13,8 @@ import { aggregate, totals, crossTab, respOverride, taskMinutesByDay, liveRows, 
 import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { canonicalTaskName } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { wageMapOf } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
-import { histCan, moneyOk } from './history-perm.js?v=8fe973b7d4d2-de6b3da0';
-import { loadReworkSettings, reworkTaskName } from './rework-dash.js?v=dec08cfa6b1a-19b79ad6';
+import { histCan, moneyOk } from './history-perm.js?v=cc75ffc3a384-de6b3da0';
+import { loadReworkSettings, reworkTaskName } from './rework-dash.js?v=ad3c24685438-19b79ad6';
 
 export const REWORK_ANALYSIS_LIMIT = 3000;   // 한 번에 읽는 최대 건수(넘으면 안내)
 const RANGES = [30, 90, 180, 365];

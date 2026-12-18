@@ -3,27 +3,27 @@ import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, toDateString } from './utils.js?v=65bb3512764f-e315797c';
 
-import { setupHistoryDownloadListeners, openDownloadFormatModal } from './listeners-history-download.js?v=a16ffc8b7308-22e2520d';
-import { setupHistoryRecordListeners } from './listeners-history-records.js?v=62b1a9953502-f50ddd4d';
-import { setupHistoryAttendanceListeners } from './listeners-history-attendance.js?v=bb64dbab7e39-4627ce35';
-import { setupHistoryInspectionListeners } from './listeners-history-inspection.js?v=de6b1b34e69d-8f8b0e13';
+import { setupHistoryDownloadListeners, openDownloadFormatModal } from './listeners-history-download.js?v=15c4daca2d33-22e2520d';
+import { setupHistoryRecordListeners } from './listeners-history-records.js?v=5adf451494ab-f50ddd4d';
+import { setupHistoryAttendanceListeners } from './listeners-history-attendance.js?v=a529145e78e6-4627ce35';
+import { setupHistoryInspectionListeners } from './listeners-history-inspection.js?v=dd4fd95878fa-8f8b0e13';
 
-import { loadAndRenderHistoryList, renderHistoryDetail, switchHistoryView, openHistoryQuantityModal, augmentHistoryWithPersistentLeave } from './app-history-logic.js?v=0f0616bc78b0-ef63fd43';
-import { renderAttendanceDailyHistory, renderAttendanceWeeklyHistory, renderAttendanceMonthlyHistory, renderAttendanceYearlyHistory, renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly, renderPersonalReport, renderManagementDaily, renderManagementSummary, renderWeeklyHistory, renderMonthlyHistory, renderYearlyHistory, renderPredictionTab } from './ui-history.js?v=ea80f24b6677-b575143a';
-import { syncTodayToHistory, saveManagementData, backfillFxRates, peekDailyData, recoverDailyDataToHistory, fetchAllHistoryData } from './history-data-manager.js?v=ea80f24b6677-05c81804';
+import { loadAndRenderHistoryList, renderHistoryDetail, switchHistoryView, openHistoryQuantityModal, augmentHistoryWithPersistentLeave } from './app-history-logic.js?v=6af196e1e4f1-ef63fd43';
+import { renderAttendanceDailyHistory, renderAttendanceWeeklyHistory, renderAttendanceMonthlyHistory, renderAttendanceYearlyHistory, renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly, renderPersonalReport, renderManagementDaily, renderManagementSummary, renderWeeklyHistory, renderMonthlyHistory, renderYearlyHistory, renderPredictionTab } from './ui-history.js?v=b9bd8f562329-b575143a';
+import { syncTodayToHistory, saveManagementData, backfillFxRates, peekDailyData, recoverDailyDataToHistory, fetchAllHistoryData } from './history-data-manager.js?v=b9bd8f562329-05c81804';
 import { REVENUE_CHANNELS, CHANNEL_METRICS } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { doc, getDoc, updateDoc, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-import { setupHistoryTabsListeners, getFilteredHistoryData, getPeriodFilteredData, renderAnalyticsTab } from './listeners-history-tabs.js?v=0f0616bc78b0-6db6e92a';
+import { setupHistoryTabsListeners, getFilteredHistoryData, getPeriodFilteredData, renderAnalyticsTab } from './listeners-history-tabs.js?v=6af196e1e4f1-6db6e92a';
 import { saveView } from './view-state.js?v=57add542cb9e-0da8b754';
 import { goTo, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { initHistoryFlyout } from './history-flyout.js?v=fd4601824b4c-507d0536';
-import { isManagementDirty, confirmDiscardManagementEdits } from './ui-history-management.js?v=d1b833ca7cbb-0bea53a2';
-import { isLeaveDirty } from './ui-history-leave.js?v=baf1600dc362-adf4ec81';
-import { isSimDirty } from './ui-history-prediction.js?v=ea80f24b6677-6bc28a33';
+import { isManagementDirty, confirmDiscardManagementEdits } from './ui-history-management.js?v=70b50f217037-0bea53a2';
+import { isLeaveDirty } from './ui-history-leave.js?v=9bd51b532d69-adf4ec81';
+import { isSimDirty } from './ui-history-prediction.js?v=b9bd8f562329-6bc28a33';
 import { placeOpenDropdown } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { deletionSummary, deletionDetail } from './lib/history-delete-text.js?v=45db1f2f0f26-10f77366';
-import { histEditOk, histAdminOk } from './history-perm.js?v=8fe973b7d4d2-de6b3da0';
+import { histEditOk, histAdminOk } from './history-perm.js?v=cc75ffc3a384-de6b3da0';
 
 // 🔒 날짜 단위 삭제 권한(2026-12-01) — 업무·검수 = 이력 기록 수정, 근태 = 근태 수정, 경영지표 = 관리자만. 모르는 탭은 막는다.
 const DELETE_FEATURE = { work: 'data.editRecords', report: 'data.editRecords', inspection: 'data.editRecords', attendance: 'data.editAttendance' };

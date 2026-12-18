@@ -12,8 +12,8 @@
 import { MODES, MODE_KEY, modeFrom, searchWithMode, pageTitle, intakeBadge, isMode, failKind, failText, reloadAsk } from './lib/return-scan.js?v=41468e3c3249-10bd1e9b';
 
 const LOADERS = {
-    intake: () => import('./return-intake.js?v=0cc9474e65ff-597501c1'),
-    defect: () => import('./return-defect.js?v=93ec17493188-3e0f65db'),
+    intake: () => import('./return-intake.js?v=8e0df7161092-597501c1'),
+    defect: () => import('./return-defect.js?v=62b7efa650c3-3e0f65db'),
 };
 const $ = (id) => document.getElementById(id);
 const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };

@@ -25,24 +25,24 @@ import { buildWeekPlan } from './lib/plan-build.js?v=d45c5762d553-de020015';
 import { nextWeekRange, planSettingsOf, addDaysStr, OVERTIME_LAW_NOTE } from './lib/plan-week.js?v=8acad403f736-f2dd7a70';
 import { baselineOf, defaultTargets, targetsFor, gapRows, shortToTargetHours } from './lib/plan-targets.js?v=7af4f5052ce6-f20d5954';
 import { planDocId, confirmDocOf, planVsActual, monthErrsOf, monthConfirmYms, monthConfirmsOf } from './lib/plan-compare.js?v=6071750ee16b-67916867';
-import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx, precedingHolidayNameOf, getLoadedAccuracyHourErr } from './ui-history-prediction.js?v=ea80f24b6677-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=ea80f24b6677-05c81804';
+import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx, precedingHolidayNameOf, getLoadedAccuracyHourErr } from './ui-history-prediction.js?v=b9bd8f562329-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=b9bd8f562329-05c81804';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { esc, n0, n1, pct0, fmtDay, card, kpi, fillText, actionsHtml, compareCardHtml, signed1, ok } from './ui-ops-plan-parts.js?v=4172e29df300-895d8afe';
-import { targetsCardHtml, openTargetsEditor, closeTargetsEditor } from './ui-ops-plan-targets.js?v=e57105494214-869fc4cc';
-import { computeMonthPlan, monthBodyHtml, lastMonthKeyOf } from './ui-ops-plan-month.js?v=73c15433dd1f-c78c2e8b';
-import { loadPlanDoc, peekPlanDoc, confirmPlan, saveDone } from './ops-plan-store.js?v=7486a4bd2568-f534c54e';
-import { computePeople, peopleHtml, peoplePrintHtml, assignCountsOf, busForPlan, namesOf, ignoreWordsOf } from './ui-ops-plan-people.js?v=6598dc856286-808bebb0';
+import { targetsCardHtml, openTargetsEditor, closeTargetsEditor } from './ui-ops-plan-targets.js?v=c45be648bd66-869fc4cc';
+import { computeMonthPlan, monthBodyHtml, lastMonthKeyOf } from './ui-ops-plan-month.js?v=1caf30b8af18-c78c2e8b';
+import { loadPlanDoc, peekPlanDoc, confirmPlan, saveDone } from './ops-plan-store.js?v=49607b2eed74-f534c54e';
+import { computePeople, peopleHtml, peoplePrintHtml, assignCountsOf, busForPlan, namesOf, ignoreWordsOf } from './ui-ops-plan-people.js?v=940a08087ac3-808bebb0';
 import { namesLeak } from './lib/plan-skills.js?v=7416db6792ac-166a535f';
-import { computeBudget, computeYearBudget, budgetHtml, yearBudgetHtml, openCostEditor, closeCostEditor, isAdminNow } from './ui-ops-plan-budget.js?v=25e28597e33c-8f9b7088';
+import { computeBudget, computeYearBudget, budgetHtml, yearBudgetHtml, openCostEditor, closeCostEditor, isAdminNow } from './ui-ops-plan-budget.js?v=400886154ea5-8f9b7088';
 import { budgetEntryOf, trimBudgetPlans, costSettingsOf, MONTH_DAYS } from './lib/plan-budget.js?v=a2769648585b-3bc5a6ac';
-import { computeYearPlan, yearBodyHtml } from './ui-ops-plan-year.js?v=ebf591b57dea-09ac854c';
+import { computeYearPlan, yearBodyHtml } from './ui-ops-plan-year.js?v=286d0646db11-09ac854c';
 import { buildRoadmap, attachMilestones, CAUSE_MS_TYPE } from './lib/plan-roadmap.js?v=19f09a64c155-6417d13c';
 import { simRowsOf } from './lib/plan-sim.js?v=0ba756e8f775-1d2c35d9';
 import { roadmapHtml, simHtml, simResultHtml } from './ui-ops-plan-extras.js?v=16be5739e2ff-604a8aa5';
-import { COST_DOC } from './ops-plan-store.js?v=7486a4bd2568-f534c54e';
+import { COST_DOC } from './ops-plan-store.js?v=49607b2eed74-f534c54e';
 import { recordRateOf } from './lib/plan-confidence.js?v=5f22ede40573-e15ea39f';
-import { loadMonthlies, autoBuildMonthlies, rebuildMonth } from './ops-monthly-store.js?v=c8e01cd277fa-346e6ff5';
+import { loadMonthlies, autoBuildMonthlies, rebuildMonth } from './ops-monthly-store.js?v=4050607328b7-346e6ff5';
 import { finishedMonths } from './lib/plan-monthly.js?v=f871b9986ade-df8a0c8a';
 import { buildQuarterPlan, nextQuarterOf } from './lib/plan-quarter.js?v=21dab3257f48-da1ab425';
 import { seasonCalendar, bundleForecast } from './lib/plan-season.js?v=41bc6fe9e245-528fb953';
@@ -52,13 +52,13 @@ import { buildDataGaps } from './lib/plan-data-gaps.js?v=c2545e4a56d5-c491b69e';
 import { cleanYearDocSections, YEARDOC_SECTIONS } from './lib/plan-yeardoc.js?v=ad3f1bc3e9b0-2ae196cd';
 import { quarterBodyHtml } from './ui-ops-plan-quarter.js?v=0f6200b6113a-a80a5c8f';
 import { yearDocHtml, readYearDocInputs } from './ui-ops-plan-yeardoc.js?v=a57ad961cfb5-3073097b';
-import { saveYearDoc } from './ops-plan-store.js?v=7486a4bd2568-f534c54e';
-import { listItems, createItem, updateItem, itemLog, claimOverdueNotice } from './ops-plan-items-store.js?v=fa40cc7e63e0-da74270b';
-import { makeButton, draftOf, itemsCardHtml, logHtml, openGoalsEditor, closeGoalsEditor } from './ui-ops-plan-items.js?v=2e61de0f34f4-83063bf9';
+import { saveYearDoc } from './ops-plan-store.js?v=49607b2eed74-f534c54e';
+import { listItems, createItem, updateItem, itemLog, claimOverdueNotice } from './ops-plan-items-store.js?v=a14664bbd224-da74270b';
+import { makeButton, draftOf, itemsCardHtml, logHtml, openGoalsEditor, closeGoalsEditor } from './ui-ops-plan-items.js?v=8c3781aaea3c-83063bf9';
 import { isOverdue, pickOverdueNotices, OVERDUE_MESSAGE } from './lib/plan-items.js?v=37da54e23085-5e89930a';
 import { actualsOf } from './lib/plan-cascade.js?v=249d01b2ba05-086366a5';
 import { sendNotification } from './app-notifications.js?v=52490c5f3073-af702167';
-import { can } from './lib/perm.js?v=9ac82c008b9f-7ac181cd';   // 운영 계획 편집 권한(2026-11-30)
+import { can } from './lib/perm.js?v=098305173981-7ac181cd';   // 운영 계획 편집 권한(2026-11-30)
 
 const $ = (id) => document.getElementById(id);
 // 편집 단추용 — 관리자 + 운영 계획 편집 권한(data.planEdit, 2026-11-30). 비용 등 보기는 isAdminNow(관리자)
@@ -637,7 +637,7 @@ function bindOnce() {
 function ensureMilestones() {
     if (msMod || ensureMilestones.busy) return;
     ensureMilestones.busy = true;
-    import('./ui-history-milestones.js?v=a8c425261c27-46809d0d').then(mod => {
+    import('./ui-history-milestones.js?v=3f328c8df4af-46809d0d').then(mod => {
         msMod = mod;
         try { mod.subscribeMilestones(); mod.bindMilestoneListeners(); } catch (e) { /* 마일스톤 화면 칸이 없어도 계획은 그린다 */ }
         return mod.ensureMilestonesLoaded();

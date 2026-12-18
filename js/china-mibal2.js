@@ -50,7 +50,7 @@ import { confirmedOf, outsideInboundOf, byShipOf } from './lib/scan-link.js?v=14
 import { scanLogHtml, scanTimesOf, scanLogExcelRows } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
 import { fixTipOf, liveBaseOf, pendingSet, batchRowsOf, batchConfirmText, runBatch, pendingAfterBatch, batchResultText, failReasonText, failLinesOf } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
 import { createFixBar, afterClick } from './inbound-fix-bar.js?v=baa4e9239f99-1009fac6';
-import { mibal2Access, MIBAL2_DENIED_MSG } from './lib/mibal2-access.js?v=b9b4fe3f6961-ea3e0aab';
+import { mibal2Access, MIBAL2_DENIED_MSG } from './lib/mibal2-access.js?v=51f4d35750b1-ea3e0aab';
 import { subscribeInbound, setupScanTools } from './china-mibal2-scan.js?v=f9a153190a95-895aaef7';
 import { setupLocMode } from './china-mibal2-loc.js?v=687dec82f987-d01edb35';
 import { createZoneFeed } from './zone-feed.js?v=734b0f70aac0-00071a5b';   // ZONE_ 공유 구독(열 때·위치값 받기 직전 한 벌)
@@ -71,8 +71,10 @@ import { refreshDoneAuto, claimOk, claimMine, autoStopText, serverBatchOpen, AUT
 import { closedQueryDates, closedCacheKey, closedViewOf, closedNoteLines } from './lib/mibal2-closed-view.js?v=99af493d6d0f-f6895793';
 import { COLS_PICK_KEY, LEGACY_COLS_KEY, DEFAULT_ON, REQUIRED, pickableCols, normalizeOn, colsFromStorage, serializeCols, toggleCol,
     hiddenCss, colsMode, visibleCount,
-    COL_ORDER_KEY, normalizeOrder, orderFromStorage, serializeOrder, isDefaultOrder, moveCol, stepCol } from './lib/mibal2-cols.js?v=572b94a9239e-d28a8d4c';
-import { editOk, canFeature, currentPerm, onPerm, pendingNotice } from './feature-gate.js?v=03f4458da011-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
+    COL_ORDER_KEY, normalizeOrder, orderFromStorage, serializeOrder, isDefaultOrder, moveCol, stepCol, COST_COLS, costView, keepCost } from './lib/mibal2-cols.js?v=14679c86d3c9-e3dae7fa';
+import { loadAll as loadCosts, costOf } from './product-cost-store.js?v=4bf010ecb46f-ca7856b7';   // 원가·공급가 열(2026-12-18 — ProductCost, 권한 location.cost 일 때만 읽음)
+import { fmtWon } from './lib/product-cost.js?v=54b9a2e33c2f-bcba2d3c';
+import { editOk, canFeature, currentPerm, onPerm, pendingNotice } from './feature-gate.js?v=10c412e6c8bb-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const { db, auth } = initializeFirebase();
 // ZONE_ 문서는 이 공유 구독 한 벌로 받는다(js/zone-feed.js, 2026-11-30) — 열 때(loadLocations)와 위치값 받기 직전(live loadSource)이 같은 구독을 쓴다
@@ -627,6 +629,9 @@ function renderTableNow() {
             option: `<td class="opt-cell" data-col="option" title="${esc(r.option || '')}">${esc(r.option || '')}</td>`,
             sname: `<td class="sname-cell" data-col="sname" title="${esc(r.supName || '')}">${esc(r.supName || '')}</td>`,
             box: `<td class="box-cell" data-col="box" title="${esc(r.boxText || r.boxFail || '')}">${esc(r.boxText || '')}</td>`,
+            // 원가·공급가 — 권한이 없어도 빈 td 는 늘 그린다(칸 수 = 머리글 수, 숨김은 CSS). 값은 attachCosts 가 권한 있을 때만 붙인다
+            cost: `<td data-col="cost" style="text-align:right;">${esc(fmtWon(r.cost))}</td>`,
+            supply: `<td data-col="supply" style="text-align:right;">${esc(fmtWon(r.supply))}</td>`,
             loc: `<td data-col="loc">${r.locInfo ? esc(r.loc) : '<span class="t-risk">미지정</span>'}</td>`,
             cap: r.cap === null ? `<td data-col="cap">${numOr(null)}</td>` : `<td class="cap-cell" data-col="cap" title="${esc(r.capSrc)}">${esc(num(r.cap))}<span class="cap-kind">${esc(r.capKind)}</span></td>`,
             arr: `<td data-col="arr"><b>${esc(num(r.arr))}</b></td>`,
@@ -887,7 +892,7 @@ async function saveConfirmedBatch() {
         setLoading(true, `입고이력·스캐너 값 확인 중... (${codes.length}건)`);
         let mod, srvBy;
         try {
-            mod = await import('./inbound-fix-write.js?v=8600cd7acb1f-4c9e7b0a');
+            mod = await import('./inbound-fix-write.js?v=af50e3dd805c-4c9e7b0a');
             srvBy = await mod.readServerInboundMany(db, codes, 5);
         } finally { setLoading(false); }
         // 옛 수동값만 보이던 칸(시험 화면 — 입고이력에 키 없음): 같은 값이어도 기록해 입고확인을 그 값으로 고정
@@ -970,6 +975,19 @@ function attachBoxes(rows) {
 function attachSupNames(rows) {
     (rows || []).forEach(r => { r.supName = supNameOf(r.code); });
 }
+/** 원가 권한(location.cost) — 관리자 제한(permAdminDeny)도 이 판정 안에서 */
+const canCost = () => canFeature('location.cost');
+/** 행마다 원가·공급가(r.cost·r.supply) — 권한 있을 때만 받아 둔 ProductCost 에서, 없으면 null(칸은 빈칸·숨김) */
+function attachCosts(rows) {
+    const ok = canCost();
+    (rows || []).forEach(r => { const p = ok ? costOf(String(r.code || '').trim()) : [null, null]; r.cost = p[0]; r.supply = p[1]; });
+}
+/** 원가 문서 읽기 — 권한이 있고 원가 열을 켰을 때만(시작·칸 설정 닫기·권한 판정 때). 실패하면 빈칸 그대로. 받으면 표를 다시 그린다 */
+async function loadCostCol() {
+    if (!canCost() || !colsOn.some(k => COST_COLS.includes(k))) { if (allRows.length) { attachCosts(allRows); applyFilters(); } return; }
+    const r = await loadCosts(db);
+    if (r.ok && allRows.length) { attachCosts(allRows); applyFilters(); }
+}
 /** 공급처상품명 문서 한 번 읽기(js/sup-names-store.js 가 캐시) — 실패하면 빈칸 그대로. 받으면 표를 다시 그린다 */
 async function loadSupNameCol() {
     await loadSupNames(db);
@@ -995,6 +1013,7 @@ function recomputeAndRender() {
         : withScanLink(computeRows(liveBundle()));   // 못 읽음(error)은 입고이력 값으로 보이되 쓰기는 막는다
     attachBoxes(allRows);
     attachSupNames(allRows);
+    attachCosts(allRows);
     urgentUi.attach(allRows);   // 긴급 표시(r.urgent) — 꺼져 있으면 모두 false
     computeMismatch();
     renderMismatch();
@@ -1370,15 +1389,16 @@ async function downloadExcel() {
 // 열 숨김은 #cols-style(만든 CSS). body[data-cols] 는 예전 이름 그대로(colsMode) — 요약 카드·차이 체크·색·열 너비 기억이 예전처럼 따른다
 let colsOn = colsFromStorage(null, null).on;
 let colOrder = normalizeOrder(null);          // 화면 열 순서(머리글 끌기·[칸 설정] ▲▼, 2026-11-27) — loadColOrder 가 이 PC 저장값으로
-const colSpan = () => visibleCount(colsOn) + urgentUi.extraCols();   // 펼친 상세 행 칸 수(+ 긴급 체크칸)
+const colSpan = () => visibleCount(costView(colsOn, canCost())) + urgentUi.extraCols();   // 원가 열은 권한으로 거른 수   // 펼친 상세 행 칸 수(+ 긴급 체크칸)
 function setCols(on, save) {
     colsOn = normalizeOn(on);
+    const view = costView(colsOn, canCost());   // 화면 = 권한으로 거른 열(저장값 colsOn 에는 원가 열이 남아 있을 수 있다)
     // 숨긴 열의 열 필터는 푼다 — 보이지 않는 열이 표를 계속 거르지 않게(아래 '차이 있는 행만' 과 같은 원칙)
-    Object.keys(colFilters).forEach(k => { if (!colsOn.includes(k) && colFilters[k] != null) colFilters = { ...colFilters, [k]: null }; });
+    Object.keys(colFilters).forEach(k => { if (!view.includes(k) && colFilters[k] != null) colFilters = { ...colFilters, [k]: null }; });
     let st = $('cols-style');
     if (!st) { st = document.createElement('style'); st.id = 'cols-style'; document.head.appendChild(st); }
-    st.textContent = hiddenCss(colsOn);
-    const simple = colsMode(colsOn) === 'simple';
+    st.textContent = hiddenCss(view);
+    const simple = colsMode(view) === 'simple';
     document.body.dataset.cols = simple ? 'simple' : 'full';
     if (simple) {
         $('chk-diff-only').checked = false;                                   // 숨긴 거르기가 남지 않게
@@ -1401,9 +1421,10 @@ function setupColsPick() {
     headCells().forEach((th, i, all) => { labels[colKey(th, i, all)] = (th.firstChild && th.firstChild.textContent ? th.firstChild.textContent : th.textContent).trim(); });
     let draft = colsOn;
     let draftOrder = colOrder;
+    let pickCost = canCost();   // 창을 연 때의 원가 권한 — 열린 동안 판정이 바뀌어도 목록·[모두]·닫기가 같은 값을 쓴다(리뷰 2026-12-18)
     const orderReset = $('btn-cols-order-reset');
     const draw = () => {
-        const listed = pickableCols(LIVE);
+        const listed = pickableCols(LIVE, { cost: pickCost });
         const shown = draftOrder.filter(k => listed.includes(k));   // 목록도 지금(고친) 순서대로
         list.innerHTML = shown.map((k, i) => {
             const req = REQUIRED.includes(k);
@@ -1419,15 +1440,16 @@ function setupColsPick() {
         if (modal.style.display !== 'flex') return;
         modal.style.display = 'none';
         if (draftOrder.join() !== colOrder.join()) setColOrder(draftOrder, true);
-        setCols(draft, true);
+        setCols(keepCost(draft, colsOn, pickCost), true);   // 권한 없으면 원래 켜 둔 원가 열은 저장값에 그대로
+        loadCostCol();                                       // 원가 열을 막 켰으면 그때 읽는다
     };
-    $('btn-cols-set').addEventListener('click', () => { draft = colsOn; draftOrder = colOrder; draw(); modal.style.display = 'flex'; });
+    $('btn-cols-set').addEventListener('click', () => { draft = colsOn; draftOrder = colOrder; pickCost = canCost(); draw(); modal.style.display = 'flex'; });
     list.addEventListener('change', (e) => { const c = e.target.closest('input[data-col]'); if (c) { draft = toggleCol(draft, c.dataset.col, c.checked); draw(); } });
     list.addEventListener('click', (e) => {
         const b = e.target.closest('button[data-move]'); if (!b) return;
         e.preventDefault();
         const key = b.dataset.key, dir = Number(b.dataset.move);
-        draftOrder = stepCol(draftOrder, key, dir, pickableCols(LIVE));
+        draftOrder = stepCol(draftOrder, key, dir, pickableCols(LIVE, { cost: pickCost }));
         draw();
         // 키보드로 계속 누를 수 있게 같은 단추에 초점(끝에 닿아 꺼졌으면 반대쪽)
         const again = list.querySelector(`button[data-move="${dir}"][data-key="${CSS.escape(key)}"]:not([disabled])`)
@@ -1436,8 +1458,8 @@ function setupColsPick() {
     });
     if (orderReset) orderReset.addEventListener('click', () => { draftOrder = normalizeOrder(null); draw(); });   // 열 너비 기억(mibal2.colWidths)은 그대로
     $('btn-cols-default').addEventListener('click', () => { draft = normalizeOn(DEFAULT_ON); draw(); });
-    $('btn-cols-all').addEventListener('click', () => { draft = normalizeOn(pickableCols(LIVE)); draw(); });
-    $('btn-cols-none').addEventListener('click', () => { draft = normalizeOn(REQUIRED.filter(k => pickableCols(LIVE).includes(k))); draw(); });   // 필수 열만 남김
+    $('btn-cols-all').addEventListener('click', () => { draft = normalizeOn(pickableCols(LIVE, { cost: pickCost })); draw(); });
+    $('btn-cols-none').addEventListener('click', () => { draft = normalizeOn(REQUIRED.filter(k => pickableCols(LIVE, { cost: pickCost }).includes(k))); draw(); });   // 필수 열만 남김
     $('btn-cols-close').addEventListener('click', close);
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
 }
@@ -1687,6 +1709,8 @@ function setupEvents() {
     setupColMove();
     loadCols();
     setupColsPick();
+    // 원가 권한 판정(늦게 올 수 있음) → 숨김 CSS·칸 수·열 너비를 다시 맞추고, 원가 열이 켜져 있으면 읽는다. 이미 판정됐으면 onPerm 이 바로 부르므로 미룬다
+    onPerm(() => setTimeout(() => { setCols(colsOn, false); loadCostCol(); }, 0));
     setupDatePopup();
     $('search-input').addEventListener('input', applyFilters);
     $('chk-diff-only').addEventListener('change', applyFilters);
@@ -1814,7 +1838,7 @@ const sharedSigOf = (snaps) => stableSig(snaps.map(x => (x.exists() ? x.data() :
 async function loadLiveTools() {
     if (!LIVE) return null;
     try {
-        const mod = await import('./china-mibal2-live.js?v=88a85b1215b3-a1e29e05');
+        const mod = await import('./china-mibal2-live.js?v=10786fa3dcbd-a1e29e05');
         return mod.startLive({
             db, zoneFeed, showToast, setLoading, errText,
             locReady: () => locSynced,   // 로케이션 자료가 서버 확인된 것인가(사본이면 쓰기 막음)

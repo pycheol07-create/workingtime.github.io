@@ -94,7 +94,7 @@ export const FEATURES = [
     F('location.preassign',  '선지정·해제(모두 해제 포함)',          'location', 'func', 'location.html', { danger: 1, rule: 'partial' }),
     // 원가·공급가(이지어드민, ProductCost — 2026-12-18 사용자 결정): 받은 사람·관리자만 목록 열과 엑셀 받기에서 본다.
     //   로케이션 담당 역할에 저절로 들어가지 않게 LOCATION_ALL 에서 빼고, 옛 권한 끌어올리기에서도 주지 않는다(legacyAdminOnly).
-    F('location.cost',       '원가·공급가 보기(목록 열·엑셀 받기)',   'location', 'func', 'location.html', { danger: 2, rule: 'yes', legacyAdminOnly: true }),
+    F('location.cost',       '원가·공급가 보기(로케이션 목록·엑셀, 부족수량 관리 열)',   'location', 'func', 'location.html', { danger: 2, rule: 'yes', legacyAdminOnly: true }),
 
     // 그 밖의 페이지
     // live 면 이름 뒤에 '(미사용)' — 옛 이름·뒤표기는 menuAliases 로 잇는다(되돌려도 저장된 이름이 끊기지 않게 양쪽 다)
