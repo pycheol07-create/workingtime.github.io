@@ -15,7 +15,7 @@ import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE,
 import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange,
     LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol } from './lib/return-defect-stats.js?v=7e5a8ccf52b9-cb55360f';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=96fa1bb472d7-de6b3da0';
+import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=8fe973b7d4d2-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 

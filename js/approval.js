@@ -44,7 +44,7 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone, bulkDeleteText,
     buildAdminEdit, adminEditsOf, adminEditLog, adminEditPrintText, valueDiff, newErrors, EDIT_REASON_MAX } from './lib/approval-logic.js?v=659fd346d50f-48ac2ea9';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
-import { resolve as resolvePerm, can } from './lib/perm.js?v=a3c1733dd8ed-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
+import { resolve as resolvePerm, can } from './lib/perm.js?v=9ac82c008b9f-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
 
 const $ = (id) => document.getElementById(id);
 const APP_BASE = 'artifacts/team-work-logger-v2';

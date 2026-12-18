@@ -15,9 +15,9 @@ import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660c
 import { buildOpsModel, opsModelInputs, staffMonthsOf, OPS_VIEW_LEVELS } from './lib/ops-view-model.js?v=e22619625f88-a7c181af';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
-import { renderStaffingOutlook } from './ui-history-staffing.js?v=06e7119ec5f1-929220f5';
-import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=c4a78ae10e68-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=c4a78ae10e68-05c81804';
+import { renderStaffingOutlook } from './ui-history-staffing.js?v=664fb7a6d96d-929220f5';
+import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=ea80f24b6677-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=ea80f24b6677-05c81804';
 import { renderFillErrorSection, destroyFillErrorCharts } from './ui-history-productivity.js?v=4e7f1fb87ba6-a604e855';
 import { renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly } from './ui-history-reports.js?v=e702c6018dce-9b003c86';
 import { taskListOf } from './lib/task-owner.js?v=82e303e4c972-e73c99c8';
@@ -25,7 +25,7 @@ import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
 import { buildOwnerAdvice, adviceForOutput } from './lib/plan-owner-advice.js?v=755a7754882f-7e84deed';
 import { PEOPLE_NOTE } from './lib/plan-skills.js?v=7416db6792ac-166a535f';
-import { nextWeekAvailable } from './ui-ops-plan-people.js?v=ef867c4b3be0-808bebb0';
+import { nextWeekAvailable } from './ui-ops-plan-people.js?v=6598dc856286-808bebb0';
 
 const $ = (id) => document.getElementById(id);
 
@@ -758,7 +758,7 @@ function bindOnce() {
             const host = $('ops-milestones-widget');
             if (host && !host.dataset.done) {
                 host.dataset.done = '1';
-                import('./ui-history-milestones.js?v=03b807b9f085-46809d0d').then(mod => mod.renderMilestonesInsightWidget(host))
+                import('./ui-history-milestones.js?v=a8c425261c27-46809d0d').then(mod => mod.renderMilestonesInsightWidget(host))
                     .catch(err => { console.warn('milestones widget load failed:', err && err.message); host.innerHTML = empty('마일스톤을 불러오지 못했습니다.'); });
             }
         }

@@ -9,7 +9,7 @@ import { codeOfRowB, pickRowB, checkUploadB, checkPermanent, newLocIds } from '.
 import { orderKeyMap } from './lib/order-hash.js?v=765c61cc4788-2bc9ba87';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { menuConfigOf } from './lib/perm.js?v=a3c1733dd8ed-7ac181cd';
+import { menuConfigOf } from './lib/perm.js?v=9ac82c008b9f-7ac181cd';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { initRefillCard } from './refill-card.js?v=f527d66f2ffa-4912a80e';
@@ -17,20 +17,22 @@ import { initLocRecCard } from './locrec-card.js?v=1537804acc59-ae2556ac';
 import { getLocRecStore, peekLocRecStore } from './locrec-store.js?v=d4434f50bb45-bd971fd0';   // 오늘 변경 추천 예정 자리·최근 [처리함] 이동(엑셀 경고)
 import { initRebuildBar } from './rebuild-bar.js?v=f9f48d48265d-5c8233b1';
 import { mountRouteSlot } from './locrec-route-card.js?v=8bbc4acbb6d6-3f4fe9bc';
-import { whenPerm, onPerm, canFeature } from './feature-gate.js?v=9429f5ef6ff1-cda21766';   // 권한 개편 5단계 — 카드는 권한이 확인된 뒤에만 시작
+import { whenPerm, onPerm, canFeature } from './feature-gate.js?v=03f4458da011-cda21766';   // 권한 개편 5단계 — 카드는 권한이 확인된 뒤에만 시작
 import { mountBusyBanner, createUploadStatus } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
 import { uploadBlockText } from './lib/busy-view.js?v=659be9925d1c-88862baa';
 import { uploadStockView, ezStockView, stockSrcOf, countAuto, autoBadge } from './lib/ez-stock-view.js?v=e00def1b1135-64e359e0';
 import { INCOMING_WAIT_MAX_MS, SHEET_REQ_DAILY_MAX, incomingReadAt, requestServerMs, judgeIncomingSnap, createRunGuard, guardedRun, once, waitTimeoutText } from './lib/incoming-wait.js?v=47c3cd807778-95e00b98';
 import { angleSizeOf, SERVER_DEFAULTS, makeRankers, isEtcLocObj } from './lib/loc-recommend.js?v=60b22762664e-0b6248e6';
 import { comboOf, isExcludedSlot, slotDigits, parseCards } from './lib/loc-cards.js?v=436e88b31445-bac5ec02';   // 자리 → 'A-1' 조합(카드 이름·제외 조합 같은 규칙)
-import { initLocSetPanel } from './locset-panel.js?v=79abd50a3af6-5ab2991f';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
+import { initLocSetPanel } from './locset-panel.js?v=a2840d2d4982-5ab2991f';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
 // 변경 추천 [처리함]이 옮긴 자리의 하루 표시(locRecMove)·오늘 재고 올리기 전 충돌 경고 — 계획·판정은 js/lib/locrec-apply.js
 import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesignatedEmpty } from './lib/locrec-apply.js?v=22769af8df27-7d023de8';
 import { dayKey as kstDayKey } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 // 마지막 출고일(integrations/locLastOut, 로케이션추천\최근출고.py) — 업로드 '마지막출고.배송일'과 더 최근 값으로 합친다(2026-11-20)
 import { normDay, parseLastOut, laterDay, ezLastOf, cleanupDecision } from './lib/last-out.js?v=36085d31f68f-09edcbbe';
 import { loadAll as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 목록 '공급처상품명' 열(2026-11-27, 기본 끔 — 켠 때만 읽음)
+import { loadAll as loadCosts, costOf } from './product-cost-store.js?v=4bf010ecb46f-ca7856b7';   // 목록 '원가'·'공급가' 열·엑셀(2026-12-18, 권한 location.cost 만 — 없으면 읽지도 않음)
+import { fmtWon } from './lib/product-cost.js?v=54b9a2e33c2f-bcba2d3c';
 import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';   // ZONE_ 범위 쿼리 한 벌(부족수량관리와 같은 글자)
 
 // 🔐 onclick="fn('...')" 안에 데이터를 넣을 때 반드시 통과시킬 것.
@@ -1127,7 +1129,13 @@ window.downloadMainExcel = async function() {
     const cusHeaders = (window.excelHeaders || []).filter(h => h && !h.includes('<') && !h.includes('>') && !h.includes('=') && h !== '로케이션1' && h !== '비축창고재고' && h !== '2층창고재고');
     // '칸수' 열이 있는 파일을 한 번도 안 올렸으면 원본 열 목록에 없다 — 그래도 칸수 열은 늘 내보낸다(맨 끝)
     if (!cusHeaders.includes('칸수')) cusHeaders.push('칸수');
-    const allHeaders = [...stdHeaders, ...cusHeaders];
+    // 원가·공급가(2026-12-18): 권한 있으면 맨 끝 두 열. 못 읽으면 열을 넣지 않는다(빈칸을 0 으로 착각하지 않게). 다시 올리면 업로드가 버린다(isCostCol)
+    let withCost = false;
+    if (canCost()) {
+        withCost = await ensureCosts(true);
+        if (!withCost) showToast('원가·공급가를 읽지 못해 엑셀에 넣지 않았습니다 — 잠시 뒤 다시 받아 주세요');
+    }
+    const allHeaders = [...stdHeaders, ...cusHeaders, ...(withCost ? ['원가', '공급가'] : [])];
     
     // HTML 테이블 생성
     let headerRow = allHeaders.map(h => `<td class=header>${escAttr(h)}</td>`).join('');
@@ -1163,6 +1171,10 @@ window.downloadMainExcel = async function() {
             const isNum = !isNaN(val) && val !== '';
             row += `<td class='${isNum ? 'style3' : 'style2'}'>${escAttr(val)}</td>`;
         });
+        if (withCost) {
+            const [c0, c1] = costPairOf(loc);
+            row += `<td class='style3'>${c0 == null ? '' : escAttr(c0)}</td><td class='style3'>${c1 == null ? '' : escAttr(c1)}</td>`;
+        }
         
         dataRows += `<tr>${row}</tr>\n`;
     });
@@ -1512,7 +1524,7 @@ function renderTableHeader() {
     _colWidths = loadColWidths();
     document.body.classList.remove('col-resizing');   // 끄던 중 다시 그려졌을 때 커서 잠김 풀기
     
-    window.visibleColumns.forEach(col => {
+    viewCols().forEach(col => {   // 원가·공급가 열은 권한 있을 때만(본문 줄 그리기와 같은 목록)
         if (col === 'std_dong') { html += createTh('dong', '동', 80, true, col); popupHtml += `<div id="pop-dong" class="filter-popup"></div>`; }
         else if (col === 'std_pos') { html += createTh('pos', '위치', 80, true, col); popupHtml += `<div id="pop-pos" class="filter-popup"></div>`; }
         else if (col === 'std_id') { html += createTh('id', '로케이션', 150, true, col); popupHtml += `<div id="pop-id" class="filter-popup"></div>`; }
@@ -1523,6 +1535,8 @@ function renderTableHeader() {
         else if (col === 'std_stock') { html += createTh('stock', '정상재고', 130, true, col); popupHtml += `<div id="pop-stock" class="filter-popup"></div>`; }
         else if (col === 'std_stock2f') { html += createTh('stock2f', '비축창고재고', 130, true, col); popupHtml += `<div id="pop-stock2f" class="filter-popup"></div>`; }
         else if (col === 'std_supname') { html += createTh('supname', supNameColLabel(), 160, true, col); popupHtml += `<div id="pop-supname" class="filter-popup"></div>`; }
+        else if (col === COST_COL) { html += createTh('cost', '원가', 90, true, col); popupHtml += `<div id="pop-cost" class="filter-popup"></div>`; }
+        else if (col === SUPPLY_COL) { html += createTh('supply', '공급가', 90, true, col); popupHtml += `<div id="pop-supply" class="filter-popup"></div>`; }
         else if (col.startsWith('cus_')) {
             const label = col.replace('cus_', '');
             // ★ 입고대기 컬럼에 툴팁 추가
@@ -1547,6 +1561,7 @@ function renderTableHeader() {
     setupHeaderDragAndDrop();
     setupColumnFreeze();
     ensureSupNames();
+    ensureCosts();
 }
 
 // ── 공급처상품명 열(2026-11-27) ─────────────────────────────
@@ -1561,6 +1576,42 @@ const supNameOfLoc = (loc) => {
     return c ? supNameOf(c) : '';
 };
 let _supNamesP = null;
+// ── 원가·공급가 열(2026-12-18 사용자 결정) ─────────────────────────────
+//   값 = 이지어드민 상품의 원가(org_price)·공급가(supply_price) — 앱\상품원가연동\수집.py 가 ProductCost 에 둔다(js/product-cost-store.js).
+//   **권한 location.cost(관리자 포함)만** 열 설정 항목·열·값·엑셀 열이 보인다. 권한 없으면 ProductCost 를 읽지도 않는다(규칙도 거부).
+//   visibleColumns 는 팀 공용이라 권한 없는 사람 화면에서는 켜져 있어도 그리지 않고(viewCols), 그 사람이 열 설정을 저장해도 빠지지 않는다.
+//   엑셀 받기는 권한자면 열을 켰는지와 상관없이 맨 끝에 '원가'·'공급가' 숫자 열. 다시 올리면 업로드가 두 열을 버린다(js/lib/sensitive-cols.js isCostCol).
+const COST_COL = 'std_cost', SUPPLY_COL = 'std_supply';
+const COST_COLS = [COST_COL, SUPPLY_COL];
+const canCost = () => canFeature('location.cost');
+const viewCols = () => (window.visibleColumns || []).filter(c => !COST_COLS.includes(c) || canCost());
+const costPairOf = (loc) => {
+    const c = loc && loc.code && loc.code !== loc.id ? String(loc.code).trim() : '';
+    return c ? costOf(c) : [null, null];
+};
+const costCellOf = (loc, i) => { const v = costPairOf(loc)[i]; return v == null ? '' : String(v); };   // 검색·정렬용(쉼표 없음)
+let _costsP = null, _costsOk = false;
+/** 권한이 있고 (열이 보이거나 force) 이면 한 번 읽는다 → true/false. 처음 받으면 열이 보일 때 표를 다시 그린다. 실패하면 다음에 다시 */
+function ensureCosts(force = false) {
+    if (!canCost()) return Promise.resolve(false);
+    const shown = (window.visibleColumns || []).some(c => COST_COLS.includes(c));
+    if (!force && !shown) return Promise.resolve(_costsOk);
+    if (!_costsP) {
+        _costsP = loadCosts(db).then((r) => {
+            if (!r.ok) { _costsP = null; return false; }
+            if (!_costsOk) { _costsOk = true; if ((window.visibleColumns || []).some(c => COST_COLS.includes(c))) applyFiltersAndSort(); }
+            return true;
+        });
+    }
+    return _costsP;
+}
+// 권한 판정이 바뀌면(처음 판정·역할 변경) 원가 열을 그리거나 지운다
+onPerm(() => setTimeout(() => {   // 다음 차례에 — 이 파일 아래쪽 변수들이 다 준비된 뒤
+    if (!(window.visibleColumns || []).some(c => COST_COLS.includes(c)) || !document.getElementById('dynamic-thead-tr')) return;
+    renderTableHeader();
+    applyFiltersAndSort();
+}, 0));
+
 /** 열이 보일 때만 한 번 읽는다(META + 문서 n 개). 받으면 표를 다시 그린다. 실패하면 빈칸(다음 머리글 그리기 때 다시 시도) */
 function ensureSupNames() {
     if (_supNamesP || !(window.visibleColumns || []).includes(SUPNAME_COL)) return;
@@ -1877,7 +1928,8 @@ window.openSettingsModal = (e) => {
     const stdCols = [
         { id: 'std_dong', label: '동' }, { id: 'std_pos', label: '위치' }, { id: 'std_id', label: '로케이션(ID)' }, { id: 'std_category', label: '대분류' },
         { id: 'std_code', label: '상품코드' }, { id: 'std_name', label: '상품명' }, { id: 'std_option', label: '옵션' }, { id: 'std_stock', label: '정상재고' }, { id: 'std_stock2f', label: '비축창고재고' },
-        { id: SUPNAME_COL, label: supNameColLabel() }
+        { id: SUPNAME_COL, label: supNameColLabel() },
+        ...(canCost() ? [{ id: COST_COL, label: '원가' }, { id: SUPPLY_COL, label: '공급가' }] : [])   // 권한 있는 사람에게만(2026-12-18)
     ];
     
     stdCols.forEach(col => {
@@ -1947,8 +1999,10 @@ window.saveHeaderSettings = async () => {
     const checked = Array.from(checkboxes).map(cb => cb.value);
     // ★ 드래그로 정해둔 기존 순서를 보존 — 이미 보이던 컬럼은 현재 순서 유지, 새로 켠 컬럼만 뒤에 추가
     const prev = window.visibleColumns || [];
+    // 원가·공급가 열은 권한 없는 사람에게 체크박스가 안 보인다 — 그 사람이 저장해도 팀 공용 목록에서 빠지지 않게 그대로 둔다(2026-12-18)
+    const keepHidden = canCost() ? [] : prev.filter(c => COST_COLS.includes(c));
     const newVisible = [
-        ...prev.filter(c => checked.includes(c)),
+        ...prev.filter(c => checked.includes(c) || keepHidden.includes(c)),
         ...checked.filter(c => !prev.includes(c))
     ];
 
@@ -3139,7 +3193,7 @@ function updateFilterButtonStates() {
     });
 
     // 상품명·옵션·공급처상품명은 목록 필터가 없고 검색창만 있다
-    ['name', 'option', 'supname'].forEach(type => {
+    ['name', 'option', 'supname', 'cost', 'supply'].forEach(type => {
         const btn = document.getElementById('btn-filter-' + type);
         if (btn) btn.classList.toggle('active', hasText(type));
     });
@@ -3182,6 +3236,10 @@ function setupFilterPopups() {
     if(optionPop) optionPop.innerHTML = window.getFilterSearchHtml('pop-option') + getSortButtonsHtml('option');
     const supnamePop = document.getElementById('pop-supname');
     if (supnamePop) supnamePop.innerHTML = window.getFilterSearchHtml('pop-supname') + getSortButtonsHtml('supname');
+    ['cost', 'supply'].forEach(k => {   // 원가·공급가 — 검색창(쉼표 없는 숫자)·정렬만. 팝업은 권한 있을 때만 생긴다
+        const pop = document.getElementById('pop-' + k);
+        if (pop) pop.innerHTML = window.getFilterSearchHtml('pop-' + k) + getSortButtonsHtml(k);
+    });
     const dongs = [...new Set(originalData.map(d => (d.dong || '').toString()))].filter(Boolean).sort();
     const dongAll = filters.dong.length === 0;
     let dongHtml = window.getFilterSearchHtml('pop-dong') + getSortButtonsHtml('dong') + `<div class="filter-option ${dongAll ? 'selected' : ''}" onclick="setFilter('dong', 'all')">전체선택/해제</div>`;
@@ -3825,12 +3883,15 @@ function applyFiltersAndSort() {
         for (const ck in colTextSearch) {
             const q = (colTextSearch[ck] || '').toLowerCase();
             if (!q) continue;
+            if ((ck === 'cost' || ck === 'supply') && !canCost()) continue;   // 권한 없으면 원가 검색은 무시
             let cv = '';
             if (ck === 'id') cv = item.id || '';
             else if (ck === 'code') cv = (item.code && item.code !== item.id) ? item.code : '';
             else if (ck === 'name') cv = item.name || '';
             else if (ck === 'option') cv = item.option || '';
             else if (ck === 'supname') cv = supNameOfLoc(item);
+            else if (ck === 'cost') cv = costCellOf(item, 0);
+            else if (ck === 'supply') cv = costCellOf(item, 1);
             else if (ck === 'dong') cv = item.dong != null ? item.dong : '';
             else if (ck === 'pos') cv = item.pos != null ? item.pos : '';
             else if (ck === 'stock') cv = item.stock != null ? item.stock : '';
@@ -3859,6 +3920,9 @@ function applyFiltersAndSort() {
             bVal = viaFn ? cusCellValue(b, key) : ((b.rawData && b.rawData[key]) ? b.rawData[key].toString() : '');
         } else if (sortConfig.key === 'supname') {
             aVal = supNameOfLoc(a); bVal = supNameOfLoc(b);
+        } else if ((sortConfig.key === 'cost' || sortConfig.key === 'supply') && canCost()) {
+            const i = sortConfig.key === 'cost' ? 0 : 1;
+            aVal = costCellOf(a, i); bVal = costCellOf(b, i);
         } else {
             aVal = a[sortConfig.key] || ''; bVal = b[sortConfig.key] || '';
         }
@@ -4077,7 +4141,7 @@ function renderVisibleRows() {
         html += `<tr onclick="handleRowClick(event, '${jsArg(loc.id)}')" class="${rowClass}">`;
         html += isSub ? `<td class="checkbox-cell" title="같은 자리 상품 — 자리 선택은 위 대표 줄에서"></td>`
             : `<td class="checkbox-cell" onclick="event.stopPropagation()"><input type="checkbox" class="loc-check" value="${escAttr(loc.id)}" ${escAttr(isChecked)} onchange="window.vsCheckChanged(this)"></td>`;
-        window.visibleColumns.forEach(col => {
+        viewCols().forEach(col => {   // 머리글과 같은 목록(원가 열은 권한 있을 때만)
             if (col === 'std_dong') html += `<td style="color:var(--c-text-2);">${escAttr(loc.dong || '')}</td>`;
             else if (col === 'std_pos') html += `<td style="color:var(--c-text-2);">${escAttr(loc.pos || '')}</td>`;
             else if (col === 'std_id') {
@@ -4092,6 +4156,8 @@ function renderVisibleRows() {
             else if (col === 'std_stock') html += `<td style="font-weight:600; font-variant-numeric:tabular-nums;">${escAttr(loc.stock || '0')}${autoBadge(loc)}</td>`;   // 펼친 줄(more)도 서버가 쓴 재고면 '자동'(항목 ezAt, 2026-12-03)
             else if (col === 'std_stock2f') html += `<td style="font-weight:600; font-variant-numeric:tabular-nums;">${isSub ? '<span style="color:var(--c-text-4);" title="같은 자리 상품은 비축 재고를 따로 저장하지 않습니다">-</span>' : `${escAttr(loc.stock2f || '0')}${autoBadge(loc)}`}</td>`;
             else if (col === SUPNAME_COL) html += `<td style="text-align:left; font-size:12px;">${escAttr(supNameOfLoc(loc))}</td>`;
+            else if (col === COST_COL) html += `<td style="text-align:right; font-variant-numeric:tabular-nums;">${escAttr(fmtWon(costPairOf(loc)[0]))}</td>`;
+            else if (col === SUPPLY_COL) html += `<td style="text-align:right; font-variant-numeric:tabular-nums;">${escAttr(fmtWon(costPairOf(loc)[1]))}</td>`;
             else if (col.startsWith('cus_')) {
                 const key = col.replace('cus_', '');
                 let val = (loc.rawData && loc.rawData[key]) ? loc.rawData[key] : '';

@@ -4,21 +4,21 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getWeekOfYear } from './utils.js?v=65bb3512764f-e315797c';
 
 // 💡 실적 예측 함수 불러오기 추가
-import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=c4a78ae10e68-6bc28a33';
-import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=42448fe39a69-8f8b0e13';
-import * as UILeave from './ui-history-leave.js?v=fecc77c1a14c-adf4ec81';
-import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=6a1f4075a478-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=6a1f4075a478-81f0a26c';
-import { confirmDiscardManagementEdits } from './ui-history-management.js?v=2c25b92d2871-0bea53a2';
-import { historyLoadFailed } from './history-data-manager.js?v=c4a78ae10e68-05c81804';
+import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=ea80f24b6677-6bc28a33';
+import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=de6b1b34e69d-8f8b0e13';
+import * as UILeave from './ui-history-leave.js?v=baf1600dc362-adf4ec81';
+import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=0f0616bc78b0-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=0f0616bc78b0-81f0a26c';
+import { confirmDiscardManagementEdits } from './ui-history-management.js?v=d1b833ca7cbb-0bea53a2';
+import { historyLoadFailed } from './history-data-manager.js?v=ea80f24b6677-05c81804';
 import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=bd7f07407ef6-fa7b302b';
-import { histCan } from './history-perm.js?v=96fa1bb472d7-de6b3da0';
-import { onPerm } from './feature-gate.js?v=9429f5ef6ff1-cda21766';
+import { histCan } from './history-perm.js?v=8fe973b7d4d2-de6b3da0';
+import { onPerm } from './feature-gate.js?v=03f4458da011-cda21766';
 import { saveView } from './view-state.js?v=57add542cb9e-0da8b754';
 import { setShellSub } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
-import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=6a1f4075a478-8a474c51';
+import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=0f0616bc78b0-8a474c51';
 
 // 좌측 트리 단위(globalGranularity) → 각 로우데이터 서브탭의 뷰 이름 매핑
 const SUBTAB_VIEW = {
@@ -72,7 +72,7 @@ const loadTreelessSubTab = (subTabName) => {
     if (subTabName === 'inspection') fetchAndRenderInspectionHistory();
     else if (subTabName === 'returns') {   // 교환반품 이력(2026-12-11) — 처음 들어올 때 모듈을 받는다
         const panel = document.getElementById(SUB_PANELS.returns);
-        import('./ui-history-returns.js?v=cbab818c8d35-97357f11').then(m => { clearPanelLoadError(panel); m.renderReturnsHistory(document.getElementById('returns-history-view-container')); })
+        import('./ui-history-returns.js?v=f3c8d7429699-97357f11').then(m => { clearPanelLoadError(panel); m.renderReturnsHistory(document.getElementById('returns-history-view-container')); })
             .catch(err => { console.error('returns module load failed:', err); showPanelLoadError(panel); });
     }
     else if (subTabName === 'leave') UILeave.initLeaveManagement();
@@ -161,7 +161,7 @@ async function activateMainTab(tabName, sub, ops = null) {
     // 📍 마일스톤 탭: 처음 들어올 때 1회 구독 + 리스너 바인딩
     if (tabName === 'milestones') {
         try {
-            const mod = await import('./ui-history-milestones.js?v=03b807b9f085-46809d0d');
+            const mod = await import('./ui-history-milestones.js?v=a8c425261c27-46809d0d');
             mod.subscribeMilestones();
             mod.bindMilestoneListeners();
             clearPanelLoadError(document.getElementById(MAIN_PANELS[tabName]));   // 앞서 실패해 띄운 오류 상자

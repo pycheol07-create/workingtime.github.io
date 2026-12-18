@@ -11,8 +11,8 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast } from './utils.js?v=65bb3512764f-e315797c';
 import { ensureCss } from './ensure-css.js?v=d3a57e909d65-6b3bfb4b';
-import { can } from './lib/perm.js?v=a3c1733dd8ed-7ac181cd';
-import { LOCREC_TASK } from './lib/feature-catalog.js?v=d9e892d283a8-76618f4a';
+import { can } from './lib/perm.js?v=9ac82c008b9f-7ac181cd';
+import { LOCREC_TASK } from './lib/feature-catalog.js?v=36feb608dea0-168f802b';
 import { isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 

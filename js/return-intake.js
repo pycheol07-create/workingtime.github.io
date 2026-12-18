@@ -49,7 +49,7 @@ import {
     doc, getDoc, getDocs, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=9429f5ef6ff1-cda21766';
+import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=03f4458da011-cda21766';
 
 const { db, auth } = initializeFirebase();
 const COL = 'ReturnParcels';

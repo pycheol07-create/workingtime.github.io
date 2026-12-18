@@ -20,18 +20,18 @@ import {
     analyzeUnitCost
 } from './ui-history-reports-logic.js?v=69bb009c1b52-28b3f058';
 
-import { aggregateManagementData } from './ui-history-management.js?v=2c25b92d2871-0bea53a2';
-import { ensureMilestonesLoaded, getMilestoneSummariesForPeriod } from './ui-history-milestones.js?v=03b807b9f085-46809d0d';
+import { aggregateManagementData } from './ui-history-management.js?v=d1b833ca7cbb-0bea53a2';
+import { ensureMilestonesLoaded, getMilestoneSummariesForPeriod } from './ui-history-milestones.js?v=a8c425261c27-46809d0d';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { periodSpeeds, lastDayIdOf, opsSummary, OEE_LEVELS } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 // 📦 비품 장(2026-11-27) — 데이터 관리 권한(data.analysis)일 때만. 숫자는 운영 리포트 '통계' 탭 비품 장과 같은 js/lib/ops-supplies.js
-import { currentPerm } from './feature-gate.js?v=9429f5ef6ff1-cda21766';
-import { can } from './lib/perm.js?v=a3c1733dd8ed-7ac181cd';
+import { currentPerm } from './feature-gate.js?v=03f4458da011-cda21766';
+import { can } from './lib/perm.js?v=9ac82c008b9f-7ac181cd';
 import { buildSuppliesReport, suppliesExcelRows, SUPPLIES_FEATURE } from './lib/ops-supplies.js?v=f5cbd8a554cf-1a2dc6de';
 import { kstToday } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';
-import { loadSuppliesReportData } from './ops-supplies-store.js?v=5189945f135b-971a2162';
+import { loadSuppliesReportData } from './ops-supplies-store.js?v=d5972ec991bc-971a2162';
 // 📥 입고 오차 장(2026-11-27) — 데이터 관리 권한(data.analysis)일 때만. 숫자는 운영 리포트 '통계' 탭 입고 오차 장과 같은 js/lib/ops-inbound-diff.js(→ inbound-diff.js)
 //   결산 장 순서(11/27 사용자 결정) = … 경영 지표 → 입고 오차 → 검수 이력 → 비품 → 운영 마일스톤 → 종합 의견
 import { buildInboundDiffReport, inboundDiffExcelRows, INBOUND_DIFF_FEATURE, INBOUND_DIFF_MAX_DOCS } from './lib/ops-inbound-diff.js?v=624ad11b88d5-b9e1dbc8';

@@ -92,6 +92,9 @@ export const FEATURES = [
     F('location.bulkEdit',   '일괄 수정·개별 추가·선택 삭제',         'location', 'func', 'location.html', { danger: 2, rule: 'yes' }),
     F('location.settings',   '환경설정(추천·채우기 설정·열·툴팁·시트 주소·2층 용량)', 'location', 'func', 'location.html', { danger: 1, rule: 'yes' }),
     F('location.preassign',  '선지정·해제(모두 해제 포함)',          'location', 'func', 'location.html', { danger: 1, rule: 'partial' }),
+    // 원가·공급가(이지어드민, ProductCost — 2026-12-18 사용자 결정): 받은 사람·관리자만 목록 열과 엑셀 받기에서 본다.
+    //   로케이션 담당 역할에 저절로 들어가지 않게 LOCATION_ALL 에서 빼고, 옛 권한 끌어올리기에서도 주지 않는다(legacyAdminOnly).
+    F('location.cost',       '원가·공급가 보기(목록 열·엑셀 받기)',   'location', 'func', 'location.html', { danger: 2, rule: 'yes', legacyAdminOnly: true }),
 
     // 그 밖의 페이지
     // live 면 이름 뒤에 '(미사용)' — 옛 이름·뒤표기는 menuAliases 로 잇는다(되돌려도 저장된 이름이 끊기지 않게 양쪽 다)
@@ -169,7 +172,7 @@ export const childFeaturesOf = (pageId) => {
 // 0단계: 재직 일반 9명 전원이 대시보드·중국제작 미발계산기를, 8명이 내 연차관리를 가졌고 매뉴얼·계산기는 0명이었다.
 //   → 기본 직원은 '지금 다 가진 것'으로 잡았다(옛 권한에서 넘어올 때 예외가 가장 적고, 아무것도 새로 열리지 않게).
 // bot 은 업무예상알림 프로필이 관리자라 지금은 쓰지 않지만 목록에는 남긴다(사용자 결정 8).
-const LOCATION_ALL = FEATURES.filter(f => f.group === 'location').map(f => f.id);
+const LOCATION_ALL = FEATURES.filter(f => f.group === 'location' && f.id !== 'location.cost').map(f => f.id);   // 원가 보기는 따로 준다
 const BASIC = ['dash.view', 'dash.leave', 'china.mibal'];
 export const PRESET_ROLES = {
     basic:    { name: '기본 직원',         order: 1, features: [...BASIC] },
