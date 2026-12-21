@@ -150,3 +150,25 @@ body { margin: 0; }
 .ri-list-date[hidden], #ri-list-body[hidden] { display: none !important; }
 .ri-swap { margin-top: 8px; }
 .ri-ph-more { flex: none; min-width: 36px; min-height: 36px; padding: 0; }
+
+/* 사유 고르기(2026-12-21 입고·불량 합침, js/return-reason.js) — 단추는 css/return-defect.css(rd-reason·rd-ask) 그대로 */
+.ri-pick { margin-top: 10px; padding: 12px; border: 1px solid var(--c-accent); border-radius: var(--r-inner); background: var(--c-accent-row); }
+.ri-pick-title { font-size: 12px; font-weight: 700; color: var(--c-accent-deep); margin-bottom: 4px; }
+.ri-pick-n { margin-top: 8px; }
+.ri-pick-n .ri-input { max-width: 120px; }
+.ri-pick .ri-normal { border-color: var(--c-ok-text); color: var(--c-ok-text); background: var(--c-ok-soft); }
+.ri-cls-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ri-cls-row .rd-small { margin: 0; flex: 1; }
+#ri-cls-msg.warn { color: var(--c-warn-text); font-weight: 600; }
+.ri-pick .rd-seg { margin-top: 6px; }
+.ri-pick-foot { margin-top: 8px; justify-content: flex-end; }
+.ri-grade { margin-top: 4px; min-height: 32px; padding: 2px 10px; border: 1px solid var(--c-line-strong); border-radius: 999px;
+    background: var(--c-surface); color: var(--c-text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ri-grade.ok { border-color: var(--c-ok-text); color: var(--c-ok-text); }
+.ri-grade.bad { border-color: var(--c-risk-text); color: var(--c-risk-text); }
+.ri-grade.open { border-color: var(--c-warn); background: var(--c-warn-soft); color: var(--c-warn-text); }
+.ri-item.open { background: var(--c-warn-soft); }
+.ri-all-normal { width: 100%; margin-top: 8px; min-height: 44px; }
+.ri-gtag { font-size: 11px; font-weight: 700; color: var(--c-ok-text); }
+.ri-gtag.bad { color: var(--c-risk-text); }

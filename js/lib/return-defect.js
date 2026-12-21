@@ -3,6 +3,8 @@
 // 저장: ReturnDefects/{date}_{code}_{8자리 hex} — 한 줄 = 날짜·박스·분류·사유·메모·수선 여부·상품코드가 같은 것. qty 는 increment(±1).
 //   칸 14개(DOC_KEYS) + 수선 여부 repair(OPT_KEYS, 2026-12-11 2단계 — 'ok' 수선가능 | 'no' 수선불가) = 15칸.
 //   옛 화면·옛 기록은 repair 칸이 없다(14칸 — 엑셀·이력에선 빈칸). firestore.rules rdShapeOk 가 14칸·15칸 둘 다 받는다(tests/return-defect.test.js · 규칙테스트.js).
+//   2026-12-21 입고·불량 합치기: 새 줄은 교환반품 입고 건을 저장할 때 같이 쓴다 — 칸 p(건 문서 id) 를 더한 16칸, 문서 이름 lineDocIdOf, qty = 그 건 그 줄 수량.
+//   옛 [불량] 칸(±1 줄)은 화면에서 없앴다 — 옛 줄은 데이터 관리 이력에 그대로.
 // 거래처 칸은 저장하지 않는다. 엑셀 받기를 관리자가 할 때만 원가 정보의 공급처(코드 AA9999 모양만)를 채운다 — 이름 모양 값은 넣지 않는다(CLAUDE.md 3절).
 import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
 import { isCodeLike, normHeader } from './sensitive-cols.js?v=e134acbb436b-50d4f3cd';
@@ -107,6 +109,15 @@ export function docIdOf({ date, code, box, cls, reasonId, memo, repair }) {
     return `${date}_${code}_${h}`;
 }
 
+// 건 연결 줄(2026-12-21 입고·불량 합치기) — 입고 건(ReturnParcels) 안 불량 줄마다 한 문서. 칸 p = 그 건 문서 id(parcelIdOf, 16자리 hex).
+//   qty 는 그 건 그 줄 수량 그대로(increment 아님 — 건을 저장할 때 같은 transaction 에서 씀). 송장번호·보내는분은 복사하지 않는다(p 로 이어 읽음).
+export const PARCEL_ID_RE = /^[0-9a-f]{16}$/;
+/** 건 연결 줄의 문서 이름 — 날짜·상품코드 + 해시('p1'·건 id·분류·사유·메모·수선 여부). 박스는 넣지 않는다(건 박스를 고쳐도 같은 문서) */
+export function lineDocIdOf({ date, code, p, cls, reasonId, memo, repair }) {
+    const h = fnv1a32(['p1', p, cls, reasonId, normMemo(memo), repair].map(str).join('\u0001')).toString(16).padStart(8, '0');
+    return `${date}_${code}_${h}`;
+}
+
 /** 기록 입력 검사 → 오류 글(없으면 ''). needRepair = 수선 여부까지 골라야 함(기록 직전).
  *  사유를 누른 순간(수선 여부 묻기 전)은 needRepair 없이 — 박스·분류·메모가 틀리면 묻지 않고 바로 안내 */
 export function checkEntry(x, { needRepair = false } = {}) {
@@ -152,6 +163,7 @@ export function rowOf(id, d) {
         name: str(d.name), option: str(d.option), qty, email: str(d.email), by: str(d.by),
         repair: isRepair(d.repair) ? d.repair : '',   // 옛 기록·이상값은 빈칸
         fix: d.repair === 'ok' ? fixOf(d.fix) : '',   // 수선 진행(2026-12-14 — 수선가능 줄만 todo·doing·done, 칸이 없으면 todo)
+        p: PARCEL_ID_RE.test(str(d.p)) ? str(d.p) : '',   // 입고 건 연결(2026-12-21) — 옛 줄은 빈칸
         atMs: d.at && typeof d.at.toMillis === 'function' ? d.at.toMillis() : 0,
     };
 }

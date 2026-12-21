@@ -9,10 +9,10 @@ import { myWorkState, recentTasksFor } from './lib/my-work.js?v=470ecb003aaf-1a1
 import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
 import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=eba3962e5a64-5325a933';
 import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=4a40a218b17b-50f7cb12';
-import { isReworkTask, reworkAllowed } from './rework-dash.js?v=6ce509eecb21-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
+import { isReworkTask, reworkAllowed } from './rework-dash.js?v=20e2fe8a12c2-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { can } from './lib/perm.js?v=098305173981-7ac181cd';
-import { setupQuickMenu } from './quick-menu.js?v=d3a39c3610ac-a07c8a00';
+import { setupQuickMenu } from './quick-menu.js?v=7caba6f8caac-a07c8a00';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====

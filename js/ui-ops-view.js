@@ -15,9 +15,9 @@ import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660c
 import { buildOpsModel, opsModelInputs, staffMonthsOf, OPS_VIEW_LEVELS } from './lib/ops-view-model.js?v=939353bfe7a7-a7c181af';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
-import { renderStaffingOutlook } from './ui-history-staffing.js?v=459f7d09559d-929220f5';
-import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=912318fe52ad-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=912318fe52ad-05c81804';
+import { renderStaffingOutlook } from './ui-history-staffing.js?v=04a436c0a236-929220f5';
+import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=b8455210e7e1-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=b8455210e7e1-05c81804';
 import { renderFillErrorSection, destroyFillErrorCharts } from './ui-history-productivity.js?v=7684d237627b-a604e855';
 import { renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly } from './ui-history-reports.js?v=4e29f28b48f3-9b003c86';
 import { taskListOf } from './lib/task-owner.js?v=82e303e4c972-e73c99c8';
@@ -25,7 +25,7 @@ import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
 import { buildOwnerAdvice, adviceForOutput } from './lib/plan-owner-advice.js?v=875cdd255ede-7e84deed';
 import { PEOPLE_NOTE } from './lib/plan-skills.js?v=a7320a75001a-166a535f';
-import { nextWeekAvailable } from './ui-ops-plan-people.js?v=f4121bbeea56-808bebb0';
+import { nextWeekAvailable } from './ui-ops-plan-people.js?v=ce0a8fde5dcf-808bebb0';
 
 const $ = (id) => document.getElementById(id);
 

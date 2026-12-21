@@ -6,15 +6,15 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { isPersistentLeaveType } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { showToast, getTodayDateString, getCurrentTime, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { finalizeStopGroup, stopWorkIndividual, stopWorkByTask } from './app-logic.js?v=3879350b6c9d-5cd27cd7';
+import { finalizeStopGroup, stopWorkIndividual, stopWorkByTask } from './app-logic.js?v=46078bb982d6-5cd27cd7';
 import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { removeWhere, removeRecord } from './lib/leave-ops.js?v=00d03912bc0d-1176096f';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { switchHistoryView } from './app-history-logic.js?v=11d183a4fff6-ef63fd43';
-import { saveDayDataToHistory, clearLocalCache } from './history-data-manager.js?v=912318fe52ad-05c81804';
+import { switchHistoryView } from './app-history-logic.js?v=5774ea3506da-ef63fd43';
+import { saveDayDataToHistory, clearLocalCache } from './history-data-manager.js?v=b8455210e7e1-05c81804';
 import { waitQuantitySave } from './listeners-form-quantity.js?v=6f100629751e-306c88e3';
 import { saveStateToFirestore } from './app-data.js?v=f41d65f1efc2-c4996a74';
-import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=912318fe52ad-2b6d8a03';
+import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=b8455210e7e1-2b6d8a03';
 import { histEditOk } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
 
 import {
@@ -362,7 +362,7 @@ export function setupConfirmationModalListeners() {
                             r.startTime < dailyEntry.startTime
                         );
                         if (stale.length > 0) {
-                            const { forceEndMemberWork } = await import('./app-sync.js?v=912318fe52ad-2b6d8a03');
+                            const { forceEndMemberWork } = await import('./app-sync.js?v=b8455210e7e1-2b6d8a03');
                             const r = await forceEndMemberWork(memberName, dailyEntry.startTime, { onlyStartedBefore: true });
                             if (r.ended > 0) {
                                 console.warn(`[외출 복귀 보호막] ${memberName}: 외출 전부터 진행 중이던 ${r.ended}건을 ${dailyEntry.startTime}로 정리`, r.summaries);

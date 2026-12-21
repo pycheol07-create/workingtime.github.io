@@ -1,15 +1,17 @@
 // === js/lib/return-scan.js — 교환반품 스캔(return-scan.html, 2026-12-14) 순수 함수 ===
-// 입고·불량은 따로 하는 일이 아니라 순서의 차이라(사용자 요청) 한 화면에서 위 [입고]/[불량] 으로 골라 쓴다.
+// 입고·불량은 따로 하는 일이 아니라 순서의 차이라(사용자 요청) 한 화면에서 쓴다(2026-12-14 [입고]/[불량] 칸 → 2026-12-21 입고 하나).
 //   모드 정하기: 주소 ?mode= > 이 기기에 마지막으로 고른 것(localStorage 'returnScan.mode') > 입고.
 //   옛 주소(return-intake.html·return-defect.html)는 이동 전용 — 주소 뒤(?·#)를 그대로 두고 mode 만 붙인다(?emu=1 시험 주소가 깨지지 않게).
+//   2026-12-21 입고·불량 합치기: [불량] 칸을 없앴다 — 입고에서 상품을 찍으면 바로 정상/불량 사유를 고른다. 모드는 입고 하나.
+//   옛 주소 ?mode=defect·기기에 남은 저장값 'defect' 는 입고로 연다(isMode 가 아니라 기본값).
 // 시험 tests/return-scan.test.js.
 
-export const MODES = Object.freeze(['intake', 'defect']);
+export const MODES = Object.freeze(['intake']);
 export const DEFAULT_MODE = 'intake';
 export const MODE_KEY = 'returnScan.mode';
 export const MODE_LABEL = Object.freeze({ intake: '입고', defect: '불량' });
 export const PAGE_FILE = 'return-scan.html';
-export const LEGACY_PAGES = Object.freeze({ 'return-intake.html': 'intake', 'return-defect.html': 'defect' });
+export const LEGACY_PAGES = Object.freeze({ 'return-intake.html': 'intake', 'return-defect.html': 'intake' });   // 옛 불량 주소도 입고로(2026-12-21)
 
 export const isMode = (m) => MODES.includes(m);
 
@@ -69,6 +71,6 @@ export function reloadAsk(state) {
     const lose = [s.dirty || s.busy ? '입고 작성 중인 건이 사라집니다.' : '',
         s.up ? '입고 사진이 아직 올라가는 중입니다 — 새로고침하면 그 사진은 저장되지 않습니다(기록은 저장됨).' : ''].filter(Boolean);
     return lose.length
-        ? `${lose.join('\n')} 그래도 새로고침할까요?\n(취소를 누르면 그대로 두고 [입고] 칸에서 먼저 마칠 수 있습니다.)`
+        ? `${lose.join('\n')} 그래도 새로고침할까요?\n(취소를 누르면 그대로 두고 먼저 마칠 수 있습니다.)`
         : '';
 }

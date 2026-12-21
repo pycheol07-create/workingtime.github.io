@@ -4,7 +4,7 @@
 //   · 화면이 꺼지면 카메라를 바로 놓고, 켜지면 새로 연다(잠깐 실패하면 두 번 더). 화면 신호 없이 끊긴 것은 2초마다 보고 새로 연다.
 //   · 끝내 안 되면 onOff 로 알린다 — 부르는 화면은 단추를 [스캔] 으로 되돌려 사람이 다시 누를 수 있게 한다(검은 화면으로 두지 않는다).
 //   · 켤 때마다 reader 안에 새 칸을 만든다 — 늦게 끝난 옛 카메라 정리(clear 는 칸을 통째로 비운다)가 새 화면을 지우지 않게.
-//   쓰는 곳: scan.html · js/return-intake.js · js/return-defect.js · js/supplies-io.js · js/inspection-media.js
+//   쓰는 곳: scan.html · js/return-intake.js · js/supplies-io.js · js/inspection-media.js
 //   시험: tests/camera-session.test.js · tools/scanner-wake-check.py
 
 export const WAKE_MS = 300;                 // 화면이 켜진 뒤 여는 때까지(바로 열면 아직 카메라를 안 준다)

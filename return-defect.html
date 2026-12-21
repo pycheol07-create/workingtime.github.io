@@ -5,15 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>교환반품 스캔으로 이동</title>
     <!-- 옛 주소(교환반품 불량) — 2026-12-14 교환반품 스캔(return-scan.html) 한 화면으로 합쳤다. 즐겨찾기·홈 화면 바로가기가 깨지지 않게 옮겨 준다.
-         주소 뒤(?…·#…)는 그대로 두고 mode=defect 만 붙인다(js/lib/return-scan.js legacyTarget — ?emu=1 시험 주소도 그대로). 기록(뒤로 가기)에 남기지 않음(location.replace).
+         2026-12-21 입고·불량 합치기 — [불량] 칸이 없어져 입고(mode=intake)로 옮긴다(불량 사유는 입고에서 상품을 찍으면 바로 고른다).
+         주소 뒤(?…·#…)는 그대로 두고 mode=intake 만 붙인다(js/lib/return-scan.js legacyTarget — ?emu=1 시험 주소도 그대로). 기록(뒤로 가기)에 남기지 않음(location.replace).
          메뉴의 새 페이지 목록에는 안 나온다(js/menu-catalog.js HIDDEN_MENU_PAGES). -->
-    <noscript><meta http-equiv="refresh" content="0; url=return-scan.html?mode=defect"></noscript>
+    <noscript><meta http-equiv="refresh" content="0; url=return-scan.html?mode=intake"></noscript>
     <script type="module">
-        import { legacyTarget } from './js/lib/return-scan.js?v=41468e3c3249-10bd1e9b';
-        location.replace(legacyTarget('defect', location.search, location.hash));
+        import { legacyTarget } from './js/lib/return-scan.js?v=abd3d51ee402-6081e2c0';
+        location.replace(legacyTarget('intake', location.search, location.hash));
     </script>
 </head>
 <body>
-    <p style="font-family: sans-serif; padding: 40px 16px; text-align: center;">교환반품 스캔 화면으로 옮겨 갑니다… <a href="return-scan.html?mode=defect">바로 가기</a></p>
+    <p style="font-family: sans-serif; padding: 40px 16px; text-align: center;">교환반품 스캔 화면으로 옮겨 갑니다… <a href="return-scan.html?mode=intake">바로 가기</a></p>
 </body>
 </html>

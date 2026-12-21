@@ -4,9 +4,14 @@
 //         · 수선별(2026-12-11 — 수선가능·수선불가, 옛 줄은 '미기록').
 //   엑셀 '기록' 시트 = 날짜 + 하루치 엑셀과 같은 9열(exportAoa — 앞 8열은 지금 불량파일, 끝 '수선') — 지금 쓰는 불량파일에 붙여 넣을 수 있게.
 // 기록한 사람(email·by)은 화면·엑셀 어디에도 내지 않는다. 거래처는 supOf 가 준 공급처 코드(AA9999 모양)만.
-import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf } from './return-defect.js?v=dfd950859cfa-92cb7e2c';
+// 송장번호·보내는분(2026-12-21 입고·불량 합치기): 입고 건 연결 줄(p)이면 화면이 건 문서에서 읽어 줄에 wb·sender 를 붙인다
+//   (옛 줄 = 빈칸, 건 문서가 없음(90일 만료·삭제) = '-'). 계산은 여기, 읽기는 js/ui-history-returns.js.
+import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf } from './return-defect.js?v=ff3355ae6eed-bbbeca0d';
+import { fmtWaybill } from './return-intake.js?v=13ab2c496783-c61b094a';
 
 const str = (v) => (v == null ? '' : String(v));
+/** 줄의 송장번호 칸 — 숫자 12자리면 '0000-0000-0000', '-'(건 문서 없음)·빈칸은 그대로 */
+export const wbCell = (r) => { const w = str(r && r.wb); return w && w !== '-' ? fmtWaybill(w) : w; };
 
 export const RANGES = Object.freeze([7, 30, 90, 180]);
 export const DEFAULT_RANGE = 30;
@@ -79,16 +84,20 @@ export function groupRows(rows, by) {
 export function matchSearch(r, q) {
     const t = str(q).toLowerCase().replace(/\s+/g, '');
     if (!t) return true;
-    return [r.code, r.name, r.option, r.box, r.reasonLabel, r.memo, repairLabel(r.repair), fixLabel(r)].some(v => str(v).toLowerCase().replace(/\s+/g, '').includes(t));
+    if ([r.code, r.name, r.option, r.box, r.reasonLabel, r.memo, repairLabel(r.repair), fixLabel(r), r.sender].some(v => str(v).toLowerCase().replace(/\s+/g, '').includes(t))) return true;
+    // 송장번호 — 하이픈·공백 없이 숫자로도, 0000-0000 처럼 하이픈을 넣어도
+    const d = t.replace(/-/g, '');
+    return /^\d{3,}$/.test(d) && /^\d{12}$/.test(str(r.wb)) && str(r.wb).includes(d);
 }
 
-/** 엑셀 '기록' 시트 — ['날짜', ...EXPORT_HEAD]. supOf(code) → 공급처 코드(아니면 null — 거래처 빈칸). AA9999 모양만 넣는다 */
+/** 엑셀 '기록' 시트 — ['날짜', ...EXPORT_HEAD, '수선 진행', '송장번호', '보내는분']. supOf(code) → 공급처 코드(아니면 null — 거래처 빈칸). AA9999 모양만 넣는다 */
 export function periodAoa(rows, supOf = null) {
-    const out = [['날짜', ...EXPORT_HEAD, '수선 진행']];   // 끝 '수선 진행'은 이력 엑셀만(하루치 엑셀 9열은 그대로)
+    // 끝 '수선 진행'·'송장번호'·'보내는분'은 이력 엑셀만(앞 날짜 + 9열은 지금 불량파일 그대로 — 2026-12-21 송장 두 열은 맨 끝에)
+    const out = [['날짜', ...EXPORT_HEAD, '수선 진행', '송장번호', '보내는분']];
     for (const r of periodRows(rows)) {
         let sup = '';
         if (typeof supOf === 'function') { const s = str(supOf(r.code)).trim(); if (SUP_CODE_RE.test(s)) sup = s; }
-        out.push([r.date, clsLabel(r.cls), sup, r.name, optionCell(r.option), r.code, r.qty, r.box, detailText(r), repairLabel(r.repair), fixLabel(r)]);
+        out.push([r.date, clsLabel(r.cls), sup, r.name, optionCell(r.option), r.code, r.qty, r.box, detailText(r), repairLabel(r.repair), fixLabel(r), wbCell(r), str(r.sender)]);
     }
     return out;
 }
@@ -129,6 +138,8 @@ export const LIST_COLS = Object.freeze([
     { k: 'detail', label: '상세 사유' },
     { k: 'repair', label: '수선' },
     { k: 'fix', label: '수선 진행' },
+    { k: 'wb', label: '송장번호' },      // 2026-12-21 — 입고 건 연결 줄만(옛 줄 빈칸, 건 문서 없음 '-')
+    { k: 'sender', label: '보내는분' },
 ].map(Object.freeze));
 const COL_KEYS = new Set(LIST_COLS.map(c => c.k));
 /** 줄의 그 열 값(화면에 보이는 글자, 수량은 숫자) */
@@ -144,6 +155,8 @@ export function cellOf(r, k) {
         case 'detail': return detailText(r);
         case 'repair': return repairLabel(r.repair);
         case 'fix': return fixLabel(r);
+        case 'wb': return wbCell(r);
+        case 'sender': return str(r.sender);
         default: return '';
     }
 }

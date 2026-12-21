@@ -7,16 +7,19 @@
 //     수선 여부(2026-12-11 2단계): 상세 목록 끝 '수선' 열 · 묶음표 수선가능·수선불가 수 · 요약 카드 '수선불가' · 묶기 '수선별'. 옛 기록은 빈칸('미기록').
 //   엑셀: '기록'(날짜 + 하루치 엑셀과 같은 9열 — 끝 '수선') + 묶음 시트 6개. 거래처 = 관리자가 PC 에서 받을 때만 공급처 코드(js/return-defect-sup.js).
 //   권한: 화면은 data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
+//   송장번호·보내는분(2026-12-21 입고·불량 합치기): 입고 건 연결 줄(p)만 — 기록을 읽은 뒤 그 건 문서(ReturnParcels)를 30개씩 읽어 붙인다(attachParcels).
+//     옛 줄은 빈칸, 건 문서가 없으면(90일 만료·지움) '-'. 건 문서를 못 읽어도 기록은 그대로 보인다(두 칸만 빈칸). 엑셀 끝 두 열·상세 목록 끝 두 열.
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE, FIX } from './lib/return-defect.js?v=dfd950859cfa-92cb7e2c';
+import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc, updateDoc, serverTimestamp, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE, FIX } from './lib/return-defect.js?v=ff3355ae6eed-bbbeca0d';
 import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange,
-    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol } from './lib/return-defect-stats.js?v=b21789303e7d-cb55360f';
+    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol, wbCell } from './lib/return-defect-stats.js?v=53e0a904b1ce-f2ae5955';
+import { normWaybill } from './lib/return-intake.js?v=13ab2c496783-c61b094a';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
-import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
+import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=301796affb7d-052a8e25';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 
 const LIST_MAX = 500;
@@ -69,7 +72,38 @@ async function fetchRows(p, force) {
     const snap = await getDocs(q);
     const docs = snap.docs.slice(0, PERIOD_LIMIT);
     const rows = docs.map(d => rowOf(d.id, d.data())).filter(Boolean);
+    await attachParcels(rows);
     return { key, rows, truncated: snap.size > PERIOD_LIMIT };
+}
+const PARCEL_IN_MAX = 30;   // where(documentId(), 'in') 한 번에 30개까지
+const PARCEL_LANES = 5;     // 30개 묶음을 동시에 이만큼까지(2026-12-21 리뷰 — 차례로 읽으면 긴 기간에서 느림)
+/** 입고 건 연결 줄(p)에 송장번호·보내는분 붙이기 — 화면에 나오는 줄(수량 > 0)만 읽는다. 건 문서 없음 '-', 못 읽으면 빈칸 그대로 */
+async function attachParcels(rows) {
+    const want = rows.filter(r => r.p && Number(r.qty) > 0);
+    const ids = [...new Set(want.map(r => r.p))];
+    if (!ids.length) return;
+    const parts = [];
+    for (let i = 0; i < ids.length; i += PARCEL_IN_MAX) parts.push(ids.slice(i, i + PARCEL_IN_MAX));
+    const found = new Map();
+    try {
+        let next = 0;
+        const lane = async () => {
+            while (next < parts.length) {
+                const part = parts[next++];
+                const snap = await getDocs(query(collection(State.db, 'ReturnParcels'), where(documentId(), 'in', part)));
+                snap.docs.forEach(d => { const x = d.data() || {}; found.set(d.id, { wb: normWaybill(x.wb), sender: String(x.sender || '') }); });
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(PARCEL_LANES, parts.length) }, lane));
+    } catch (e) {
+        console.warn('[교환반품 이력] 송장 건 읽기 실패:', e && e.code ? e.code : e);
+        return;   // 송장번호·보내는분만 빈칸
+    }
+    for (const r of want) {
+        const f = found.get(r.p);
+        r.wb = f ? (f.wb || '-') : '-';
+        r.sender = f ? (f.sender || '-') : '-';
+    }
 }
 let loading = false;
 
@@ -138,6 +172,7 @@ function listHtml(rows) {
         ${td(esc(r.code))}${td(n(r.qty), 'text-right font-bold')}${td(esc(r.box))}${td(esc(detailText(r)))}
         ${td(esc(repairLabel(r.repair)), r.repair === 'no' ? 'text-red-600 font-bold' : '')}
         ${fixCell(r)}
+        ${td(esc(wbCell(r)), 'tabular-nums')}${td(esc(r.sender || ''))}
     </tr>`).join('');
     const more = list.length > LIST_MAX ? `<div class="text-xs text-gray-500 mt-1">앞 ${n(LIST_MAX)}줄만 보입니다(전체 ${n(list.length)}줄은 엑셀로 받으세요).</div>` : '';
     const empty = (search || filterOn()) ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 기록이 없습니다.';
@@ -202,7 +237,7 @@ export async function renderReturnsHistory(container, { force = false } = {}) {
             <div class="flex flex-wrap items-center gap-2 mb-2">
                 <h4 class="text-sm font-bold text-gray-700">기록 <span id="rdh-count" class="text-xs font-normal text-gray-500">${n(list.count)}줄</span></h4>
                 <button id="rdh-fclear" type="button" ${filterOn() || lsort ? '' : 'hidden'} class="text-xs bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-2 rounded min-h-[36px]">필터·정렬 지우기</button>
-                <input id="rdh-search" type="search" value="${esc(search)}" placeholder="상품코드·상품명·옵션·박스·사유·메모·수선" autocomplete="off"
+                <input id="rdh-search" type="search" value="${esc(search)}" placeholder="상품코드·상품명·옵션·박스·사유·메모·수선·송장번호" autocomplete="off"
                        class="text-sm border border-gray-300 rounded px-2 min-h-[40px] bg-white flex-1 min-w-[12rem] md:max-w-sm" aria-label="기록 찾기">
                 ${histIsAdmin() ? delBtnHtml(list.shownIds) : ''}
             </div>
@@ -402,12 +437,13 @@ export async function downloadReturnsExcel() {
         } else if (histIsAdmin()) note = ' — 거래처(공급처 코드)는 PC 에서 받을 때만 채웁니다';
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet(periodAoa(rows, supOf));
-        ws['!cols'] = [11, 10, 10, 34, 24, 12, 6, 10, 24, 9, 9].map(w => ({ wch: w }));
+        ws['!cols'] = [11, 10, 10, 34, 24, 12, 6, 10, 24, 9, 9, 16, 10].map(w => ({ wch: w }));
         XLSX.utils.book_append_sheet(wb, ws, '기록');
         BYS.forEach(([k, l]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(groupAoa(groupRows(rows, k), k)), l));
         const [f, t] = cache.key.split('|');
         XLSX.writeFile(wb, periodFileName(f, t));
-        showToast(`교환반품 이력 엑셀을 받았습니다${note}.`);
+        const hasWb = periodRows(rows).some(r => r.wb && r.wb !== '-');
+        showToast(`교환반품 이력 엑셀을 받았습니다${note}.${hasWb ? ' 송장번호·보내는분이 들어 있습니다 — 회사 밖으로 보내지 마세요.' : ''}`);
     } catch (e) {
         console.error('[교환반품 이력] 엑셀 실패:', e && (e.code || e.message));
         showToast('엑셀을 만들지 못했습니다. 다시 눌러 주세요.', true);

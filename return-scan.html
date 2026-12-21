@@ -7,28 +7,21 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#2563eb">
     <title>교환반품 스캔</title>
-    <!-- 교환반품 스캔(2026-12-14) — 입고·불량은 따로 하는 일이 아니라 순서 차이라(사용자 요청) 한 화면에서 위 [입고]/[불량] 으로 골라 쓴다.
-         두 칸의 본문은 옛 return-intake.html·return-defect.html 그대로(id 같음 — js/return-intake.js·js/return-defect.js 가 그대로 쓴다).
-         모드 고르기·모듈 불러오기는 js/return-scan.js(처음 고른 모드만 불러오고 다른 모드는 처음 고를 때). 옛 두 주소는 이 화면으로 옮겨 준다.
-         입고: ReturnParcels(송장 해시 문서·가린 보내는분 · 글자 인식은 폰 안에서만, 송장·반품서 사진은 그 건과 함께 비공개 저장 — js/return-photos.js, 2026-12-16) · 불량: ReturnDefects(수량 increment)·ReturnDefectSettings.
-         권한 dash.defect(보기·받기) · dash.defectEdit(기록) — 두 모드 같은 기능. -->
+    <!-- 교환반품 스캔(2026-12-14 한 화면 · 2026-12-21 입고·불량 합침) — 입고에서 상품을 고르면 바로 사유(정상 / 불량 사유 → 수선 여부)를 고른다(사용자 결정).
+         옛 [불량] 칸은 없앴다(옛 ReturnDefects 기록은 데이터 관리 '교환반품 이력'에 그대로). 본문은 옛 return-intake.html 그대로(id 같음 — js/return-intake.js),
+         사유 패널·관리자 사유 목록은 js/return-reason.js. 모듈 불러오기·실패 안내는 js/return-scan.js. 옛 두 주소는 이 화면으로 옮겨 준다.
+         ReturnParcels(송장 해시 문서·가린 보내는분 · 글자 인식은 폰 안에서만, 송장·반품서 사진은 그 건과 함께 비공개 저장 — js/return-photos.js, 2026-12-16)
+         · 불량 줄은 저장 때 ReturnDefects 건 연결 줄(p)로 같이 · 사유 목록 ReturnDefectSettings.
+         권한 dash.defect(보기·받기) · dash.defectEdit(기록). -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/return-intake.css?v=aaadab581003-6727f756">
+    <link rel="stylesheet" href="css/return-intake.css?v=724a6c904cdd-809d37e0">
     <link rel="stylesheet" href="css/return-defect.css?v=ec3a6b668542-5225ad34">
-    <link rel="stylesheet" href="css/return-scan.css?v=99b8943acba6-a7a78434">
+    <link rel="stylesheet" href="css/return-scan.css?v=8842c2e78078-03f40a34">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
 </head>
 <body data-shell="return-scan">
-    <!-- 모드 고르기 — 입고 칸에 작성 중·읽는 중 표시(불량을 하다 돌아올 때 잊지 않게) -->
-    <div class="rs-top">
-        <nav id="rs-mode" class="d-seg rs-mode" aria-label="교환반품 작업 고르기">
-            <button type="button" class="d-seg-btn" data-mode="intake" aria-pressed="false">입고 <span id="rs-intake-state" class="rs-state" hidden></span></button>
-            <button type="button" class="d-seg-btn" data-mode="defect" aria-pressed="false">불량</button>
-        </nav>
-    </div>
-
-    <!-- 입고(옛 return-intake.html 본문) -->
+    <!-- 입고(옛 return-intake.html 본문) + 사유 고르기 -->
     <div id="rs-pane-intake" class="rs-pane" hidden>
         <div id="rs-fail-intake" class="rs-fail" role="alert" hidden>
             <span id="rs-fail-text-intake">연결 필요 — 입고 화면을 불러오지 못했습니다. 다시 누르세요.</span>
@@ -110,7 +103,41 @@
                 </div>
                 <p id="ri-find-msg" class="ri-msg" role="status" aria-live="polite" hidden></p>
                 <div id="ri-cands" class="ri-cands" hidden></div>
+                <!-- 사유 고르기(2026-12-21, js/return-reason.js) — 상품을 고르거나 줄의 [사유 고르기]를 누르면 열린다. [정상] 또는 사유 → 수선 여부를 눌러야 줄이 들어감.
+                     커서는 위 상품 칸에 그대로(스캐너 Enter 가 단추를 누르지 않게). 단추 모양은 css/return-defect.css(rd-) 그대로 -->
+                <div id="ri-pick" class="rd-card ri-pick" role="group" aria-labelledby="ri-pick-title" hidden>
+                    <div id="ri-pick-title" class="ri-pick-title">사유를 고르세요</div>
+                    <div class="rd-card-name" id="ri-pick-name"></div>
+                    <div class="rd-card-sub t-2" id="ri-pick-sub"></div>
+                    <div id="ri-pick-n-row" class="ri-row ri-pick-n" hidden>
+                        <label for="ri-pick-n" class="ri-label">몇 개</label>
+                        <input id="ri-pick-n" class="ri-input" type="number" inputmode="numeric" min="1" max="999" step="1">
+                    </div>
+                    <div class="rd-small t-2" id="ri-pick-hint">정상이면 [정상], 불량이면 사유 → 수선 여부를 누르세요.</div>
+                    <div id="ri-reasons" class="rd-reasons"></div>
+                    <div id="ri-ask" class="rd-ask" role="group" aria-labelledby="ri-ask-title" hidden>
+                        <div id="ri-ask-title" class="rd-ask-title"></div>
+                        <div class="rd-ask-row">
+                            <button type="button" class="rd-ask-btn ok" data-repair="ok">수선가능</button>
+                            <button type="button" class="rd-ask-btn no" data-repair="no">수선불가</button>
+                        </div>
+                        <button type="button" id="ri-ask-back" class="d-btn d-btn-sm rd-ask-cancel">사유 다시</button>
+                    </div>
+                    <p id="ri-pick-msg" class="ri-msg" role="alert" hidden></p>
+                    <!-- 분류(불량 줄만) — 로케이션관리 공급처로 자동, 못 정했을 때만 꼭 고른다 -->
+                    <div class="ri-cls-row">
+                        <span id="ri-cls-msg" class="rd-small t-2"></span>
+                        <button type="button" id="ri-cls-change" class="d-btn d-btn-sm" hidden>바꾸기</button>
+                    </div>
+                    <nav id="ri-cls" class="d-seg rd-seg" aria-label="분류" hidden>
+                        <button type="button" class="d-seg-btn" data-cls="ddm" aria-pressed="false">동대문</button>
+                        <button type="button" class="d-seg-btn" data-cls="make" aria-pressed="false">제작(폐기)</button>
+                    </nav>
+                    <input id="ri-memo" class="rd-input rd-memo" type="text" maxlength="60" autocomplete="off" placeholder="불량 메모(선택 — 예: 주머니 구멍) · 기타는 필수" aria-label="불량 메모">
+                    <div class="ri-row ri-pick-foot"><button type="button" id="ri-pick-cancel" class="d-btn d-btn-sm">취소 — 넣지 않음</button></div>
+                </div>
                 <ul id="ri-items" class="ri-items"></ul>
+                <button type="button" id="ri-all-normal" class="d-btn ri-all-normal" hidden>남은 줄 모두 정상</button>
 
                 <!-- 저장할 사진(2026-12-16) — 송장 1장(다시 찍으면 바뀜)·반품서 3장까지, 화면 메모리에만 있다가 저장 때 올린다 -->
                 <div id="ri-shots" hidden>
@@ -164,6 +191,24 @@
                 <input type="file" id="ri-add-file" accept="image/*" capture="environment" hidden>
             </section>
 
+            <!-- 사유 목록(관리자) — 맨 아래(퀵메뉴 여백은 css/return-scan.css) -->
+            <section id="ri-admin" class="d-card ri-pad" aria-labelledby="ri-admin-title" hidden>
+                <div class="ri-row-head">
+                    <h2 id="ri-admin-title" class="ri-h">사유 목록 (관리자)</h2>
+                    <div class="ri-grow"></div>
+                    <button type="button" id="ri-admin-toggle" class="d-btn d-btn-sm" aria-expanded="false">펼치기</button>
+                </div>
+                <div id="ri-admin-body" hidden>
+                    <p class="ri-small t-2">이름을 바꾸거나 끌 수 있습니다(지우지 않음 — 옛 기록의 사유가 남게). 30개까지. [정상]은 목록과 상관없이 늘 맨 앞에 있습니다.</p>
+                    <ul id="ri-admin-list" class="rd-admin-list"></ul>
+                    <div class="ri-row">
+                        <button type="button" id="ri-admin-add" class="d-btn">사유 추가</button>
+                        <div class="ri-grow"></div>
+                        <button type="button" id="ri-admin-save" class="d-btn d-btn-primary">저장</button>
+                    </div>
+                    <p id="ri-admin-msg" class="ri-small" role="status" aria-live="polite"></p>
+                </div>
+            </section>
         </main>
 
         <!-- 사진 크게 보기(2026-12-16) — 열 때만 원본을 받는다. 사진을 누르면 맞춤 ↔ 원래 크기, ESC 는 js/modal-esc.js(data-esc-modal) -->
@@ -179,112 +224,9 @@
         </div>
     </div>
 
-    <!-- 불량(옛 return-defect.html 본문) -->
-    <div id="rs-pane-defect" class="rs-pane" hidden>
-        <div id="rs-fail-defect" class="rs-fail" role="alert" hidden>
-            <span id="rs-fail-text-defect">연결 필요 — 불량 화면을 불러오지 못했습니다. 다시 누르세요.</span>
-            <button type="button" id="rs-retry-defect" class="d-btn d-btn-sm">다시 누르기</button>
-            <button type="button" id="rs-reload-defect" class="d-btn d-btn-sm d-btn-primary" hidden>새로고침</button>
-        </div>
-        <div id="rd-loading" class="rd-loading">불러오는 중…</div>
-
-        <div id="rd-gate" class="rd-wrap" hidden>
-            <div class="d-card rd-pad rd-center">
-                <b>로그인이 필요합니다</b>
-                <p class="t-2">메인 앱(업무관리)에서 먼저 로그인한 뒤 이 페이지를 열어 주세요.</p>
-            </div>
-        </div>
-
-        <main id="rd-main" class="rd-wrap" hidden>
-            <!-- 작업 머리 — 박스번호는 바꿀 때까지 유지(이 기기에 기억). 분류는 상품마다(로케이션관리 공급처로 자동, 2026-12-11) -->
-            <section class="d-card rd-pad rd-head" aria-label="박스번호">
-                <div class="rd-box-row">
-                    <label for="rd-box" class="rd-label">박스번호</label>
-                    <input id="rd-box" class="rd-input rd-box" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
-                           maxlength="20" placeholder="예: 10-4" enterkeyhint="done">
-                    <button type="button" id="rd-scan" class="d-btn" aria-pressed="false" title="휴대폰 카메라로 바코드 읽기">스캔</button>
-                </div>
-                <p id="rd-head-msg" class="rd-small t-2"></p>
-            </section>
-
-            <div id="rd-error" class="rd-alert risk" role="alert" hidden></div>
-
-            <div id="rd-reader-wrap" class="rd-reader-wrap" hidden>
-                <div id="rd-reader" class="rd-reader"></div>
-                <p class="rd-small t-2">상품 라벨의 바코드를 네모 안에 비추세요.</p>
-            </div>
-
-            <!-- 상품 찾기 — 카메라·USB 스캐너·직접 입력(Enter) -->
-            <section class="d-card rd-pad" aria-labelledby="rd-find-title">
-                <h2 id="rd-find-title" class="rd-h">상품</h2>
-                <input id="rd-search" class="rd-input" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"
-                       placeholder="바코드 · 상품코드(S…) · 상품명 — Enter" aria-label="상품 찾기">
-                <p id="rd-find-msg" class="rd-msg" role="status" aria-live="polite" hidden></p>
-                <div id="rd-cands" class="rd-cands" hidden></div>
-
-                <div id="rd-card" class="rd-card" hidden>
-                    <div class="rd-card-name" id="rd-card-name"></div>
-                    <div class="rd-card-sub t-2" id="rd-card-sub"></div>
-                    <nav id="rd-cls" class="d-seg rd-seg" aria-label="분류">
-                        <button type="button" class="d-seg-btn" data-cls="ddm" aria-pressed="false">동대문</button>
-                        <button type="button" class="d-seg-btn" data-cls="make" aria-pressed="false">제작(폐기)</button>
-                    </nav>
-                    <p id="rd-cls-msg" class="rd-small t-2"></p>
-                    <div class="rd-small t-2" id="rd-reason-hint">사유 → 수선 여부를 누르면 1개 기록됩니다.</div>
-                    <div id="rd-reasons" class="rd-reasons"></div>
-                    <!-- 수선 여부 묻기(2026-12-11) — 사유를 누르면 그 자리에서 바뀐다(모달 없음). 둘 중 하나를 눌러야 1개 기록 -->
-                    <div id="rd-ask" class="rd-ask" role="group" aria-labelledby="rd-ask-title" hidden>
-                        <div id="rd-ask-title" class="rd-ask-title"></div>
-                        <div class="rd-ask-row">
-                            <button type="button" class="rd-ask-btn ok" data-repair="ok">수선가능</button>
-                            <button type="button" class="rd-ask-btn no" data-repair="no">수선불가</button>
-                        </div>
-                        <button type="button" id="rd-ask-cancel" class="d-btn d-btn-sm rd-ask-cancel">취소</button>
-                    </div>
-                    <input id="rd-memo" class="rd-input rd-memo" type="text" maxlength="60" autocomplete="off" placeholder="메모(선택 — 예: 주머니 구멍) · 기타는 필수" aria-label="메모">
-                </div>
-            </section>
-
-            <div id="rd-result" class="rd-result" role="status" aria-live="polite" hidden></div>
-
-            <!-- 오늘 기록 — 같은 날짜 실시간(다른 사람 기록 포함). 처음엔 접혀 있다(2026-12-21) — 합계 한 줄만, 제목을 누르면 펼침 -->
-            <section class="d-card rd-pad" aria-labelledby="rd-list-title">
-                <div class="rd-row-head">
-                    <h2 id="rd-list-title" class="rd-h"><button type="button" id="rd-list-fold" class="rd-fold" aria-expanded="false" aria-controls="rd-list">오늘 기록</button></h2>
-                    <div class="rd-grow"></div>
-                    <nav id="rd-scope" class="d-seg" aria-label="보기 범위" hidden>
-                        <button type="button" class="d-seg-btn is-on" data-scope="box" aria-pressed="true">이 박스</button>
-                        <button type="button" class="d-seg-btn" data-scope="all" aria-pressed="false">전체</button>
-                    </nav>
-                </div>
-                <div id="rd-sum" class="rd-small t-2"></div>
-                <ul id="rd-list" class="rd-list" hidden></ul>
-            </section>
-
-            <!-- 사유 목록(관리자) -->
-            <section id="rd-admin" class="d-card rd-pad" aria-labelledby="rd-admin-title" hidden>
-                <div class="rd-row-head">
-                    <h2 id="rd-admin-title" class="rd-h">사유 목록 (관리자)</h2>
-                    <div class="rd-grow"></div>
-                    <button type="button" id="rd-admin-toggle" class="d-btn d-btn-sm" aria-expanded="false">펼치기</button>
-                </div>
-                <div id="rd-admin-body" hidden>
-                    <p class="rd-small t-2">이름을 바꾸거나 끌 수 있습니다(지우지 않음 — 옛 기록의 사유가 남게). 30개까지.</p>
-                    <ul id="rd-admin-list" class="rd-admin-list"></ul>
-                    <div class="rd-box-row">
-                        <button type="button" id="rd-admin-add" class="d-btn">사유 추가</button>
-                        <div class="rd-grow"></div>
-                        <button type="button" id="rd-admin-save" class="d-btn d-btn-primary">저장</button>
-                    </div>
-                    <p id="rd-admin-msg" class="rd-small" role="status" aria-live="polite"></p>
-                </div>
-            </section>
-        </main>
-    </div>
-
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/return-scan.js?v=36ed789d5868-bcb35885"></script>
+    <script type="module" src="js/return-scan.js?v=2c8ffa54ae89-d7715645"></script>
     <script type="module" src="js/page-gate.js?v=4be0db334cf3-61542127" data-perm-page="dash.defect"></script>
     <script type="module" src="js/app-shell.js?v=8d788a62a3b9-ea848efb"></script>
 </body>
