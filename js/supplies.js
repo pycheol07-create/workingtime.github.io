@@ -25,7 +25,7 @@
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { escapeHtml as esc, showConfirm, showAlert, showPrompt } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc, showConfirm, showAlert, showPrompt } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { onPerm, canFeature, guardClicks, denyNotice } from './feature-gate.js?v=10c412e6c8bb-cda21766';
 import { kstDateTime } from './lib/kst-time.js?v=1f1e277244a9-6fe98384';
 import { checkStockAdjust } from './lib/supplies-stock-check.js?v=bece1017afad-45058477';

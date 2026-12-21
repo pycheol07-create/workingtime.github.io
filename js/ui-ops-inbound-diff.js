@@ -8,7 +8,7 @@
 // ⚠️ 공급처는 코드만, 저장자(직원)·저장 시각은 그리지 않는다. 콘솔에 상품·수량을 찍지 않는다. role=dialog·data-act 금지(업무마감봇 선택자).
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { escapeHtml as esc } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
 import { periodBounds, daysIncl } from './lib/ops-supplies.js?v=f5cbd8a554cf-1a2dc6de';
 import { buildInboundDiffReport, IDF_KINDS, INBOUND_DIFF_DENIED, INBOUND_DIFF_MAX_DOCS } from './lib/ops-inbound-diff.js?v=624ad11b88d5-b9e1dbc8';

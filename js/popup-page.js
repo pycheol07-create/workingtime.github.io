@@ -16,7 +16,7 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { whoAmI } from './lib/who-am-i.js?v=bf711220a43d-3b3f1fea';
 import { resolve as resolvePerm, can } from './lib/perm.js?v=098305173981-7ac181cd';
 import { subscribeLeaveSchedule } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
-import { getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
+import { getTodayDateString } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 const KIND = (document.body && document.body.dataset.popup) || '';
 const IN_FRAME = (() => { try { return window.parent !== window; } catch (e) { return true; } })();
@@ -81,9 +81,9 @@ async function mountFragment() {
 async function openLeave(name) {
     const modal = await mountFragment();
     // 이 창에서는 진행 중 업무의 잠금 전체를 맞추지 않는다(내 기록만 읽었다 — app-sync.js 머리말)
-    (await import('./app-sync.js?v=b9bd8f562329-2b6d8a03')).disableLockReconcile();
-    const { setupFormAttendanceListeners } = await import('./listeners-form-attendance.js?v=d296a5f8259d-36cbd1f9');
-    const { renderLeaveTypeModalOptions } = await import('./ui-modals.js?v=0b8e3be6dc4a-57f42e5c');
+    (await import('./app-sync.js?v=912318fe52ad-2b6d8a03')).disableLockReconcile();
+    const { setupFormAttendanceListeners } = await import('./listeners-form-attendance.js?v=bd4f4923bc66-36cbd1f9');
+    const { renderLeaveTypeModalOptions } = await import('./ui-modals.js?v=d22748204128-57f42e5c');
     setupFormAttendanceListeners();
 
     // 닫기 — X·[닫기](.modal-close-btn, 대시보드는 listeners-modals.js 공통 닫기)·바깥 누르기. Esc 는 js/modal-esc.js 가 [닫기]를 누른다

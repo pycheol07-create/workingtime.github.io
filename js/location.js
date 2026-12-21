@@ -1,7 +1,7 @@
 import { initializeFirebase, loadAppConfig } from './config.js?v=f37aaf429f84-7da08469';
 import { getFirestore, doc, setDoc, getDoc, getDocFromServer, collection, onSnapshot, writeBatch, getDocs, query, where, documentId, deleteField, serverTimestamp, waitForPendingWrites, terminate } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { escapeHtml as escAttr, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as escAttr, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { cleanRaw, isCostCol, isDroppedHeader, supplierCodeOf } from './lib/sensitive-cols.js?v=e134acbb436b-50d4f3cd';
 import { multiLocGroups, reserveLocIds, normLocId } from './lib/multi-loc.js?v=eaa90e2a913d-3eb38b15';
 import { moreOf, moreKey, moreHasEz, pushPrev, expandRows, downloadOrder, fitZone, collapseMore } from './lib/loc-multi.js?v=532bf1100f52-102e46ce';   // 한 자리 여러 상품(more, 2026-12-03)
@@ -12,19 +12,19 @@ import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { menuConfigOf } from './lib/perm.js?v=098305173981-7ac181cd';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
-import { initRefillCard } from './refill-card.js?v=f527d66f2ffa-4912a80e';
-import { initLocRecCard } from './locrec-card.js?v=1537804acc59-ae2556ac';
-import { getLocRecStore, peekLocRecStore } from './locrec-store.js?v=d4434f50bb45-bd971fd0';   // 오늘 변경 추천 예정 자리·최근 [처리함] 이동(엑셀 경고)
-import { initRebuildBar } from './rebuild-bar.js?v=f9f48d48265d-5c8233b1';
-import { mountRouteSlot } from './locrec-route-card.js?v=8bbc4acbb6d6-3f4fe9bc';
+import { initRefillCard } from './refill-card.js?v=f9d2d701236f-4912a80e';
+import { initLocRecCard } from './locrec-card.js?v=cc1870835bba-ae2556ac';
+import { getLocRecStore, peekLocRecStore } from './locrec-store.js?v=0ac2f74d0e2f-bd971fd0';   // 오늘 변경 추천 예정 자리·최근 [처리함] 이동(엑셀 경고)
+import { initRebuildBar } from './rebuild-bar.js?v=94b4ac437c7a-5c8233b1';
+import { mountRouteSlot } from './locrec-route-card.js?v=cef3e056e06b-3f4fe9bc';
 import { whenPerm, onPerm, canFeature } from './feature-gate.js?v=10c412e6c8bb-cda21766';   // 권한 개편 5단계 — 카드는 권한이 확인된 뒤에만 시작
-import { mountBusyBanner, createUploadStatus } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
+import { mountBusyBanner, createUploadStatus } from './busy-banner.js?v=14bea228e9d8-b37af02e';
 import { uploadBlockText } from './lib/busy-view.js?v=659be9925d1c-88862baa';
 import { uploadStockView, ezStockView, stockSrcOf, countAuto, autoBadge } from './lib/ez-stock-view.js?v=e00def1b1135-64e359e0';
 import { INCOMING_WAIT_MAX_MS, SHEET_REQ_DAILY_MAX, incomingReadAt, requestServerMs, judgeIncomingSnap, createRunGuard, guardedRun, once, waitTimeoutText } from './lib/incoming-wait.js?v=47c3cd807778-95e00b98';
 import { angleSizeOf, SERVER_DEFAULTS, makeRankers, isEtcLocObj } from './lib/loc-recommend.js?v=60b22762664e-0b6248e6';
 import { comboOf, isExcludedSlot, slotDigits, parseCards } from './lib/loc-cards.js?v=436e88b31445-bac5ec02';   // 자리 → 'A-1' 조합(카드 이름·제외 조합 같은 규칙)
-import { initLocSetPanel } from './locset-panel.js?v=68a6735c57c9-5ab2991f';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
+import { initLocSetPanel } from './locset-panel.js?v=e10568c63af8-5ab2991f';   // 환경설정 '추천·채우기' 탭(변경 추천 설정·채우기 설정)
 // 변경 추천 [처리함]이 옮긴 자리의 하루 표시(locRecMove)·오늘 재고 올리기 전 충돌 경고 — 계획·판정은 js/lib/locrec-apply.js
 import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesignatedEmpty } from './lib/locrec-apply.js?v=22769af8df27-7d023de8';
 import { dayKey as kstDayKey } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';

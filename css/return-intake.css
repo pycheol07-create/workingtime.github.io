@@ -78,6 +78,7 @@ body { margin: 0; }
 .ri-result { border-radius: var(--r-sm); padding: 10px 14px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .ri-result.ok { background: var(--c-ok-soft); color: var(--c-ok-text); }
 .ri-result.bad { background: var(--c-risk-soft); color: var(--c-risk-text); }
+.ri-result.info { background: var(--c-surface-2); color: var(--c-text-2); }
 
 .ri-list { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; }
 .ri-group { border: 1px solid var(--c-line); border-radius: var(--r-sm); overflow: hidden; }
@@ -138,8 +139,14 @@ body { margin: 0; }
 .ri-big-img { display: block; max-width: 100%; max-height: 100%; margin: auto; cursor: zoom-in; }
 .ri-big-body.is-full .ri-big-img { flex: none; max-width: none; max-height: none; cursor: zoom-out; }
 .ri-big-msg { margin: auto; padding: 20px; font-size: 14px; text-align: center; }
-.ri-exp-warn { color: var(--c-warn-text); font-weight: 600; }
-.ri-exp-row { flex-wrap: wrap; }
-.ri-exp-row > .ri-input { flex: 1 1 150px; }
+/* 오늘 기록 접기(2026-12-21) — 제목 단추, 처음엔 접힘 */
+.ri-fold { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0; border: 0; background: transparent;
+    font: inherit; font-weight: 700; color: inherit; cursor: pointer; }
+.ri-fold::before { content: ''; width: 0; height: 0; border-left: 7px solid currentColor; border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent; transition: transform .15s; }
+.ri-fold[aria-expanded="true"]::before { transform: rotate(90deg); }
+.ri-fold:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--c-accent-soft); border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .ri-fold::before { transition: none; } }
+.ri-list-date[hidden], #ri-list-body[hidden] { display: none !important; }
 .ri-swap { margin-top: 8px; }
 .ri-ph-more { flex: none; min-width: 36px; min-height: 36px; padding: 0; }

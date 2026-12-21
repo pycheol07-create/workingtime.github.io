@@ -15,9 +15,9 @@ import { can } from './lib/perm.js?v=098305173981-7ac181cd';
 const planEditOk = () => can(State.appState && State.appState.perm, 'data.planEdit');
 const needPlanEdit = () => { if (!planEditOk()) throw Object.assign(new Error('운영 계획 편집 권한이 없습니다(보기만 할 수 있습니다)'), { code: 'permission-denied' }); };
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { periodSpeeds } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
-import { monthlySummaryOf, needRebuild, finishedMonths, monthDates, sameSummary, MONTHLY_SCHEMA } from './lib/plan-monthly.js?v=f871b9986ade-df8a0c8a';
-import { getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';
+import { periodSpeeds } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
+import { monthlySummaryOf, needRebuild, finishedMonths, monthDates, sameSummary, MONTHLY_SCHEMA } from './lib/plan-monthly.js?v=cf5af6674134-df8a0c8a';
+import { getTodayDateString } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 export const MONTHLY_COL = 'OpsMonthly';
 const CACHE_KEY = 'opsMonthlyCache';

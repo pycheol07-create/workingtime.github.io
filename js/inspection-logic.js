@@ -1,15 +1,15 @@
 // === js/inspection-logic.js ===
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { updateDailyData } from './app-data.js?v=9a8d4e266c76-c4996a74';
-import { showToast, getCurrentTime, getTodayDateString, escapeHtml, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { updateDailyData } from './app-data.js?v=f41d65f1efc2-c4996a74';
+import { showToast, getCurrentTime, getTodayDateString, escapeHtml, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { doc, getDoc, setDoc, updateDoc, arrayUnion, serverTimestamp, increment, runTransaction, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // 분리된 모듈 가져오기
-import { clearImageState, setExistingPhoto, resolvePhotosForSave, isPhotoBusy, bumpPhotoEpoch, setPhotoLocked } from './inspection-media.js?v=ad3c24685438-dbe75b51';
-import { syncInspSegments, syncBrushedField } from './inspection-segments.js?v=3497cc160acf-fc1be8ff';
+import { clearImageState, setExistingPhoto, resolvePhotosForSave, isPhotoBusy, bumpPhotoEpoch, setPhotoLocked } from './inspection-media.js?v=6ce509eecb21-dbe75b51';
+import { syncInspSegments, syncBrushedField } from './inspection-segments.js?v=d1fb1b3484e1-fc1be8ff';
 import { moveDoneItems } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { openManualAdd } from './inspection-manual.js?v=ad3c24685438-6555fd07';   // [조회]에서 리스트에 없는 상품 → 개별 추가 창(2026-11-17)
+import { openManualAdd } from './inspection-manual.js?v=6ce509eecb21-6555fd07';   // [조회]에서 리스트에 없는 상품 → 개별 추가 창(2026-11-17)
 import { historyId } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { loadFor as loadSupNames, supNameOf, supNamesMeta } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 대기 새창·상세 칩. 못 읽으면 빈칸
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
@@ -18,7 +18,7 @@ import {
     logIdentity, upsertLog, findLogForItem, addDefectSummary, defectSummaryOf, uniqueInboundCount,
     applyDoneToList, applyDoneByKey, todoCardHtml, doneCardHtml, itemKey, relocateIndex, pickKey, isPicked, pickProgress, windowOrder, WINDOW_SORTS, windowSortOf,
     withPhotos
-} from './lib/insp-flow.js?v=1f0a47374a58-40844998';
+} from './lib/insp-flow.js?v=342a8405ea14-40844998';
 
 // 상태 변수
 export let todayInspectionList = [];
@@ -1479,5 +1479,5 @@ export const clearTodayList = async () => {
     renderTodayInspectionList();
 };
 
-export { toggleScanner, handleImageSelect, clearImageState, handleManualImageSelect, clearManualImageState } from './inspection-media.js?v=ad3c24685438-dbe75b51';
-export { loadAllInspectionHistory, loadInspectionLogs, prepareEditInspectionLog, updateInspectionLog, deleteInspectionLog, deleteProductHistory, savePreInspectionNote } from './inspection-editor.js?v=ad3c24685438-a6083ed1';
+export { toggleScanner, handleImageSelect, clearImageState, handleManualImageSelect, clearManualImageState } from './inspection-media.js?v=6ce509eecb21-dbe75b51';
+export { loadAllInspectionHistory, loadInspectionLogs, prepareEditInspectionLog, updateInspectionLog, deleteInspectionLog, deleteProductHistory, savePreInspectionNote } from './inspection-editor.js?v=6ce509eecb21-a6083ed1';

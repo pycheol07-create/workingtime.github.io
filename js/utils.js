@@ -186,8 +186,9 @@ const nativeDialogsForTest = () => {
 // opts.backdrop === false 면 바깥 클릭으로 닫히지 않는다(두 단추가 모두 '실행' 이라 바깥 클릭=취소가 위험한 창 — 예: 메모 충돌).
 // Esc·Enter 는 문서 capture 단계에서 먼저 받아 아래 창의 키 처리로 넘기지 않는다(2026-11-26 — 확인창만 닫히고 아래 창은 그대로).
 // z-index 2147483646 — 브라우저 기본 창처럼 맨 위(로딩 덮개 999999·권한 가림막·상단바 알림 패널보다 위, 에뮬레이터 띠 아래).
+// opts.enterOk === false: Enter does nothing and focus goes to the dialog box, not a button -- a barcode scanner Enter must not press OK before a person reads it (2026-12-21 return-scan box check).
 export const showConfirm = (message, opts = {}) => {
-    const { title = '확인', okText = '확인', cancelText = '취소', danger = false, backdrop = true } = opts;
+    const { title = '확인', okText = '확인', cancelText = '취소', danger = false, backdrop = true, enterOk = true } = opts;
     if (nativeDialogsForTest()) return Promise.resolve(window.confirm(testDialogText(message, opts.title)));
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     return new Promise((resolve) => {
@@ -198,7 +199,7 @@ export const showConfirm = (message, opts = {}) => {
         // D안: 주 버튼 = 주색 채움, 위험 = 흰 바탕 + 장미 테두리 (다크 미대응 — 인라인 스타일)
         const okStyle = danger ? 'border:1px solid #C9808A;background:#fff;color:#A0525C;' : 'border:1px solid #2F62C9;background:#2F62C9;color:#fff;';
         ov.innerHTML = `
-            <div role="dialog" aria-modal="true" style="background:#fff;border-radius:18px;max-width:380px;width:100%;box-shadow:0 8px 24px rgba(30,40,60,.12);overflow:hidden;font-family:inherit;">
+            <div role="dialog" aria-modal="true" tabindex="-1" style="outline:none;background:#fff;border-radius:18px;max-width:380px;width:100%;box-shadow:0 8px 24px rgba(30,40,60,.12);overflow:hidden;font-family:inherit;">
               <div style="padding:20px 20px 8px;font-weight:700;font-size:16px;color:#23272E;">${esc(title)}</div>
               <div style="padding:0 20px 18px;font-size:14px;color:#646B75;line-height:1.55;white-space:pre-line;">${esc(message)}</div>
               <div style="display:flex;gap:8px;padding:12px 16px;background:#F7F8FA;border-top:1px solid #E6E8EC;justify-content:flex-end;">
@@ -212,6 +213,7 @@ export const showConfirm = (message, opts = {}) => {
         const onKey = (e) => {
             if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(false); }
             // Enter = 확인 — 단, 초점이 [취소] 단추에 있으면 그 단추대로(취소)
+            else if (e.key === 'Enter' && !enterOk) { e.preventDefault(); e.stopImmediatePropagation(); }   // scanner Enter: ignore
             else if (e.key === 'Enter' && !danger) { const onCancel = e.target && e.target.closest && e.target.closest('[data-act="cancel"]'); e.preventDefault(); e.stopImmediatePropagation(); done(!onCancel); }
         };
         ov.addEventListener('click', (e) => {
@@ -221,7 +223,7 @@ export const showConfirm = (message, opts = {}) => {
         });
         document.addEventListener('keydown', onKey, true);
         document.body.appendChild(ov);
-        const firstFocus = ov.querySelector(danger ? '[data-act="cancel"]' : '[data-act="ok"]');
+        const firstFocus = ov.querySelector(!enterOk ? '[role="dialog"]' : danger ? '[data-act="cancel"]' : '[data-act="ok"]');
         if (firstFocus) firstFocus.focus();
     });
 };

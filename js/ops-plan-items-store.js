@@ -10,7 +10,7 @@ import { can } from './lib/perm.js?v=098305173981-7ac181cd';
 // 운영 계획 편집 권한(data.planEdit, 권한 개편 2 — 2026-11-30). 관리자도 관리자 제한으로 끌 수 있다. 없으면 저장하지 않는다(서버 규칙과 같은 모양으로 던짐)
 const planEditOk = () => can(State.appState && State.appState.perm, 'data.planEdit');
 const needPlanEdit = () => { if (!planEditOk()) throw Object.assign(new Error('운영 계획 편집 권한이 없습니다(보기만 할 수 있습니다)'), { code: 'permission-denied' }); };
-import { itemFromDraft, applyChange, logEntriesOf } from './lib/plan-items.js?v=37da54e23085-5e89930a';
+import { itemFromDraft, applyChange, logEntriesOf } from './lib/plan-items.js?v=161798143213-5e89930a';
 
 export const ITEMS_COL = 'OpsPlanItems';
 const myEmail = () => String((State.auth && State.auth.currentUser && State.auth.currentUser.email) || '').toLowerCase();

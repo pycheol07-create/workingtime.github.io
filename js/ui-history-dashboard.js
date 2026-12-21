@@ -1,13 +1,13 @@
 // === js/ui-history-dashboard.js ===
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { analyzeUnitCost } from './ui-history-reports-logic.js?v=69bb009c1b52-28b3f058';
-import { buildMemberHourlyWageMap, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
+import { analyzeUnitCost } from './ui-history-reports-logic.js?v=033af0ed9072-28b3f058';
+import { buildMemberHourlyWageMap, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { revenueTotalOf, orderCountTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { TASK, tName, isTLike } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { attendedMembers } from './attendance-stats.js?v=5c598c396464-15815b0d';
-import { wageMapOf, partSummary as opsPartSummary, unitCost as opsUnitCost, rollingBaselineOf } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
+import { attendedMembers } from './attendance-stats.js?v=7df6aefcb096-15815b0d';
+import { wageMapOf, partSummary as opsPartSummary, unitCost as opsUnitCost, rollingBaselineOf } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 
 let dashboardChartInstance = null;
 
@@ -275,7 +275,7 @@ export function renderDashboardTab(filteredData, appConfig) {
     // 📍 마일스톤 위젯 (lazy import, 비동기 — 실패해도 메인 렌더에는 영향 없음)
     const milestoneWidget = document.getElementById('dashboard-milestones-widget');
     if (milestoneWidget) {
-        import('./ui-history-milestones.js?v=3f328c8df4af-46809d0d').then(mod => {
+        import('./ui-history-milestones.js?v=3f34dde8e613-46809d0d').then(mod => {
             mod.renderMilestonesInsightWidget(milestoneWidget);
         }).catch(e => console.warn('milestones widget load failed:', e));
     }

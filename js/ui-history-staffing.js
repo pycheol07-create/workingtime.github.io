@@ -1,9 +1,9 @@
 // === js/ui-history-staffing.js ===
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=b9bd8f562329-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=b9bd8f562329-05c81804';
-import { getTodayDateString, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { staffing as opsStaffing, periodSpeeds, lastDayIdOf } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
+import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=912318fe52ad-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=912318fe52ad-05c81804';
+import { getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { staffing as opsStaffing, periodSpeeds, lastDayIdOf } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';

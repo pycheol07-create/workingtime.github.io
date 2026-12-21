@@ -18,7 +18,8 @@
 //     사람이 ±·✕ 로 고친 줄은 반품서를 다시 찍어도 덮지 않는다. 반품서 줄에 같은 코드 바코드를 찍으면 수량은 그대로(확인만). 읽는 동안 저장 막음.
 //     인식 도구는 [라벨 찍기]를 처음 누를 때 받는다(화면을 열 때 미리 받지 않음).
 //   기기에 남기는 것은 박스번호뿐(localStorage 'returnIntake.box') — 송장·이름·사진은 남기지 않는다. 인식 글자는 콘솔에도 찍지 않는다.
-//   엑셀: 그날 건을 한 번 읽어 ExcelJS(누를 때만 받음)로 만든다. 앞 8열 뒤에 송장·반품서 사진 열(엑셀용 사본 _x) — 못 받은 사진은 칸에 적고 파일은 만든다.
+//   엑셀 받기는 2026-12-21 사용자 요청으로 이 화면에서 뺐다(lib exportAoa·exportPhotoPlan 등은 남김). 사진의 엑셀용 사본(_x)은 아직 그대로 올린다.
+//   오늘 기록은 처음엔 접혀 있다(합계 한 줄만, 제목을 누르면 펼침 — setListOpen).
 //   오늘 목록: 오늘(한국 날짜) 문서를 onSnapshot, 박스별 묶음. 기록 권한이면 같은 날 건을 [수정](송장·날짜는 못 바꿈), 관리자는 [지우기](사진 → 문서).
 //     날짜 칸으로 지난 날짜를 고르면 그날 문서를 한 번만 읽어 보여 준다(view). 오늘 구독은 중복 확인에 쓰므로 계속 둔다.
 //   상품 찾기: js/return-defect.js 와 같은 방식(상품 DB ProductCatalog — products-store loadCatalog + lib/insp-manual findCandidates·quickPick).
@@ -27,7 +28,7 @@
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
@@ -35,11 +36,11 @@ import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c
 import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, guessOrig, pickWaybill, parseSender, parseSenderEx, SENDER_WEAK, normSender, typedSender, nameFromLine, nameFromTap, parseSlipLines, mergeSlip, applySlip,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs, EDIT_HOURS,
-    groupByBox, dayTotals, itemText, exportAoa, exportFileName, ITEMS_MAX,
-    PHOTO_KINDS, PHOTO_MAX, SHOT_SLIP_MAX, addShot, photosOf, photoAddable, photoTiles, wbSwapped,
-    EXPORT_WIDTHS, PIC_COL_WIDTH, PIC_PAD, PIC_FAIL_TEXT, exportPhotoPlan, placePhotos, jpegSize, fetchAll
-} from './lib/return-intake.js?v=239ad7f9259e-1ae72d26';
-import { makeShot, onQueue, enqueue, retryAll, queueState, pendingOf, clearLost, clearQueue, holdQueue, releaseQueue, dropQueued, thumbUrl, thumbNow, clearThumbs, fullUrl, xlsxBytes, deletePhotos } from './return-photos.js?v=c4030b6f915c-1d22c0f4';
+    groupByBox, dayTotals, itemText, ITEMS_MAX,
+    PHOTO_KINDS, PHOTO_MAX, SHOT_SLIP_MAX, addShot, photosOf, photoAddable, photoTiles, wbSwapped
+} from './lib/return-intake.js?v=48ddc2c28000-1ae72d26';
+import { boxGate } from './lib/return-defect.js?v=dfd950859cfa-92cb7e2c';
+import { makeShot, onQueue, enqueue, retryAll, queueState, pendingOf, clearLost, clearQueue, holdQueue, releaseQueue, dropQueued, thumbUrl, thumbNow, clearThumbs, fullUrl, deletePhotos } from './return-photos.js?v=d3ec8e604a5f-1d22c0f4';
 import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
 import { labelRoi, subArea, senderLines, lineScaleLong, wordLines, medianLineH, viewToArea, LINE_PAD, inkLines, lineRank } from './lib/ocr-layout.js?v=a92ed1a111bd-f3aecb3a';
 import { preloadRec, waitRec, recEnabled, recReady, readRecLine, stopRec, recStored, recDiag, recMB, REC_WAIT_MS, REC_LINE_WAIT_MS } from './paddle-engine.js?v=d35781916595-23ff6baa';
@@ -78,6 +79,9 @@ const uidNow = () => (auth.currentUser ? auth.currentUser.uid : '');   // 사진
 
 let me = { email: '', name: '' };
 let rows = [];             // 오늘 건(parcelRowOf)
+// 같은 박스번호를 오늘 다른 사람이 쓰고 있으면 묻는다(2026-12-21 — 막지는 않음, 나눠 하는 박스일 수 있어서). 오늘 구독(rows)만 본다 — 더 읽지 않음
+const askBox = boxGate({ rows: () => rows, me: () => me.email, date: () => watchDate || kstDate(), kind: 'intake',
+    confirm: (msg) => showConfirm(msg, { title: '박스번호 확인', okText: '같은 박스 맞음', cancelText: '박스번호 바꾸기', enterOk: false }) });
 let watchDate = '';
 let view = null;           // 지난 날짜 보기 { date, rows, msg } — null 이면 오늘
 const listRows = () => (view ? view.rows : rows);   // 지금 보이는 목록
@@ -174,19 +178,29 @@ const buzz = (p = 40) => { try { if (navigator.vibrate) navigator.vibrate(p); } 
 
 // ───────── 박스 ─────────
 const curBox = () => normBox($('ri-box').value);
-function commitBox() {
+// ask = Enter 로 정했을 때만 겹침을 묻는다 — 칸을 벗어날 때(change)는 묻지 않는다: 바로 [이 건 저장]을 누르면 그 탭 사이에 창이 끼어 저장 탭이 사라져서(12/21 리뷰). 저장 전에 다시 본다
+function commitBox(ask = false) {
     const raw = $('ri-box').value;
     const b = normBox(raw);
     if (b) { $('ri-box').value = b; lsSet(BOX_KEY, b); }
     renderHead(raw && !b ? '박스번호는 영문·숫자·하이픈 20자까지입니다(예: 10-4).' : '');
     renderSave();
+    if (ask && b && canEdit()) checkBox(b);
 }
+/** 박스 칸을 정했을 때 — 다른 사람이 쓰는 박스면 묻고, [박스번호 바꾸기]면 칸으로 돌려보낸다 */
+async function checkBox(b) {
+    if (await askBox(b)) return;
+    if (curBox() !== b) return;   // 그 사이 이미 바꿈
+    renderHead('다른 사람이 쓰는 박스입니다 — 박스번호를 바꿔 주세요.');
+    focusBox();
+}
+function focusBox() { const el = $('ri-box'); try { el.focus(); el.select(); } catch (_) { /* 표시만 */ } }
 function renderHead(warn = '') {
     const box = curBox();
     $('ri-box').classList.toggle('empty', !box);
     let msg = warn;
     if (!msg) {
-        if (currentPerm() && !canEdit()) msg = '보기 권한만 있습니다 — 오늘 기록 보기·엑셀 받기만 할 수 있습니다.';
+        if (currentPerm() && !canEdit()) msg = '보기 권한만 있습니다 — 오늘 기록 보기만 할 수 있습니다.';
         else msg = !box ? '박스번호를 먼저 적어 주세요.' : `${box} 박스 — 바꿀 때까지 이대로 저장됩니다.`;
     }
     $('ri-head-msg').textContent = msg;
@@ -1093,6 +1107,15 @@ async function save() {
     if (saving || ocrBusy || !editOk('dash.defectEdit')) return;
     if (!isOnline()) { renderSave(); showResult('bad', '<b>연결 필요</b> — 인터넷이 연결되면 다시 눌러 주세요.'); return; }
     const editing = cur.editing;
+    if (!editing) {   // 다른 사람이 오늘 같은 박스에 넣었으면 저장 전에 한 번 묻는다(박스 칸을 화면을 열 때 기억값으로 채웠으면 여기서 처음 묻게 된다)
+        const box0 = curBox();
+        if (box0 && !(await askBox(box0))) {
+            showResult('info', '저장하지 않았습니다 — 위 박스번호를 바꾼 뒤 다시 눌러 주세요.');
+            focusBox();
+            return;
+        }
+        if (saving || ocrBusy || cur.editing || curBox() !== box0) return;   // 묻는 사이 바뀜 — 다시 누르게
+    }
     // 앞 건 사진이 이 건에 붙기 전에 한 번 묻는다 — '송장번호가 바뀌었습니다' 안내를 그냥 지나쳤거나, 마지막 라벨에서 번호를 못 읽었는데 칸에 앞 번호가 남아 있음
     const swapped = editing ? '' : swapWhat();
     if (swapped || (!editing && cur.wbAsk && cur.shots.some(s => s.kind === 'l'))) {
@@ -1266,11 +1289,22 @@ async function setViewDate(date) {
     }
     renderList();
 }
+// 오늘 기록 접기(2026-12-21 사용자 요청) — 화면을 열 때마다 접힘(기기에 기억하지 않음). 접혀 있어도 합계 한 줄(ri-sum)은 보인다.
+//   접힌 동안 목록 안 작은 사진은 화면에 안 보이므로 받지 않는다(watchThumbs). 펼칠 때 다시 그린다.
+let listOpen = false;
+function setListOpen(on) {
+    listOpen = !!on;
+    $('ri-list-fold').setAttribute('aria-expanded', listOpen ? 'true' : 'false');
+    $('ri-list-body').hidden = !listOpen;
+    if (!listOpen && view) { $('ri-list-date').value = kstDate(); setViewDate(''); }   // 접을 때 지난 날짜를 보던 중이면 오늘로
+    renderList();
+}
 function renderListHead() {
     const el = $('ri-list-date');
     if (!el) return;   // 옛 화면 파일
-    $('ri-list-title').textContent = view ? '지난 기록' : '오늘 기록';
-    $('ri-list-today').hidden = !view;
+    $('ri-list-fold').textContent = view ? '지난 기록' : '오늘 기록';
+    el.hidden = !listOpen;
+    $('ri-list-today').hidden = !view || !listOpen;
     el.max = kstDate();
     if (document.activeElement !== el) el.value = view ? view.date : kstDate();   // 날짜를 고르는 중에는 건드리지 않는다
 }
@@ -1375,105 +1409,6 @@ function renderList() {
     watchThumbs();
 }
 
-// ───────── 엑셀 받기 ─────────
-// 그림을 넣어야 해서 ExcelJS(2026-12-16 — SheetJS 무료판은 그림을 못 넣는다)
-const XL_URL = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
-const XL_SRI = 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';   // js/ship.js 와 같은 판
-const XL_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const PX_EMU = 9525;        // 엑셀 그림 자리 단위(1px)
-let xlP = null;
-function loadExcelJS() {
-    if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
-    if (xlP) return xlP;
-    xlP = new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = XL_URL; s.integrity = XL_SRI; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer';
-        s.onload = () => (window.ExcelJS ? resolve(window.ExcelJS) : reject(new Error('ExcelJS 없음')));
-        s.onerror = () => { xlP = null; s.remove(); reject(new Error('ExcelJS 를 불러오지 못함')); };
-        document.head.appendChild(s);
-    });
-    return xlP;
-}
-/** 엑셀에 넣을 사진 받기 → { out: [{ bytes, w, h } | null(못 받음)], stopped } — 연달아 실패하면 나머지는 그만둔다(lib fetchAll) */
-const fetchPics = (pics, uid, onProg) => fetchAll(pics, async (p) => {
-    try {
-        const bytes = await xlsxBytes(p.id, p.name);
-        const size = jpegSize(bytes);
-        return size ? { bytes, ...size } : null;
-    } catch (e) { console.warn('[교환반품 입고] 엑셀 사진 받기 실패:', e && (e.code || e.message)); throw e; }
-}, { skipErr: (e) => !!e && e.code === 'storage/object-not-found', alive: () => uid === uidNow(), onProg });
-/** 표 + 사진 → xlsx 바이트 */
-async function buildXlsx(ExcelJS, aoa, plan, got, placed) {
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('Sheet1');
-    ws.columns = [...EXPORT_WIDTHS, ...plan.head.map(() => PIC_COL_WIDTH)].map(w => ({ width: w + 0.83203125 }));   // 글자 수 + 칸 여백(옛 파일과 같은 폭)
-    ws.addRow([...aoa[0], ...plan.head]);
-    for (const r of aoa.slice(1)) {
-        const row = ws.addRow(r.map(v => (v === '' ? null : v)));
-        row.getCell(3).numFmt = '@';   // 송장번호(C열)는 글자 칸 — 엑셀이 숫자·날짜로 바꾸지 않게
-    }
-    for (const [r, pt] of placed.heights) {
-        const row = ws.getRow(r + 1);
-        row.height = pt;
-        row.eachCell((c) => { c.alignment = { vertical: 'middle' }; });
-    }
-    for (const x of placed.fails) ws.getCell(x.row + 1, x.col + 1).value = PIC_FAIL_TEXT;
-    for (const x of placed.images) {
-        ws.addImage(wb.addImage({ buffer: got[x.i].bytes, extension: 'jpeg' }), {
-            tl: { nativeCol: x.col, nativeColOff: PIC_PAD * PX_EMU, nativeRow: x.row, nativeRowOff: PIC_PAD * PX_EMU },
-            ext: { width: x.w, height: x.h }, editAs: 'oneCell'   // 셀을 따라 움직인다
-        });
-    }
-    return wb.xlsx.writeBuffer();
-}
-function downloadXlsx(buf, name) {
-    const url = URL.createObjectURL(new Blob([buf], { type: XL_TYPE }));
-    const a = document.createElement('a');
-    a.href = url; a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
-let exporting = false;
-const setExpButtons = (dis) => { $('ri-exp').disabled = dis; if ($('ri-exp-plain')) $('ri-exp-plain').disabled = dis; };
-/** photos = false 면 표만(앞 8열) — [사진 없이 받기] */
-async function exportDay(photos = true) {
-    if (exporting) return;
-    const msg = $('ri-exp-msg');
-    const date = $('ri-exp-date').value;
-    if (!DATE_RE.test(date)) { msg.textContent = '날짜를 골라 주세요.'; return; }
-    const uid = uidNow();
-    exporting = true;
-    setExpButtons(true);
-    msg.textContent = '받는 중…';
-    try {
-        const snap = await withTimeout(getDocs(query(collection(db, COL), where('date', '==', date))), SAVE_MS, '목록 읽기');   // 답이 안 오면 단추가 잠긴 채 멈춘다
-        if (snap.metadata.fromCache) throw new Error('서버 답 없음');   // 연결이 없으면 이 기기 사본만 온다 — 빠진 엑셀·'기록 없음'으로 오해하지 않게
-        const list = snap.docs.map(d => parcelRowOf(d.id, d.data())).filter(Boolean);
-        if (!list.length) { msg.textContent = `${date} 기록이 없습니다.`; return; }
-        const waiting = !photos ? 0 : list.reduce((n, r) => n + pendingOf(r.id).length, 0);   // 이 기기에서 아직 안 올라간 사진
-        const aoa = exportAoa(list), plan = photos ? exportPhotoPlan(list) : { head: [], pics: [] }, total = plan.pics.length;
-        const ExcelJS = await withTimeout(loadExcelJS(), 30000, '엑셀 도구 받기');
-        if (total) msg.textContent = `사진 받는 중 0/${total}`;
-        const { out: got, stopped } = await fetchPics(plan.pics, uid, (n) => { msg.textContent = `사진 받는 중 ${n}/${total}`; });
-        msg.textContent = '엑셀 만드는 중…';
-        const placed = placePhotos(plan.pics, got);
-        const buf = await buildXlsx(ExcelJS, aoa, plan, got, placed);
-        if (uid !== uidNow()) { msg.textContent = ''; return; }   // 그 사이 로그아웃·계정 바뀜 — 파일을 남기지 않는다
-        downloadXlsx(buf, exportFileName(date));
-        const t = dayTotals(list);
-        msg.textContent = `${date} — ${t.parcels}건 · ${aoa.length - 1}줄(상품 ${t.qty}개)${photos ? ` · 사진 ${placed.images.length}장` : ' · 사진 없이'} 받았습니다.`
-            + (stopped ? ' 연결이 불안정해 남은 사진은 받지 않았습니다.' : '')
-            + (placed.fails.length ? ` 사진 ${placed.fails.length}장은 받지 못해 칸에 '${PIC_FAIL_TEXT}'으로 적었습니다 — 연결을 확인한 뒤 다시 받아 주세요.` : '')
-            + (waiting ? ` 이 기기에서 아직 안 올라간 사진 ${waiting}장은 빠졌습니다 — 다 올라간 뒤 다시 받아 주세요.` : '');
-    } catch (e) {
-        console.warn('[교환반품 입고] 엑셀 받기 실패:', e && (e.code || e.message));
-        msg.textContent = e && e.code === 'permission-denied' ? '기록을 볼 권한이 없습니다.' : '받지 못했습니다 — 연결을 확인한 뒤 다시 눌러 주세요.';
-    } finally {
-        exporting = false;
-        setExpButtons(false);
-    }
-}
-
 // ───────── 카메라 바코드 스캔(html5-qrcode — js/return-defect.js 와 같은 판·SRI, 누를 때 받음) ─────────
 const QR_LIB_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js';
 const QR_LIB_SRI = 'sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+';
@@ -1544,8 +1479,8 @@ function renderPerm() {
 // ───────── 이벤트 ─────────
 function wire() {
     $('ri-box').value = normBox(lsGet(BOX_KEY));
-    $('ri-box').addEventListener('change', commitBox);
-    $('ri-box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitBox(); $('ri-box').blur(); } });
+    $('ri-box').addEventListener('change', () => commitBox());
+    $('ri-box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitBox(true); $('ri-box').blur(); } });
     $('ri-box').addEventListener('input', () => { renderHead(); renderSave(); });
     $('ri-shot').addEventListener('click', onShot);
     $('ri-slip').addEventListener('click', onSlip);
@@ -1627,9 +1562,7 @@ function wire() {
     $('ri-list-today')?.addEventListener('click', () => { $('ri-list-date').value = kstDate(); setViewDate(''); });   // 날짜 칸에 커서가 있어도 오늘로
     $('ri-big-close')?.addEventListener('click', closeBig);
     $('ri-big-img')?.addEventListener('click', onBigTap);
-    $('ri-exp-date').value = kstDate();
-    $('ri-exp').addEventListener('click', () => exportDay());
-    $('ri-exp-plain')?.addEventListener('click', () => exportDay(false));
+    $('ri-list-fold')?.addEventListener('click', () => setListOpen(!listOpen));
     window.addEventListener('online', renderSave);
     window.addEventListener('offline', renderSave);
     window.addEventListener('online', retryAll);   // 못 올린 사진 다시 — 화면으로 돌아왔을 때도
@@ -1650,7 +1583,6 @@ function wire() {
     // 자정이 지나면 오늘 목록을 새 날짜로(1분마다 날짜만 본다 — 읽기 없음). 고치는 중인 어제 건은 그대로 저장할 수 있다(36시간)
     setInterval(() => {
         if (!unwatch || kstDate() === watchDate) return;
-        if ($('ri-exp-date').value === watchDate) $('ri-exp-date').value = kstDate();   // 직접 고른 날짜는 그대로
         startWatch();
         renderListHead();
     }, 60000);

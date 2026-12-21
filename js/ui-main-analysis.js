@@ -1,8 +1,8 @@
 // === js/ui-main-analysis.js ===
-import { formatDuration, calcElapsedMinutes, getCurrentTime, formatTimeTo24H, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
+import { formatDuration, calcElapsedMinutes, getCurrentTime, formatTimeTo24H, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { systemIdOfName } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
-import { getLeaveDisplayLabel } from './ui-main-utils.js?v=d1171b70045c-e67d1f87';
+import { getLeaveDisplayLabel } from './ui-main-utils.js?v=7349ece8f4a4-e67d1f87';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
 
 export const renderTaskAnalysis = (appState, appConfig) => {

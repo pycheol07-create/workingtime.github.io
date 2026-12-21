@@ -13,7 +13,7 @@ import { PLATFORMS } from './lib/ship-draft.js?v=d0619b86796d-1a6603bd';
 import { createSaver, XLSX_MIME } from './lib/save-file.js?v=bcbfafcc4809-4b712714';
 import { readEdited, finalBytes, FINAL_DIRS } from './lib/ship-final.js?v=ca62fedbb8d6-b3b1913f';
 import { createBaseFolder, downloadBytes } from './lib/final-folder.js?v=15755e4ce5d4-083be114';
-import { showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 export const KEY_DRAFT_DIR = 'draftDir';
 export const KEY_FINAL_BASE = 'finalBaseDir';

@@ -5,13 +5,13 @@
 //   금액 없음(연간 인건비·매출은 js/ui-ops-plan-budget.js — 관리자만). ⚠️ role=dialog·data-act 금지.
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { getRegularMembersForCount } from './utils.js?v=65bb3512764f-e315797c';
+import { getRegularMembersForCount } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { baselineSpeeds, normalizedUtilization, RECENT_SPEED_DAYS } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
-import { buildYearPlan } from './lib/plan-year.js?v=a49cb2837603-de8476b4';
-import { addDaysStr } from './lib/plan-week.js?v=8acad403f736-f2dd7a70';
-import { availableStaffOf } from './ui-history-prediction.js?v=b9bd8f562329-6bc28a33';
-import { esc, n1, card } from './ui-ops-plan-parts.js?v=4172e29df300-895d8afe';
+import { baselineSpeeds, normalizedUtilization, RECENT_SPEED_DAYS } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
+import { buildYearPlan } from './lib/plan-year.js?v=ff862acc52f4-de8476b4';
+import { addDaysStr } from './lib/plan-week.js?v=eba1828fe346-f2dd7a70';
+import { availableStaffOf } from './ui-history-prediction.js?v=912318fe52ad-6bc28a33';
+import { esc, n1, card } from './ui-ops-plan-parts.js?v=b74ca3bdb449-895d8afe';
 
 /** 월 요약 띠 — 몇 달이 있나, 관리자는 [월 요약 다시 만들기](달 고르기) */
 function monthlyBar(monthlies, months, isAdmin) {

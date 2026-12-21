@@ -9,12 +9,12 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { taskNameOf, TASK } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
-import { skillMatrix, levelCounts, busFactor, trainCandidates, redactForOutput, LEVEL_LABEL, LEVEL_RANK, PEOPLE_NOTE } from './lib/plan-skills.js?v=7416db6792ac-166a535f';
-import { draftAssignment, sumAssignCounts } from './lib/plan-assign.js?v=6d71cbb62472-a51dcf00';
-import { staffNamesOf } from './ui-history-prediction.js?v=b9bd8f562329-6bc28a33';
-import { buildOwnerAdvice, adviceForOutput } from './lib/plan-owner-advice.js?v=755a7754882f-7e84deed';
-import { nextWeekRange, offDayOf } from './lib/plan-week.js?v=8acad403f736-f2dd7a70';
-import { esc, n1, fmtDay, card } from './ui-ops-plan-parts.js?v=4172e29df300-895d8afe';
+import { skillMatrix, levelCounts, busFactor, trainCandidates, redactForOutput, LEVEL_LABEL, LEVEL_RANK, PEOPLE_NOTE } from './lib/plan-skills.js?v=a7320a75001a-166a535f';
+import { draftAssignment, sumAssignCounts } from './lib/plan-assign.js?v=11500ef6b39b-a51dcf00';
+import { staffNamesOf } from './ui-history-prediction.js?v=912318fe52ad-6bc28a33';
+import { buildOwnerAdvice, adviceForOutput } from './lib/plan-owner-advice.js?v=875cdd255ede-7e84deed';
+import { nextWeekRange, offDayOf } from './lib/plan-week.js?v=eba1828fe346-f2dd7a70';
+import { esc, n1, fmtDay, card } from './ui-ops-plan-parts.js?v=b74ca3bdb449-895d8afe';
 
 // 숙련도 매트릭스 캐시 — 이력 길이·설정·오늘이 같으면 다시 계산하지 않는다
 let mCache = null;

@@ -8,7 +8,7 @@ import { connectEmulatorsIfEnabled } from './firebase-emulator.js?v=071adc2867a0
 import { setShellContext, goHome, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
 import { menuConfigOf, resolve as resolvePerm, can } from './lib/perm.js?v=098305173981-7ac181cd';
-import { escapeHtml, friendlyFirebaseError, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml, friendlyFirebaseError, showConfirm, showAlert } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { checkAttachment, checkInlineImage, accessFieldsFor, backfillPatchFor, canViewManual as canViewManualFor, mergeManualLists } from './lib/manual-access.js?v=11ac8af27348-8605df04';
 
 let app, db, auth, storage;

@@ -92,3 +92,12 @@ body { margin: 0; }
 .rd-ask-cancel { display: block; margin: 8px auto 0; min-height: 36px; }
 .rd-result.info { background: var(--c-surface-2); color: var(--c-text-2); }
 .rd-item-sub .rno { color: var(--c-risk-text); font-weight: 700; }
+/* 오늘 기록 접기(2026-12-21) — 제목 단추, 처음엔 접힘 */
+.rd-fold { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0; border: 0; background: transparent;
+    font: inherit; font-weight: 700; color: inherit; cursor: pointer; }
+.rd-fold::before { content: ''; width: 0; height: 0; border-left: 7px solid currentColor; border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent; transition: transform .15s; }
+.rd-fold[aria-expanded="true"]::before { transform: rotate(90deg); }
+.rd-fold:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--c-accent-soft); border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .rd-fold::before { transition: none; } }
+#rd-scope[hidden], #rd-list[hidden] { display: none !important; }

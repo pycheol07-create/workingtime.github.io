@@ -1,11 +1,11 @@
 // === js/notice-logic.js ===
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { showToast, getActiveTeamMembers, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast, getActiveTeamMembers, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 
 // 🔥 [신규] 멘션 발송을 위해 알림 함수 가져오기
-import { sendNotification } from './app-notifications.js?v=52490c5f3073-af702167';
+import { sendNotification } from './app-notifications.js?v=0e0ab8ed5d72-af702167';
 
 const createId = () => Date.now().toString(36) + Math.random().toString(36).substr(2);
 

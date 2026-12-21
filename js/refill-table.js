@@ -7,10 +7,10 @@
 // 오버레이 자식 1개 · 첫 자식 .modal-header 라 공통 끌기(js/modal-drag.js)가 붙는다.
 // 공급처상품명 열(2026-11-27): 피킹로케이션 다음 — 창을 처음 열 때 js/sup-names-store.js 로 한 번 받는다(db 를 넘긴 경우만, 실패하면 빈칸).
 //   ⚠️ 칸을 늘리면 휴대폰에서 '누가·언제'를 숨기는 th:nth-child(7) 규칙(location.html · css/refill-modal.css)도 같이 맞춘다.
-import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { loadAll as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';
 import { dayLabel, fmtHM, progress, fmtCount, fixedNote } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
-import { NO_NAME, SHEETS, todayKey } from './refill-store.js?v=19c86fc8c3a0-f7e79867';
+import { NO_NAME, SHEETS, todayKey } from './refill-store.js?v=82b2b684ecdd-f7e79867';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
 
 const TEMPLATE = `

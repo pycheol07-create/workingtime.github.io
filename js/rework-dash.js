@@ -8,7 +8,7 @@ import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase
 import { can } from './lib/perm.js?v=098305173981-7ac181cd';
 import { settingsOf } from './lib/rework.js?v=700b266f344f-6f9e6630';
 import { canonicalTaskName } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
-import { showToast } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 let raw = null;          // 설정 문서 데이터(없으면 null)
 let loaded = false;
@@ -53,7 +53,7 @@ export function isReworkTask(task) {
 export async function openReworkFromDash(opts = {}) {
     if (!reworkAllowed()) { showToast('「상품재작업」 권한이 필요합니다 — 관리자에게 요청하세요.', true); return; }
     try {
-        const m = await import('./rework-logic.js?v=ad3c24685438-5f042b6a');
+        const m = await import('./rework-logic.js?v=6ce509eecb21-5f042b6a');
         m.openRework(opts);
     } catch (e) {
         console.error('[재작업] 창을 열지 못했습니다:', e && e.message);

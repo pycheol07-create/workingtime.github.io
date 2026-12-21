@@ -1,5 +1,5 @@
 // === js/ui-history-reports-utils.js ===
-import { formatDuration, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
+import { formatDuration, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 export const getAsArray = (data) => {
     if (!data) return []; 

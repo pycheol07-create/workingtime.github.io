@@ -12,16 +12,16 @@
 // ⚠️ 원가·공급처 이름은 다루지 않는다. 공급처상품명은 상품 찾기에만 쓰고 저장·표시하지 않는다(업체명이 섞일 수 있다 — CLAUDE.md 3절).
 // ⚠️ 이 창은 index.html·history.html 에 붙는다 — role="dialog"·data-act·end-shift-* 를 쓰지 않는다(업무마감봇 선택자).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { showToast, getTodayDateString, toDateString, escapeHtml, showConfirm, showPrompt } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast, getTodayDateString, toDateString, escapeHtml, showConfirm, showPrompt } from './utils.js?v=a4954994ca3e-a6b412f1';
 import {
     doc, getDoc, getDocs, setDoc, collection, query, where, orderBy, limit as fsLimit, onSnapshot, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { resizeToJpegBlob, uploadInspectionPhoto, startInlineScanner } from './inspection-media.js?v=ad3c24685438-dbe75b51';
+import { resizeToJpegBlob, uploadInspectionPhoto, startInlineScanner } from './inspection-media.js?v=6ce509eecb21-dbe75b51';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { loadAll as loadSupNamesAll } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { parseInspPacks } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
-import { reworkSettings, setReworkSettingsRaw, reworkAllowed, reworkEditAllowed } from './rework-dash.js?v=ad3c24685438-19b79ad6';
+import { reworkSettings, setReworkSettingsRaw, reworkAllowed, reworkEditAllowed } from './rework-dash.js?v=6ce509eecb21-19b79ad6';
 import {
     FOUND, RESP, WORKS, PHOTO_MAX, MEMO_MAX, LOG_ACTIONS, statusLabel,
     choicesOf, respAfterCause, respAutoOf, nextStatus, validate, resultSum, diffForLog, filterRows, sortRows,

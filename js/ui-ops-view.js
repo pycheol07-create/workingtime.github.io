@@ -10,22 +10,22 @@
 // ⚠️ role=dialog·data-act 금지(업무마감봇 선택자). 직원 이름·금액을 콘솔에 찍지 않는다. 모델에는 직원 이름이 없다.
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { escapeHtml, escapeHtml as esc, getTodayDateString } from './utils.js?v=65bb3512764f-e315797c';   // escapeHtml 도 같이(2026-11-12 이스케이프 수정이 이름으로 불러 요약 탭이 깨졌다)
+import { escapeHtml, escapeHtml as esc, getTodayDateString } from './utils.js?v=a4954994ca3e-a6b412f1';   // escapeHtml 도 같이(2026-11-12 이스케이프 수정이 이름으로 불러 요약 탭이 깨졌다)
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { buildOpsModel, opsModelInputs, staffMonthsOf, OPS_VIEW_LEVELS } from './lib/ops-view-model.js?v=e22619625f88-a7c181af';
+import { buildOpsModel, opsModelInputs, staffMonthsOf, OPS_VIEW_LEVELS } from './lib/ops-view-model.js?v=939353bfe7a7-a7c181af';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
-import { renderStaffingOutlook } from './ui-history-staffing.js?v=ce140468813a-929220f5';
-import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=b9bd8f562329-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=b9bd8f562329-05c81804';
-import { renderFillErrorSection, destroyFillErrorCharts } from './ui-history-productivity.js?v=4e7f1fb87ba6-a604e855';
-import { renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly } from './ui-history-reports.js?v=e702c6018dce-9b003c86';
+import { renderStaffingOutlook } from './ui-history-staffing.js?v=459f7d09559d-929220f5';
+import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=912318fe52ad-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=912318fe52ad-05c81804';
+import { renderFillErrorSection, destroyFillErrorCharts } from './ui-history-productivity.js?v=7684d237627b-a604e855';
+import { renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly } from './ui-history-reports.js?v=4e29f28b48f3-9b003c86';
 import { taskListOf } from './lib/task-owner.js?v=82e303e4c972-e73c99c8';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
-import { buildOwnerAdvice, adviceForOutput } from './lib/plan-owner-advice.js?v=755a7754882f-7e84deed';
-import { PEOPLE_NOTE } from './lib/plan-skills.js?v=7416db6792ac-166a535f';
-import { nextWeekAvailable } from './ui-ops-plan-people.js?v=940a08087ac3-808bebb0';
+import { buildOwnerAdvice, adviceForOutput } from './lib/plan-owner-advice.js?v=875cdd255ede-7e84deed';
+import { PEOPLE_NOTE } from './lib/plan-skills.js?v=a7320a75001a-166a535f';
+import { nextWeekAvailable } from './ui-ops-plan-people.js?v=f4121bbeea56-808bebb0';
 
 const $ = (id) => document.getElementById(id);
 
@@ -667,7 +667,7 @@ export function openTaskDetail(task, ctx = null) {
         if (sec) sec.innerHTML = empty('권한이 없습니다. 담당 변화는 리포트 권한이 있어야 보입니다.');
     } else if (task && cache && cache.ownerTasks && !cache.ownerTasks.has(task)) {
         if (sec) sec.innerHTML = empty('이 업무는 담당 변화 대상이 아닙니다(관리자 개별업무 또는 최근 13개월 기록 없음).');
-    } else import('./ui-history-task-owner.js?v=6b4ed680a6e1-b9214ae0').then(mod => {
+    } else import('./ui-history-task-owner.js?v=f2b6febcb366-b9214ae0').then(mod => {
         mod.renderTaskOwnerTab(task ? { task } : {});
     }).catch(err => {
         console.error('taskowner module load failed:', err && err.message);
@@ -758,7 +758,7 @@ function bindOnce() {
             const host = $('ops-milestones-widget');
             if (host && !host.dataset.done) {
                 host.dataset.done = '1';
-                import('./ui-history-milestones.js?v=3f328c8df4af-46809d0d').then(mod => mod.renderMilestonesInsightWidget(host))
+                import('./ui-history-milestones.js?v=3f34dde8e613-46809d0d').then(mod => mod.renderMilestonesInsightWidget(host))
                     .catch(err => { console.warn('milestones widget load failed:', err && err.message); host.innerHTML = empty('마일스톤을 불러오지 못했습니다.'); });
             }
         }

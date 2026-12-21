@@ -9,7 +9,7 @@
 // ⚠️ role=dialog·data-act 금지(업무마감봇 선택자).
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { escapeHtml as esc } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
 import { buildSuppliesReport, periodBounds } from './lib/ops-supplies.js?v=f5cbd8a554cf-1a2dc6de';
 import { kstToday, mdw } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';

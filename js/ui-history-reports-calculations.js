@@ -1,7 +1,7 @@
 // === js/ui-history-reports-calculations.js ===
-import { isWeekday, getTodayDateString, getRegularMembersForCount } from './utils.js?v=65bb3512764f-e315797c';
+import { isWeekday, getTodayDateString, getRegularMembersForCount } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { taskSpeedPerMinute } from './task-throughput.js?v=6c5add29d96b-0d55f842';
-import { getAsArray } from './ui-history-reports-utils.js?v=bcf4e8da6282-b1f81425';
+import { getAsArray } from './ui-history-reports-utils.js?v=002d0e195dc1-b1f81425';
 import { revenueTotalOf, orderCountTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 
 export const calculateReportKPIs = (data, appConfig, wageMap) => {

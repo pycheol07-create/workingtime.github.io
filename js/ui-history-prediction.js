@@ -3,12 +3,12 @@
 //  - renderPredictionTab: 실적 예측 탭 (차트/KPI)
 //  - renderForecastTab: 업무 예상 탭 (시뮬레이션·요약 카드)
 
-import { predictFutureTrends } from './analysis-logic.js?v=57ac82db966c-7bdf1161';
+import { predictFutureTrends } from './analysis-logic.js?v=1cebfc4dbcf2-7bdf1161';
 import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { mibalByArrival, makeArrivalLookup, makeArrivalsLookup } from './lib/mibal-forecast.js?v=60b17128e7b7-2e3b80a2';
 import { parseInspPacks, sampleCardsByArrival } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { inspListCountFor } from './lib/insp-day.js?v=df2594fe0811-d324b1d1';
-import { getSubscribedDate } from './app-sync.js?v=b9bd8f562329-2b6d8a03';
+import { getSubscribedDate } from './app-sync.js?v=912318fe52ad-2b6d8a03';
 import { runDay } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 import { parseRecDay, pickRecDay, recCount, applyLocRecCount, dayKey as recDayKey } from './lib/locrec-view.js?v=0469e72b3b04-fdf32cdb';
 import { LOCREC_TASK } from './lib/feature-catalog.js?v=f5f173cdf67f-ce20960a';
@@ -21,7 +21,7 @@ import { summarizeTransmitChunks, transmitValueFor, transmitNoneFor, lastWorkedD
          parsePickMarks, PICK_MARK_TASKS, PICK_MARK_KEEP_DAYS } from './lib/ship-transmit.js?v=9cea2bde16e8-85383ea2';
 import { setPickMark, PICK_MARKS_PATH } from './pick-mark-store.js?v=6ea634f8913a-a70d2e6b';
 import { can } from './lib/perm.js?v=098305173981-7ac181cd';
-import { histIsAdmin, histAdminOk } from './history-perm.js?v=cc75ffc3a384-de6b3da0';
+import { histIsAdmin, histAdminOk } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
 // 🔒 예정 물량 저장·자동값 되돌리기·계획 확정·확정 취소·확정 계획 지우기 = 관리자만(2026-12-01 — 일반 직원도 data.forecast 로 이 화면에 온다).
 //    업무예상알림 봇은 관리자 계정이라 그대로다. 전날 피킹 표시(data.forecast·ship.edit)는 따로.
 const SIM_ADMIN_BTNS = ['sim-save-btn', 'sim-autofill-btn', 'sim-snapshot-btn'];
@@ -33,22 +33,22 @@ import { precursorOffGate, noneNextStats, noneNextObs, precursorStateOfDay as pr
 import { DELIVERY_CHANNELS, channelScope } from './revenue-channels.js?v=553320652df2-c473a26d';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { saveView } from './view-state.js?v=57add542cb9e-0da8b754';
-import { getTodayDateString, getRegularMembersForCount, showToast, showConfirm, showAlert, getHolidayName, formatHM, getAllTaskKeys, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { groupIncomingRowsByArrival } from './widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
+import { getTodayDateString, getRegularMembersForCount, showToast, showConfirm, showAlert, getHolidayName, formatHM, getAllTaskKeys, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { groupIncomingRowsByArrival } from './widget-incoming-schedule.js?v=81343558f230-237bc1dd';
 import { getIncomingQtyByDateFromCache, getIncomingDetailsByDateFromCache,
-         isIncomingCacheFreshToday } from './widget-incoming-schedule.js?v=98c211d9a608-237bc1dd';
+         isIncomingCacheFreshToday } from './widget-incoming-schedule.js?v=81343558f230-237bc1dd';
 import { getPlannedQuantitiesForDate, getPlannedTimeTasksForDate, getPlannedExcludeMinutesForDate, getPlannedAdminWorkersForDate,
          fetchPlannedData, savePlannedQuantities,
          saveForecastSnapshot, saveForecastSnapshotIfAbsent, deleteForecastSnapshot, fetchForecastSnapshots,
-         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=b9bd8f562329-05c81804';
+         getForecastSnapshotForDate, historyLoadFailed, hasHistoryLoaded, fetchAllHistoryData } from './history-data-manager.js?v=912318fe52ad-05c81804';
 import { decomposeAccuracy, summarizeAccuracyRows, aggregateByTask, excludeTasksForAccuracy } from './forecast-accuracy.js?v=14735a690ed1-00c766d3';
 import { computeDayProgress, buildProgressRows, projectFinish, spentMinutesOf,
-         nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=dbbe835978a6-40fe586a';
+         nowTimeString, hhmmToMin, minToHhmm } from './forecast-progress.js?v=420744866898-40fe586a';
 import { LUNCH_END_MIN } from './lib/calc.js?v=c29c2f406e7f-0cf37820';
 import { applyAdminWorkers, normalizeAdminWorkers, ADMIN_TASK_ID, DEFAULT_ADMIN_WORKERS,
          buildExcludedProgressRows, excludedActualByTask } from './lib/forecast-exclude.js?v=16797e217c0c-3d086ab1';
 import { taskUph, recentDays, RECENT_SPEED, recentTaskSpeeds } from './task-throughput.js?v=6c5add29d96b-0d55f842';
-import { normalizedUtilization } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
+import { normalizedUtilization } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 import { foldReasonFor, FOLD_REASON_TEXT, shouldSaveQty, shouldSaveTime,
          normalizeTimeEntry } from './lib/sim-fold.js?v=47dacd3eb964-9cb392d3';
 import { weekdayQty } from './lib/weekday-qty.js?v=aa2580ae05a6-417601be';
@@ -63,7 +63,7 @@ import { correctedInputs, planBaseOf, noExtraKeysOf, RESERVE_KEY, presenceSureKe
          maybeAltKeys, maybeBasisOf } from './lib/forecast-correct-apply.js?v=d8b965c34b86-a992afab';
 import { readCache, writeCache, removeCache, sessionStore } from './lib/session-cache.js?v=3811bcb62513-ce1e78c3';   // 같은 탭에서 다시 열 때 보정 사본(2026-11-30)
 import { 상태 as ezadmin상태 } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
-import { subscribeShipAuto, morningForecastToday, morningAutoToday, domesticRatioPairs } from './ship-auto-sync.js?v=3c1bb413a79b-249b6957';
+import { subscribeShipAuto, morningForecastToday, morningAutoToday, domesticRatioPairs } from './ship-auto-sync.js?v=0e6fced41155-249b6957';
 import { pickRatio, liveRaise, liveEstimate } from './lib/domestic-live.js?v=365d60017a71-288f11b0';   // 국내배송 실제 연동 추정(2026-12-01)
 
 /** 🆔 계산용 이력 — 업무 이름을 바꾼 뒤에도 옛 이름 기록을 지금 이름으로 합쳐 본 사본(업무 id 3단계).

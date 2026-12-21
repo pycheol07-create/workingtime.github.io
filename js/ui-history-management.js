@@ -1,15 +1,15 @@
 // === js/ui-history-management.js ===
 // 설명: 경영 지표(재고, 매출 등)의 입력 및 기간별 분석 리포트 렌더링을 담당합니다.
 
-import { formatDuration, getWeekOfYear, isWeekday, toDateString, buildMemberHourlyWageMap, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { getDiffHtmlForMetric, analyzeUnitCost } from './ui-history-reports-logic.js?v=69bb009c1b52-28b3f058';
+import { formatDuration, getWeekOfYear, isWeekday, toDateString, buildMemberHourlyWageMap, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { getDiffHtmlForMetric, analyzeUnitCost } from './ui-history-reports-logic.js?v=033af0ed9072-28b3f058';
 import { appConfig, context } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import {
     REVENUE_CHANNELS, CHANNEL_METRICS,
     revenueTotalOf, orderCountTotalOf, isLegacyRevenue, isLegacyOrderCount
 } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
-import { histIsAdmin, moneyOk } from './history-perm.js?v=cc75ffc3a384-de6b3da0';
+import { histIsAdmin, moneyOk } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
 // predictFutureTrends import 제거됨
 
 // 💰 채널별 입력 블록 (일반배송(카페24) / 직진배송 / 도착보장 / 기타)

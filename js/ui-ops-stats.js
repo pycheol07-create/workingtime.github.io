@@ -10,14 +10,14 @@
 // ⚠️ 공급처는 코드만, 직원 이름(검수자·저장자)은 그리지 않는다. 콘솔에 상품·수량을 찍지 않는다. role=dialog·data-act 금지(업무마감봇 선택자).
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { escapeHtml as esc } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { periodBounds } from './lib/ops-supplies.js?v=f5cbd8a554cf-1a2dc6de';
 import { STATS_SECTIONS } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
 import { buildInspReport, INSP_LOG_MAX } from './lib/ops-insp.js?v=e41756fd8dda-f4bf8003';
 import { mdw } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';
 import { loadInspData, invalidateInspData } from './ops-insp-store.js?v=970dc7f3121d-b6677284';
-import { renderOpsSupplies, leaveOpsSupplies, isSuppliesLoading, suppliesSummary, setSuppliesReloadHook } from './ui-ops-supplies.js?v=24b87a2cb40f-55e3ccef';
-import { renderOpsInboundDiff, leaveOpsInboundDiff, isInboundDiffLoading, inboundSummary, setInboundReloadHook } from './ui-ops-inbound-diff.js?v=1ee217fda9b9-084944bd';
+import { renderOpsSupplies, leaveOpsSupplies, isSuppliesLoading, suppliesSummary, setSuppliesReloadHook } from './ui-ops-supplies.js?v=02f2267384d2-55e3ccef';
+import { renderOpsInboundDiff, leaveOpsInboundDiff, isInboundDiffLoading, inboundSummary, setInboundReloadHook } from './ui-ops-inbound-diff.js?v=3e607ce2c63b-084944bd';
 
 const $ = (id) => document.getElementById(id);
 const ok = (v) => v != null && isFinite(v);

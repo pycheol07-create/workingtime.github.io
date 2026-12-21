@@ -39,7 +39,7 @@ import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { friendlyFirebaseError, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { friendlyFirebaseError, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { resolve, can } from './lib/perm.js?v=098305173981-7ac181cd';
 import { readBook, headerColumns } from './lib/ship-read.js?v=9772641941be-c8ccce98';
 import { zikjinStep1, zikjinStep2, readZikjinMaster, extractZikjinMaster, indexZikjinMaster, MASTER_SHEET } from './lib/ship-zikjin.js?v=e91f1b7bf357-79e18ba5';
@@ -52,7 +52,7 @@ import { kstDay, baseDateWarning, targetArea, STOCK_OUT_MSG, PACK_PREFIX, baseDa
 import { peekBook, classifyPeek, assignFiles, routeFiles, SLOTS, KIND, KIND_LABEL } from './lib/ship-assign.js?v=708df4d64cfe-b42e8f10';
 import { openShipStore, isFileRecord, sizeText, savedText, KEY_TEMPLATE, KEY_OUT_DIR, KEY_MASTER_APP, isMasterCache } from './lib/ship-file-store.js?v=991686f633b7-1720d890';
 import { createSaver, mimeOf } from './lib/save-file.js?v=bcbfafcc4809-4b712714';
-import { initDraftCard, isGipFile } from './ship-draft-ui.js?v=9e68f494d391-75de1311';
+import { initDraftCard, isGipFile } from './ship-draft-ui.js?v=c1a96b287819-75de1311';
 import { normalizeSettings, validateEdit, settingsWrite, parseLimit, activeRuleCount, MAX_RULES } from './lib/ship-settings.js?v=b885b4c6fd0c-eec03030';
 import { flowState, foldState, modeView, loadMode, tabForMode, MODE_STORE_KEY, MODE_LABEL } from './lib/ship-flow.js?v=97909419b826-5ee302fe';
 import { summarizeRun, fileSummary, SUMMARY_MAX_BYTES } from './lib/ship-summary.js?v=3cc7c142974a-1fc730e3';

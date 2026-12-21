@@ -2,13 +2,13 @@
 // 설명: 이력 보기의 '일별 상세' 탭 화면을 렌더링하는 모듈입니다.
 // (수정됨: 현황판과 동일한 기준으로 유효 멤버 필터링 강화, 시스템 계정 제외 및 타입 에러 방어 적용)
 
-import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import {
     formatDuration, isWeekday, calcTotalPauseMinutes, formatTimeTo24H, getTodayDateString, buildMemberHourlyWageMap
-} from './utils.js?v=65bb3512764f-e315797c';
-import { getDiffHtmlForMetric } from './ui-history-reports-logic.js?v=69bb009c1b52-28b3f058';
-import { histCan, moneyOk, MONEY_DASH } from './history-perm.js?v=cc75ffc3a384-de6b3da0';
+} from './utils.js?v=a4954994ca3e-a6b412f1';
+import { getDiffHtmlForMetric } from './ui-history-reports-logic.js?v=033af0ed9072-28b3f058';
+import { histCan, moneyOk, MONEY_DASH } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
 
 /**
  * 일별 상세 화면 렌더링 (KPI 카드 및 업무별 진행바 등)

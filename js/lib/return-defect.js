@@ -211,6 +211,55 @@ export function boxSummary(rows) {
     return [...m.values()].sort((a, b) => boxCmp(a.box, b.box));
 }
 
+// ───────── 박스번호 겹침(2026-12-21 사용자 요청) ─────────
+// 입고(ReturnParcels 줄)·불량(ReturnDefects 줄) 둘 다 쓴다 — 오늘 줄 중 같은 박스에 다른 계정(email)이 넣은 것.
+//   입고 줄은 건마다 qty ≥ 1, 불량 줄은 qty 0(되돌림)이면 뺀다. 불량 줄의 email 은 마지막에 고친 사람(merge)이다.
+//   key = 다른 계정 목록 — 새 사람이 같은 박스에 들어오면 key 가 바뀌어 다시 묻는다. 이메일은 화면에 내지 않는다(이름만).
+export function othersInBox(rows, box, myEmail) {
+    const b = str(box), me = str(myEmail).trim().toLowerCase();
+    if (!b || !me) return null;
+    const names = [], emails = new Set();
+    let n = 0, qty = 0;
+    for (const r of (Array.isArray(rows) ? rows : [])) {
+        if (!r || str(r.box) !== b) continue;
+        const em = str(r.email).trim().toLowerCase();
+        const q = Number(r.qty);
+        if (!em || em === me || !Number.isInteger(q) || q <= 0) continue;
+        n += 1; qty += q;
+        if (!emails.has(em)) { emails.add(em); names.push(oneLine(r.by).slice(0, BY_MAX) || '이름 없는 계정'); }
+    }
+    return n ? { names, n, qty, key: [...emails].sort().join(',') } : null;
+}
+/** 묻는 글 — kind 'intake'(건) | 'defect'(불량 개수) */
+export function boxShareText(box, o, kind) {
+    if (!o) return '';
+    const who = o.names.length > 3 ? `${o.names.slice(0, 3).join('·')} 외 ${o.names.length - 3}명` : o.names.join('·');
+    const what = kind === 'intake' ? `${o.n}건(상품 ${o.qty}개)을 넣었습니다` : `불량 ${o.qty}개를 기록했습니다`;
+    return `${str(box)} 박스에 오늘 ${who}님이 이미 ${what}.\n같은 박스를 나눠 작업하는 거면 [같은 박스 맞음], 다른 박스면 [박스번호 바꾸기]를 눌러 주세요.`;
+}
+
+/**
+ * 박스 묻기 — 같은 날·같은 박스·같은 다른 계정 목록이면 한 번만 묻는다([같은 박스 맞음]을 기억). 화면이 confirm(글 → Promise<bool>)을 넘긴다.
+ * 묻는 중에 또 부르면(박스 칸 바꿈 + 저장) 창을 하나만 띄운다. 반환: ask(box) → Promise<bool>(true = 그대로 진행)
+ */
+export function boxGate({ rows, me, date, kind, confirm }) {
+    const ok = new Set();
+    let pending = null;
+    const ask = (box) => {
+        const o = othersInBox(rows(), box, me());
+        if (!o) return Promise.resolve(true);
+        const k = `${str(date())}|${str(box)}|${o.key}`;
+        if (ok.has(k)) return Promise.resolve(true);
+        if (pending) return pending.k === k ? pending.p : pending.p.then(() => ask(box));
+        const p = Promise.resolve().then(() => confirm(boxShareText(box, o, kind)))
+            .then((yes) => { if (yes) ok.add(k); return !!yes; }, () => false)
+            .finally(() => { if (pending && pending.p === p) pending = null; });
+        pending = { k, p };
+        return p;
+    };
+    return ask;
+}
+
 // ───────── 분류 자동 고르기(2026-12-11 사용자 결정) ─────────
 // 로케이션관리(Locations ZONE_*) 자리의 엑셀 '공급처' 열로 정한다 — 공급처 코드 모양(AA9999, SUP_CODE_RE)이면 제작,
 //   코드 같지만 그 모양이 아닌 것(숫자 섞인 영숫자, sensitive-cols isCodeLike — 이름일 수도 있음)은 모름,

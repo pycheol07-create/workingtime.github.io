@@ -7,8 +7,8 @@
 //   판정은 js/lib/leave-timing.js(dueLeaveCuts) — 한 번 끊고 나면 다시 돌려도 대상이 없다.
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { getCurrentTime } from './utils.js?v=65bb3512764f-e315797c';
-import { isClosingInProgress } from './history-data-manager.js?v=b9bd8f562329-05c81804';
+import { getCurrentTime } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { isClosingInProgress } from './history-data-manager.js?v=912318fe52ad-05c81804';
 import { dueLeaveCuts, activeLeaveKey } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
 
 // 돌고 있는 적용(Promise). 이미 돌고 있으면 새로 시작하지 않고 그것을 돌려준다 —
@@ -30,7 +30,7 @@ async function runDueLeaves(now) {
     if (isClosingInProgress()) return res;   // 마감 중에는 마감이 기록을 끝낸다
     const cuts = dueLeaveCuts(State.appState.dailyOnLeaveMembers, State.appState.workRecords, now);
     if (!cuts.length) return res;
-    const { forceEndMemberWork } = await import('./app-sync.js?v=b9bd8f562329-2b6d8a03');
+    const { forceEndMemberWork } = await import('./app-sync.js?v=912318fe52ad-2b6d8a03');
     for (const { member, cutTime } of cuts) {
         try {
             const r = await forceEndMemberWork(member, cutTime, { onlyStartedBefore: true });

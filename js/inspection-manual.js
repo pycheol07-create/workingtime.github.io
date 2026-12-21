@@ -19,9 +19,9 @@
 //   유형·사유는 창이 열린 동안 그대로 둔다. 보통 [추가](여러 옵션 고르기)는 예전처럼 넣고 닫은 뒤 첫 줄을 연다.
 // 옵션 칩(2026-11-17): 색상별 묶음 + 사이즈 순서(lib groupOptions), 옵션이 MANY_OPTIONS 개 넘으면 거르기 칸·묶음별 [전체], 사라진 옵션은 접어 둔다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { renderTodoList, selectTodoItem } from './inspection-logic.js?v=ad3c24685438-4c39e921';
-import { toggleScanner, startInlineScanner } from './inspection-media.js?v=ad3c24685438-dbe75b51';
+import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { renderTodoList, selectTodoItem } from './inspection-logic.js?v=6ce509eecb21-4c39e921';
+import { toggleScanner, startInlineScanner } from './inspection-media.js?v=6ce509eecb21-dbe75b51';
 import { S as PS, loadCatalog, loadLoc, locOf } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { thicknessFromHistoryDoc } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import {

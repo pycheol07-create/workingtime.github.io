@@ -15,7 +15,7 @@ import {
 } from './lib/perm-model.js?v=21af23396955-7dd4eab7';
 import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=30afdd71c979-95b79f5b';
 import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, isMoneyAdminOnly, MONEY_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=d4906829ca32-ceacc2ca';
-import { showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
+import { showConfirm, showAlert } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 let model = null;
 let config = null;

@@ -42,17 +42,17 @@ import {
 } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { mountBusyBanner } from './busy-banner.js?v=a03ed2865bd9-b37af02e';
+import { mountBusyBanner } from './busy-banner.js?v=14bea228e9d8-b37af02e';
 import { latestDoneView, collectorQuiet } from './lib/busy-view.js?v=659be9925d1c-88862baa';
-import { friendlyFirebaseError, showAlert, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { friendlyFirebaseError, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { diffOf } from './lib/inbound-diff.js?v=6028b21f8c15-bb911da2';
 import { confirmedOf, outsideInboundOf, byShipOf } from './lib/scan-link.js?v=143bf19ba572-01119c1f';
 import { scanLogHtml, scanTimesOf, scanLogExcelRows } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
 import { fixTipOf, liveBaseOf, pendingSet, batchRowsOf, batchConfirmText, runBatch, pendingAfterBatch, batchResultText, failReasonText, failLinesOf } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
 import { createFixBar, afterClick } from './inbound-fix-bar.js?v=baa4e9239f99-1009fac6';
 import { mibal2Access, MIBAL2_DENIED_MSG } from './lib/mibal2-access.js?v=51f4d35750b1-ea3e0aab';
-import { subscribeInbound, setupScanTools } from './china-mibal2-scan.js?v=f9a153190a95-895aaef7';
-import { setupLocMode } from './china-mibal2-loc.js?v=687dec82f987-d01edb35';
+import { subscribeInbound, setupScanTools } from './china-mibal2-scan.js?v=056ff32590f2-895aaef7';
+import { setupLocMode } from './china-mibal2-loc.js?v=a2ed4a071365-d01edb35';
 import { createZoneFeed } from './zone-feed.js?v=734b0f70aac0-00071a5b';   // ZONE_ 공유 구독(열 때·위치값 받기 직전 한 벌)
 import { isMibal2Live } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
 import { liveDatesFrom } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
@@ -1838,7 +1838,7 @@ const sharedSigOf = (snaps) => stableSig(snaps.map(x => (x.exists() ? x.data() :
 async function loadLiveTools() {
     if (!LIVE) return null;
     try {
-        const mod = await import('./china-mibal2-live.js?v=10786fa3dcbd-a1e29e05');
+        const mod = await import('./china-mibal2-live.js?v=7f9bbf76371f-a1e29e05');
         return mod.startLive({
             db, zoneFeed, showToast, setLoading, errText,
             locReady: () => locSynced,   // 로케이션 자료가 서버 확인된 것인가(사본이면 쓰기 막음)

@@ -9,13 +9,13 @@
 //   권한: 화면은 data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE, FIX } from './lib/return-defect.js?v=abe331b06320-aecd4320';
+import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE, FIX } from './lib/return-defect.js?v=dfd950859cfa-92cb7e2c';
 import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange,
-    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol } from './lib/return-defect-stats.js?v=7e5a8ccf52b9-cb55360f';
+    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol } from './lib/return-defect-stats.js?v=b21789303e7d-cb55360f';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=cc75ffc3a384-de6b3da0';
+import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 

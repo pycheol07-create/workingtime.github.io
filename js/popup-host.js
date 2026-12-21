@@ -16,7 +16,7 @@ import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2'
 import { currentPerm, denyNotice } from './feature-gate.js?v=10c412e6c8bb-cda21766';
 import { can } from './lib/perm.js?v=098305173981-7ac181cd';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { showToast } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 const BASE = new URL('../', import.meta.url).href;      // 앱 폴더(js/ 의 부모)
 const LEAVE_PAGE = 'popup/leave.html';

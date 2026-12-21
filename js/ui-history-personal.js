@@ -1,11 +1,11 @@
 // === js/ui-history-personal.js ===
 // 설명: '개인 리포트' 탭의 데이터 집계 및 렌더링 로직을 담당합니다.
 
-import { formatDuration, getWeekOfYear, formatTimeTo24H, isWeekday, toDateString, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
+import { formatDuration, getWeekOfYear, formatTimeTo24H, isWeekday, toDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { appConfig, context, LEAVE_TYPES, leaveTypeLabel } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { computeMonthlySalary, outingDeductibleMinutes, earlyLeaveDeductibleMinutes } from './lib/calc.js?v=c29c2f406e7f-0cf37820';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { moneyOk, MONEY_DASH } from './history-perm.js?v=cc75ffc3a384-de6b3da0';
+import { moneyOk, MONEY_DASH } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
 
 // 급여 차감 기준 근무시간 (가정값 — 회사 규정에 맞게 조정 가능)
 const WORK_END_MIN = 18 * 60;                                   // 종업 18:00

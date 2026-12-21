@@ -4,7 +4,7 @@
 //         · 수선별(2026-12-11 — 수선가능·수선불가, 옛 줄은 '미기록').
 //   엑셀 '기록' 시트 = 날짜 + 하루치 엑셀과 같은 9열(exportAoa — 앞 8열은 지금 불량파일, 끝 '수선') — 지금 쓰는 불량파일에 붙여 넣을 수 있게.
 // 기록한 사람(email·by)은 화면·엑셀 어디에도 내지 않는다. 거래처는 supOf 가 준 공급처 코드(AA9999 모양)만.
-import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf } from './return-defect.js?v=abe331b06320-aecd4320';
+import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf } from './return-defect.js?v=dfd950859cfa-92cb7e2c';
 
 const str = (v) => (v == null ? '' : String(v));
 

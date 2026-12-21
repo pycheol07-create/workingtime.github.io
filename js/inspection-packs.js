@@ -9,10 +9,10 @@
 // ⚠️ 이 창은 index.html 에 붙는다 — 업무마감봇 선택자와 겹치지 않게 role="dialog"·data-act·end-shift-* 를 쓰지 않는다. id 는 모두 insp-pack-*.
 // ⚠️ 공급처는 코드만(supplierCode). supplierName 은 빈칸(CLAUDE.md 3절).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { renderTodoList, openInspectionListWindow } from './inspection-logic.js?v=ad3c24685438-4c39e921';
+import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { renderTodoList, openInspectionListWindow } from './inspection-logic.js?v=6ce509eecb21-4c39e921';
 import { opt1Of } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';   // 자리의 '옵션추가항목1'만(rawDataStr 의 다른 칸 — 공급처 등 — 은 돌려주지 않는다)
-import { fetchAllHistoryData } from './history-data-manager.js?v=b9bd8f562329-05c81804';
+import { fetchAllHistoryData } from './history-data-manager.js?v=912318fe52ad-05c81804';
 import { doc, getDoc, getDocs, collection, query, where, documentId, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { parseInspPacks, buildCards, previewCount, existingCount, refsFromDays, thicknessFromHistoryDoc, samplesFromLocations, locsByCode, locItemsFromZone, inspectedKeysFromHistory, packInspected } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { mergePackCards } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';

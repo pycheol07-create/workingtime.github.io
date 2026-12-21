@@ -10,7 +10,7 @@
 // 불러오기에 실패한 목록은 저장하지 않는다(빈 목록으로 덮어 스캐너 매핑이 지워지는 것을 막음 — 기존과 같다).
 import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { zoneKey, capacityFor, emptyFillOf } from './lib/mibal2-calc.js?v=2d0e36a43bd4-e8c582c0';
-import { showConfirm, showAlert, showPrompt } from './utils.js?v=65bb3512764f-e315797c';
+import { showConfirm, showAlert, showPrompt } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { editOk } from './feature-gate.js?v=10c412e6c8bb-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const CHINA = 'ChinaStockGoods';

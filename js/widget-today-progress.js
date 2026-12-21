@@ -4,9 +4,9 @@
 //   지금 페이스로 언제 끝나는지를 대시보드에서 바로 보이게 하고, 누르면 자세히 볼 수 있게 한다.
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { formatHM } from './utils.js?v=65bb3512764f-e315797c';
-import { getTodayProgressSummary, ensureTodayForecastSnapshot, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=b9bd8f562329-6bc28a33';
-import { fetchDashboardHistoryData, fetchPlannedData } from './history-data-manager.js?v=b9bd8f562329-05c81804';
+import { formatHM } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { getTodayProgressSummary, ensureTodayForecastSnapshot, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=912318fe52ad-6bc28a33';
+import { fetchDashboardHistoryData, fetchPlannedData } from './history-data-manager.js?v=912318fe52ad-05c81804';
 import { goTo } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 
 const EL = 'today-progress-strip';

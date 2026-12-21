@@ -9,12 +9,12 @@ import {
     doc, getDoc, getDocs, collection, query, where, orderBy, limit
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { S, countRead, fmtDateTime, tsMs } from './products-store.js?v=242b0d96a46a-cc078cfc';
-import { esc, toast } from './products.js?v=6800e6cb666c-3fbb3f7d';
+import { esc, toast } from './products.js?v=832e72c735d9-3fbb3f7d';
 import { costBucketIds, costBucketId } from './lib/product-bucket.js?v=842897a6efab-a72f5a26';
 import { parseCostJson, diffCostObj, emptyCost, FIELD_LABEL, MEMO_MAX, isSupCode } from './lib/product-excel-rows.js?v=acc096d72726-b7ba4cab';
 import { normalizePrice, round2, fmt2 } from './lib/product-price.js?v=960affe3b8e6-35ad98ac';
 import { writeBucket, addSupplier, updateSupplier } from './products-write.js?v=c12131c8d88b-699dc490';
-import { friendlyFirebaseError } from './utils.js?v=65bb3512764f-e315797c';   // 원시 오류 코드 대신 할 일 한 줄
+import { friendlyFirebaseError } from './utils.js?v=a4954994ca3e-a6b412f1';   // 원시 오류 코드 대신 할 일 한 줄
 import { stripCheckMemo } from './lib/product-ezadmin.js?v=a5188298c0df-4f64b2cb';
 
 export const C = { costs: null, ledger: null };

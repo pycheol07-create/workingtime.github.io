@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=aefe79498e79-ea848efb"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=8d788a62a3b9-ea848efb"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -1115,7 +1115,7 @@ function start() {
                 if (!reg || typeof reg.fn !== 'function') return false;
                 return (await reg.fn(what)) !== false;
             }
-            const m = await import('./popup-host.js?v=98e8a9ca1133-352e4c35');
+            const m = await import('./popup-host.js?v=76c6b8909693-352e4c35');
             return (await m.openHosted(what)) !== false;
         } catch (e) {
             console.warn('[app-shell] 바로 열지 못해 대시보드로 이동합니다:', what, e && e.message);

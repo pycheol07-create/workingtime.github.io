@@ -5,11 +5,11 @@
 //   ⚠️ 이 창은 index.html·history.html 에 붙는다 — role="dialog"·data-act·end-shift-* 를 쓰지 않는다(업무마감봇 선택자).
 //   엑셀 내용(상품코드·수량)은 화면에만 쓰고 로그·서버에 원본을 남기지 않는다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { showToast, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS, loadCatalog, loadLoc, locOf } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { parseSheetRows, matchRows, buildItems, summaryLines } from './lib/total-insp-excel.js?v=979f9bf6483e-50f146bf';
-import { resolveHistory } from './inspection-manual.js?v=ad3c24685438-6555fd07';   // 이력 상품명 찾기 — [개별 추가]와 같은 함수
-import { addTotalItemsFromExcel } from './total-inspection-logic.js?v=725d71d2784f-83da7ab4';
+import { resolveHistory } from './inspection-manual.js?v=6ce509eecb21-6555fd07';   // 이력 상품명 찾기 — [개별 추가]와 같은 함수
+import { addTotalItemsFromExcel } from './total-inspection-logic.js?v=c6e56332b224-83da7ab4';
 
 const BOX_ID = 'total-insp-excel-box';
 let busy = false;

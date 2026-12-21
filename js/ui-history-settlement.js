@@ -6,9 +6,9 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { ensureHtml2pdf } from './lib/lazy-html2pdf.js?v=8e7180a5a596-4b2424ee';
 import { LEAVE_TYPES } from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { getRegularMembersForCount, formatDuration, buildMemberHourlyWageMap, getTodayDateString, escapeHtml, escapeHtml as esc, showAlert } from './utils.js?v=65bb3512764f-e315797c';   // escapeHtml 도 같이(2026-11-12 이스케이프 수정이 이름으로 불러 정산 화면이 깨졌다)
+import { getRegularMembersForCount, formatDuration, buildMemberHourlyWageMap, getTodayDateString, escapeHtml, escapeHtml as esc, showAlert } from './utils.js?v=a4954994ca3e-a6b412f1';   // escapeHtml 도 같이(2026-11-12 이스케이프 수정이 이름으로 불러 정산 화면이 깨졌다)
 import { matchesFilter, hasFilter, filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { bindDrillListeners, drillWrap } from './settlement-drill.js?v=34bb0d91ea9e-db8ccb57';
+import { bindDrillListeners, drillWrap } from './settlement-drill.js?v=6d366e7c7d0b-db8ccb57';
 
 import {
     calculateReportKPIs,
@@ -18,13 +18,13 @@ import {
     calculateBenchmarkOEE,
     generateProductivityDiagnosis,
     analyzeUnitCost
-} from './ui-history-reports-logic.js?v=69bb009c1b52-28b3f058';
+} from './ui-history-reports-logic.js?v=033af0ed9072-28b3f058';
 
-import { aggregateManagementData } from './ui-history-management.js?v=70b50f217037-0bea53a2';
-import { ensureMilestonesLoaded, getMilestoneSummariesForPeriod } from './ui-history-milestones.js?v=3f328c8df4af-46809d0d';
+import { aggregateManagementData } from './ui-history-management.js?v=84d9f0db74fd-0bea53a2';
+import { ensureMilestonesLoaded, getMilestoneSummariesForPeriod } from './ui-history-milestones.js?v=3f34dde8e613-46809d0d';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { periodSpeeds, lastDayIdOf, opsSummary, OEE_LEVELS } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
+import { periodSpeeds, lastDayIdOf, opsSummary, OEE_LEVELS } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 // 📦 비품 장(2026-11-27) — 데이터 관리 권한(data.analysis)일 때만. 숫자는 운영 리포트 '통계' 탭 비품 장과 같은 js/lib/ops-supplies.js
 import { currentPerm } from './feature-gate.js?v=10c412e6c8bb-cda21766';

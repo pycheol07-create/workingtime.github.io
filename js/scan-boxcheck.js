@@ -29,7 +29,7 @@ import { boxIndex, findBox, boxReport, packChoices, pickPack, scanDbRows, mapLim
     supIndex, looksSup, supCandidates, codeBoxes, supPlace, withoutSup, pairCandidates, pairSplit,
     padLetters, padMatches, ocrCandidates, ocrScale, enhanceGray } from './lib/box-check.js?v=9ea481795e93-c7b970d6';
 import { isBoxQr, parseBoxQr } from './lib/box-qr.js?v=b6f91b6e9e93-9b7fb1d9';
-import { escapeHtml as esc } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 // 글자 인식(Tesseract.js 5.1.1) — vendor/tesseract/(npm 공식 tarball 그대로, sha256 은 vendor/tesseract/SHA256SUMS.txt).
 //   worker·core·글자 자료 주소를 모두 직접 준다(안 주면 jsdelivr 에서 받는다). 주소는 이 파일 기준(js/ → ../vendor/).

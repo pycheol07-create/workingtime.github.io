@@ -2,11 +2,11 @@
 // 📍 운영 마일스톤 관리: 변경사항 기록 + before/after KPI 자동 비교
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { showToast, getTodayDateString, escapeHtml, friendlyFirebaseError, showConfirm } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast, getTodayDateString, escapeHtml, friendlyFirebaseError, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { milestoneTaskFilter, milestoneTaskMatch, milestoneView } from './lib/milestone-tasks.js?v=f6cd161422ca-434e8f58';
-import { histCan, histEditOk } from './history-perm.js?v=cc75ffc3a384-de6b3da0';
+import { histCan, histEditOk } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
 
 // 🔒 마일스톤 추가·수정·삭제 = 보고서(data.reports) + 이력 기록 수정(data.editRecords) 둘 다(사용자 결정 D4, 2026-12-01)
 const canEditMs = () => histCan('data.reports') && histCan('data.editRecords');

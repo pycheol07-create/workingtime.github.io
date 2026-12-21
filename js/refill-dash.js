@@ -9,7 +9,7 @@
 // 2026-12-02: 대시보드 밖 화면(공통 셸 퀵메뉴 → js/popup-host.js)에서도 연다 — configureDash 로 그 화면의 db·auth·권한·이름·안내를 넘긴다
 //   (기본값 = 대시보드·데이터 관리의 State). 그때는 창을 닫으면 구독을 끊는다(stopOnClose). 스타일은 처음 열 때 css/refill-modal.css 를 붙인다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { showToast, getHolidayName } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast, getHolidayName } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { ensureCss } from './ensure-css.js?v=d3a57e909d65-6b3bfb4b';
 import { can } from './lib/perm.js?v=098305173981-7ac181cd';
 import { REFILL_TASK } from './lib/feature-catalog.js?v=f5f173cdf67f-ce20960a';
@@ -58,7 +58,7 @@ function paint() {
 async function load() {
     if (mods) return mods;
     if (!loading) {
-        loading = Promise.all([import('./refill-store.js?v=19c86fc8c3a0-f7e79867'), import('./refill-table.js?v=a185a298fc24-e20c8584'), ensureCss('css/refill-modal.css')]).then(([s, t]) => {
+        loading = Promise.all([import('./refill-store.js?v=82b2b684ecdd-f7e79867'), import('./refill-table.js?v=cdab977f7c61-e20c8584'), ensureCss('css/refill-modal.css')]).then(([s, t]) => {
             const db = deps.getDb();
             const store = s.getRefillStore({
                 db, auth: deps.getAuth(), watchRequest: false,

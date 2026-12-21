@@ -8,7 +8,7 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { can } from './lib/perm.js?v=098305173981-7ac181cd';
 import { currentPerm, denyNotice, pendingNotice } from './feature-gate.js?v=10c412e6c8bb-cda21766';
 import { canMoney } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
-import { showToast } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 // 판정 — page-gate(window.__perm) 먼저, 없으면 app.js 가 넣은 State.appState.perm(history.html 은 이것이 있어야 화면을 그린다)
 export const histPerm = () => currentPerm() || (State.appState && State.appState.perm) || null;

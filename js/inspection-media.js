@@ -5,13 +5,13 @@
 // 샘플검수 사진은 최대 PHOTO_MAX(5)장(2026-12-04 사용자 결정 — 전량검수 js/total-inspection-logic.js 와 같은 방식).
 //   기록 모양은 image = 첫 장, 2장 이상이면 images = 전부(js/lib/insp-flow.js withPhotos).
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
-import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
-import { searchProductHistory } from './inspection-logic.js?v=ad3c24685438-4c39e921';
-import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=ad3c24685438-6555fd07';
+import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { searchProductHistory } from './inspection-logic.js?v=6ce509eecb21-4c39e921';
+import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=6ce509eecb21-6555fd07';
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
-import { inspPhotoPath, samplePhotoList, isDataUrl, PHOTO_MAX } from './lib/insp-flow.js?v=1f0a47374a58-40844998';
+import { inspPhotoPath, samplePhotoList, isDataUrl, PHOTO_MAX } from './lib/insp-flow.js?v=342a8405ea14-40844998';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 
 export let manualImageBase64 = null;

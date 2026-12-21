@@ -9,7 +9,7 @@
 //   파일은 저절로 지워지지 않는다 — 버킷 수명주기 규칙(returnParcels/ 90일)을 콘솔에서 켜야 실제로 지워진다(2026-12-16 현재 안 켬).
 // 반품서(교환반품서) 사진 글자 → 상품 줄(parseSlipLines, 2026-12-11). 그 줄의 s = 'ocr'. 상품 DB 에 있는 코드만, 이름·옵션은 DB 값.
 import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
-import { normBox, normCode, kstDate, DATE_RE, BOX_RE } from './return-defect.js?v=abe331b06320-aecd4320';
+import { normBox, normCode, kstDate, DATE_RE, BOX_RE } from './return-defect.js?v=dfd950859cfa-92cb7e2c';
 
 export { normBox, normCode, kstDate, DATE_RE, BOX_RE };
 

@@ -107,7 +107,7 @@ import {
     renderDashboardLayout,
     updateSummary,
     applyDynamicSidebar // ✨ 신규 임포트
-} from './ui-main.js?v=b9bd8f562329-d7b62405';
+} from './ui-main.js?v=912318fe52ad-d7b62405';
 
 export {
     renderTaskAnalysis,
@@ -131,7 +131,7 @@ import {
     renderReportWeekly,
     renderReportMonthly,
     renderReportYearly
-} from './ui-history.js?v=b9bd8f562329-b575143a';
+} from './ui-history.js?v=912318fe52ad-b575143a';
 
 export {
     renderWeeklyHistory,
@@ -155,7 +155,7 @@ import {
     renderTeamSelectionModalContent,
     renderLeaveTypeModalOptions,
     renderManualAddModalDatalists
-} from './ui-modals.js?v=0b8e3be6dc4a-57f42e5c';
+} from './ui-modals.js?v=d22748204128-57f42e5c';
 
 export {
     renderQuantityModalInputs,

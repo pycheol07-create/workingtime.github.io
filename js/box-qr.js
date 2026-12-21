@@ -7,7 +7,7 @@ import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { boxQrText, expandRanges, sheetLayout, paginate, qrPath } from './lib/box-qr.js?v=b6f91b6e9e93-9b7fb1d9';
-import { escapeHtml as esc } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 const QUIET = 2;            // QR 바깥 흰 여백(모듈 수) — 칸 안쪽 여백이 더 있다
 const $ = (id) => document.getElementById(id);

@@ -12,3 +12,6 @@
 /* 새로고침 안내 — 처음 모드를 못 불러오면 권한 확인 가림막(js/page-gate.js, z 2147483590)이 덮으므로 그 위에 띄운다(로그인 칸 2147483600 보다는 아래).
    아래쪽에 — 위 [입고]/[불량] 단추를 가리지 않게(다른 칸은 계속 쓸 수 있다) */
 .rs-fail.is-top { position: fixed; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 2147483595; box-shadow: 0 6px 18px rgba(30, 40, 60, .18); }
+/* 아래 퀵메뉴 단추(오른쪽 아래 고정, js/quick-menu.js — 48px + 아래 24px)가 맨 끝 칸(사유 목록 [펼치기]·저장 등)을 가리지 않게
+   본문 끝에 그만큼 빈칸을 둔다(2026-12-21 사용자 요청 — 휴대폰에서 [펼치기]가 퀵메뉴와 겹침) */
+#ri-main.ri-wrap, #rd-main.rd-wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }

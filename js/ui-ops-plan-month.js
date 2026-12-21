@@ -5,14 +5,14 @@
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { buildOpsModel } from './lib/ops-view-model.js?v=e22619625f88-a7c181af';
-import { baselineSpeeds, normalizedUtilization, RECENT_SPEED_DAYS } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
+import { buildOpsModel } from './lib/ops-view-model.js?v=939353bfe7a7-a7c181af';
+import { baselineSpeeds, normalizedUtilization, RECENT_SPEED_DAYS } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 import { taskNameOf, TASK } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
-import { buildMonthPlan, ownerDropsOf, nextMonthRange } from './lib/plan-month.js?v=a7f68b4d24c8-05f9bdbe';
-import { planSettingsOf, addDaysStr, OVERTIME_LAW_NOTE } from './lib/plan-week.js?v=8acad403f736-f2dd7a70';
-import { predictFutureTrends } from './analysis-logic.js?v=57ac82db966c-7bdf1161';
-import { availableStaffOf } from './ui-history-prediction.js?v=b9bd8f562329-6bc28a33';
-import { esc, n0, n1, pct0, fmtDay, card, kpi } from './ui-ops-plan-parts.js?v=4172e29df300-895d8afe';
+import { buildMonthPlan, ownerDropsOf, nextMonthRange } from './lib/plan-month.js?v=7f4dcdb5df65-05f9bdbe';
+import { planSettingsOf, addDaysStr, OVERTIME_LAW_NOTE } from './lib/plan-week.js?v=eba1828fe346-f2dd7a70';
+import { predictFutureTrends } from './analysis-logic.js?v=1cebfc4dbcf2-7bdf1161';
+import { availableStaffOf } from './ui-history-prediction.js?v=912318fe52ad-6bc28a33';
+import { esc, n0, n1, pct0, fmtDay, card, kpi } from './ui-ops-plan-parts.js?v=b74ca3bdb449-895d8afe';
 
 /** 월간 계획 입력 모으기 → buildMonthPlan. models = { recentModel, prevModel, baseModel } (주간 쪽과 같이 씀), confirmedErrs = 지난 확정본 대비 오차(plan-compare monthErrsOf) */
 export function computeMonthPlan(today, models, cfgPlan = null, confirmedErrs = []) {

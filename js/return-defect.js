@@ -6,24 +6,23 @@
 //     묻는 중 새 바코드·검색 입력·다른 상품 고르기·Esc → 기록 없이 취소. 옛 기록(수선 여부 없음)은 ±1 해도 그대로 14칸.
 //   저장: ReturnDefects/{날짜}_{상품코드}_{8자리}(js/lib/return-defect.js docIdOf) — setDoc(merge) + qty increment(+1). 동시에 눌러도 잃지 않는다.
 //   목록: 오늘(한국 날짜) 줄을 onSnapshot — 다른 사람 기록도 바로 보인다. [−1] 은 increment(-1)(0 이 되면 숨김).
-//   [엑셀 받기]: 그날 줄 → 지금 불량파일과 같은 8열. 관리자가 받을 때만 원가 정보(adminProductCost)의 공급처 코드로 거래처를 채운다 —
-//     PC(마우스 기기)에서만 — 이 화면은 메모리 캐시지만 휴대폰은 공용 기기라 원가를 받지 않는다(처음 정한 규칙 그대로). 필요한 버킷만 읽는다. 공급처 값은 콘솔·안내에 넣지 않는다. 직원은 원가 문서를 읽으려 하지도 않는다.
+//   엑셀 받기는 2026-12-21 사용자 요청으로 이 화면에서 뺐다 — 데이터 관리 '교환반품 이력'(js/ui-history-returns.js)에서 받는다.
+//   오늘 기록은 처음엔 접혀 있다(합계 한 줄만, 제목을 누르면 펼침 — setListOpen). 같은 박스를 다른 사람이 쓰면 묻는다(boxGate).
 //   상품 찾기: 상품 DB(ProductCatalog — js/products-store.js loadCatalog, IndexedDB 캐시 같이 씀) + lib/insp-manual.js findCandidates·quickPick.
 //   사유 목록: ReturnDefectSettings/main(관리자만 저장) — 없으면 lib 기본값.
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(규칙도 같은 기능). 사유 목록 저장·줄 지우기는 관리자.
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { escapeHtml as esc, showAlert } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
-import { supplierLookup } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';   // 거래처 칸(공급처 코드) — 데이터 관리 교환반품 이력과 한 벌
 import {
     settingsOf, normBox, normMemo, normCode, kstDate, docIdOf, checkEntry, docOf, rowOf, visibleRows, detailText, clsLabel,
-    exportAoa, exportFileName, boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX, clsMapFromZones, clsForCode, repairLabel, isRepair
-} from './lib/return-defect.js?v=abe331b06320-aecd4320';
+    boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX, clsMapFromZones, clsForCode, repairLabel, isRepair, boxGate
+} from './lib/return-defect.js?v=dfd950859cfa-92cb7e2c';
 import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
 import {
     doc, getDoc, getDocs, setDoc, collection, query, where, onSnapshot, increment, serverTimestamp
@@ -55,6 +54,9 @@ let reasons = settingsOf(null).reasons;
 let cur = null;            // 고른 상품 { code, name, option, known, sibs, cls, clsHow }
 let cands = [];            // 옵션 고르기 후보
 let rows = [];             // 오늘 줄(rowOf)
+// 같은 박스번호를 오늘 다른 사람이 쓰고 있으면 묻는다(2026-12-21 — 입고 칸과 같은 lib boxGate). 오늘 구독(rows)만 본다
+const askBox = boxGate({ rows: () => rows, me: () => me.email, date: () => watchDate || kstDate(), kind: 'defect',
+    confirm: (msg) => showConfirm(msg, { title: '박스번호 확인', okText: '같은 박스 맞음', cancelText: '박스번호 바꾸기', enterOk: false }) });
 let watchDate = '';
 let unwatch = null;
 let scope = 'box';
@@ -188,13 +190,23 @@ function chooseCls(id) {
     manualCls.set(cur.code, id);
     applyCls();
 }
-function commitBox() {
+// ask = Enter 로 정했을 때만 겹침을 묻는다 — 칸을 벗어날 때(change)는 묻지 않는다(사유를 누르기 전에 다시 본다, 12/21 리뷰)
+function commitBox(ask = false) {
     const raw = $('rd-box').value;
     const b = normBox(raw);
     if (b) { $('rd-box').value = b; lsSet(BOX_KEY, b); }
     renderHead(raw && !b ? '박스번호는 영문·숫자·하이픈 20자까지입니다(예: 10-4).' : '');
     renderList();
+    if (ask && b && canFeature('dash.defectEdit')) checkBox(b);
 }
+/** 박스 칸을 정했을 때 — 다른 사람이 쓰는 박스면 묻고, [박스번호 바꾸기]면 칸으로 돌려보낸다 */
+async function checkBox(b) {
+    if (await askBox(b)) return;
+    if (curBox() !== b) return;
+    renderHead('다른 사람이 쓰는 박스입니다 — 박스번호를 바꿔 주세요.');
+    focusBox();
+}
+function focusBox() { const el = $('rd-box'); try { el.focus(); el.select(); } catch (_) { /* 표시만 */ } }
 function renderHead(warn = '') {
     const box = curBox();
     $('rd-box').classList.toggle('empty', !box);
@@ -300,12 +312,21 @@ function entryError(x, needRepair) {
     return true;
 }
 /** 사유 단추 — 먼저 박스·분류·메모를 보고(수선 여부 없이), 통과하면 그 자리를 수선 여부 묻기로 바꾼다 */
-function askRepair(reasonId) {
+async function askRepair(reasonId) {
     if (!cur || saving) return;
     if (!editOk('dash.defectEdit')) return;   // 보기만 직원은 묻기도 열리지 않는다
     const r = reasons.find(x => x.id === reasonId);
     if (!r) return;
-    if (entryError(entryOf(reasonId, r.label, ''), false)) return;
+    const x0 = entryOf(reasonId, r.label, '');
+    if (entryError(x0, false)) return;
+    // 다른 사람이 오늘 같은 박스에 기록했으면 수선 여부 전에 한 번 묻는다(같은 박스·같은 사람들이면 다시 묻지 않음)
+    const item0 = cur;
+    if (!(await askBox(x0.box))) {
+        showResult('info', '기록하지 않았습니다 — 위 박스번호를 바꾼 뒤 다시 골라 주세요.');
+        focusBox();
+        return;
+    }
+    if (cur !== item0 || saving || curBox() !== x0.box) return;   // 묻는 사이 상품·박스가 바뀜 — 다시 고르게
     asking = { reasonId, label: r.label, item: cur, at: Date.now() };
     showResult('', '');
     renderReasons();
@@ -402,6 +423,14 @@ function startWatch() {
         showError(e && e.code === 'permission-denied' ? '기록을 볼 권한이 없습니다 — 관리자에게 요청하세요.' : '오늘 기록을 불러오지 못했습니다 — 새로고침해 주세요.');
     });
 }
+// 오늘 기록 접기(2026-12-21 사용자 요청) — 화면을 열 때마다 접힘(기기에 기억하지 않음). 접혀 있어도 합계 한 줄(rd-sum)은 보인다
+let listOpen = false;
+function setListOpen(on) {
+    listOpen = !!on;
+    $('rd-list-fold').setAttribute('aria-expanded', listOpen ? 'true' : 'false');
+    $('rd-list').hidden = !listOpen;
+    $('rd-scope').hidden = !listOpen;
+}
 function renderList() {
     const box = curBox();
     const all = visibleRows(rows);
@@ -422,61 +451,6 @@ function renderList() {
         <span class="rd-item-qty num">${r.qty}</span>
         <button type="button" class="d-btn" data-inc="${esc(r.id)}" aria-label="1개 더하기">+1</button>
     </li>`).join('') : `<li class="rd-empty">${scope === 'box' ? (box ? '이 박스 기록이 없습니다.' : '박스번호를 적으면 그 박스 기록만 보입니다.') : '오늘 기록이 없습니다.'}</li>`;
-}
-
-// ───────── 엑셀 받기 ─────────
-const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-const XLSX_SRI = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';   // index.html·js/products-excel.js 와 같은 판
-let xlsxP = null;
-function loadXLSX() {
-    if (window.XLSX) return Promise.resolve(window.XLSX);
-    if (xlsxP) return xlsxP;
-    xlsxP = new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = XLSX_URL; s.integrity = XLSX_SRI; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer';
-        s.onload = () => (window.XLSX ? resolve(window.XLSX) : reject(new Error('XLSX 없음')));
-        s.onerror = () => { xlsxP = null; s.remove(); reject(new Error('SheetJS 를 불러오지 못함')); };
-        document.head.appendChild(s);
-    });
-    return xlsxP;
-}
-
-/** 관리자만 — 상품코드 → 공급처(원가 정보). 필요한 원가 버킷만 읽고, 값은 이 함수가 돌려주는 닫힌 Map 에만 둔다 */
-let exporting = false;
-async function exportDay() {
-    if (exporting) return;
-    const msg = $('rd-exp-msg');
-    const date = $('rd-exp-date').value;
-    if (!DATE_RE.test(date)) { msg.textContent = '날짜를 골라 주세요.'; return; }
-    exporting = true;
-    $('rd-exp').disabled = true;
-    msg.textContent = '받는 중…';
-    try {
-        const snap = await getDocs(query(collection(db, COL), where('date', '==', date)));
-        const list = snap.docs.map(d => rowOf(d.id, d.data())).filter(Boolean);
-        const vis = visibleRows(list);
-        if (!vis.length) { msg.textContent = `${date} 기록이 없습니다.`; return; }
-        let supOf = null, supNote = '거래처는 비어 있습니다(관리자가 받으면 공급처 코드가 채워집니다).';
-        if (isAdmin() && isTouch()) supNote = '거래처는 비어 있습니다 — 공급처 코드는 PC 에서 받을 때만 채웁니다(휴대폰에 원가 정보가 남지 않게).';
-        else if (isAdmin()) {
-            try { supOf = await supplierLookup(db, [...new Set(vis.map(r => r.code))], ensureCatalog); supNote = '거래처는 상품 원가 정보의 공급처 코드로 채웠습니다(코드가 없는 상품은 빈칸).'; }
-            catch (e) { console.warn('[교환반품] 공급처 읽기 실패:', e && e.code); supNote = '공급처를 읽지 못해 거래처는 비어 있습니다.'; }
-        }
-        const aoa = exportAoa(list, supOf);
-        const XLSX = await loadXLSX();
-        const ws = XLSX.utils.aoa_to_sheet(aoa);
-        ws['!cols'] = [10, 10, 34, 24, 12, 6, 10, 24, 9].map(w => ({ wch: w }));
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-        XLSX.writeFile(wb, exportFileName(date));
-        msg.textContent = `${date} — ${aoa.length - 1}줄(${vis.reduce((s, r) => s + r.qty, 0)}개) 받았습니다. ${supNote}`;
-    } catch (e) {
-        console.warn('[교환반품] 엑셀 받기 실패:', e && (e.code || e.message));
-        msg.textContent = e && e.code === 'permission-denied' ? '기록을 볼 권한이 없습니다.' : '받지 못했습니다 — 연결을 확인한 뒤 다시 눌러 주세요.';
-    } finally {
-        exporting = false;
-        $('rd-exp').disabled = false;
-    }
 }
 
 // ───────── 사유 목록(관리자) ─────────
@@ -571,8 +545,8 @@ function stopScan() {
 // ───────── 이벤트 ─────────
 function wire() {
     $('rd-box').value = normBox(lsGet(BOX_KEY));
-    $('rd-box').addEventListener('change', commitBox);
-    $('rd-box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitBox(); $('rd-box').blur(); } });
+    $('rd-box').addEventListener('change', () => commitBox());
+    $('rd-box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitBox(true); $('rd-box').blur(); } });
     $('rd-box').addEventListener('input', () => { renderHead(); renderList(); });
     $('rd-cls').addEventListener('click', (e) => { const b = e.target.closest('[data-cls]'); if (b) chooseCls(b.dataset.cls); });
     $('rd-scan').addEventListener('click', () => (scanCam.wanted() ? stopScan() : startScan()));
@@ -598,8 +572,7 @@ function wire() {
         document.querySelectorAll('#rd-scope [data-scope]').forEach(x => { const on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
         renderList();
     });
-    $('rd-exp-date').value = kstDate();
-    $('rd-exp').addEventListener('click', exportDay);
+    $('rd-list-fold')?.addEventListener('click', () => setListOpen(!listOpen));
     $('rd-admin-toggle').addEventListener('click', () => {
         const open = $('rd-admin-body').hidden;
         $('rd-admin-body').hidden = !open;
@@ -625,7 +598,6 @@ function wire() {
     // 자정이 지나면 오늘 목록을 새 날짜로(1분마다 날짜만 본다 — 읽기 없음)
     setInterval(() => {
         if (!unwatch || kstDate() === watchDate) return;
-        if ($('rd-exp-date').value === watchDate) $('rd-exp-date').value = kstDate();   // 직접 고른 날짜는 그대로
         startWatch();
     }, 60000);
 }

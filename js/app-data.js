@@ -1,8 +1,8 @@
 // === js/app-data.js ===
-import { getTodayDateString, debounce } from './utils.js?v=65bb3512764f-e315797c';
+import { getTodayDateString, debounce } from './utils.js?v=a4954994ca3e-a6b412f1';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { doc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { showToast } from './utils.js?v=65bb3512764f-e315797c';
+import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 export const generateId = () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 

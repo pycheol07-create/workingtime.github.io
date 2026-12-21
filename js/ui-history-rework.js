@@ -6,15 +6,15 @@
 //   엑셀에는 원가·공급처 이름을 넣지 않는다(공급처는 코드만, 사진은 주소만).
 //   탭 버튼·viewMode 분기: js/ui-history-inspection.js · js/listeners-history-inspection.js, 권한 dash.rework.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { escapeHtml, showToast } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml, showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { aggregate, totals, crossTab, respOverride, taskMinutesByDay, liveRows, pct,
     statusLabel, foundLabel, respLabel, workLabels, photoUrlsOf } from './lib/rework.js?v=700b266f344f-6f9e6630';
 import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { canonicalTaskName } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
-import { wageMapOf } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
-import { histCan, moneyOk } from './history-perm.js?v=cc75ffc3a384-de6b3da0';
-import { loadReworkSettings, reworkTaskName } from './rework-dash.js?v=ad3c24685438-19b79ad6';
+import { wageMapOf } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
+import { histCan, moneyOk } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
+import { loadReworkSettings, reworkTaskName } from './rework-dash.js?v=6ce509eecb21-19b79ad6';
 
 export const REWORK_ANALYSIS_LIMIT = 3000;   // 한 번에 읽는 최대 건수(넘으면 안내)
 const RANGES = [30, 90, 180, 365];

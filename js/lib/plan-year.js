@@ -14,10 +14,10 @@
 //   금액·직원 이름 없음.
 // ※ 순수 모듈(DOM·Firebase 없음). 테스트: tests/plan-year.test.js
 
-import { offDayOf, addDaysStr } from './plan-week.js?v=8acad403f736-f2dd7a70';
-import { demandMinutes } from './ops-metrics.js?v=b095729461f4-2394b131';
+import { offDayOf, addDaysStr } from './plan-week.js?v=eba1828fe346-f2dd7a70';
+import { demandMinutes } from './ops-metrics.js?v=fe0895869e62-2394b131';
 import { dailyTaskStats } from '../task-throughput.js?v=6c5add29d96b-0d55f842';
-import { yearConfidence, yoyGrowth } from './plan-confidence.js?v=5f22ede40573-e15ea39f';
+import { yearConfidence, yoyGrowth } from './plan-confidence.js?v=748859cfdca7-e15ea39f';
 
 export const YEAR_LEVELS = Object.freeze({
     minMonthDays: 15, minOpDays: 240, peak: 1.15, offpeak: 0.85, growthMin: 0.7, growthMax: 1.5,

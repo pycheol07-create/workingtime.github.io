@@ -1,9 +1,9 @@
 // === js/ui-history-reports-productivity.js ===
-import { isWeekday, getTodayDateString, toDateString, buildMemberHourlyWageMap } from './utils.js?v=65bb3512764f-e315797c';
-import { getAsArray } from './ui-history-reports-utils.js?v=bcf4e8da6282-b1f81425';
-import { calculateReportKPIs, calculateReportAggregations, calculateStandardThroughputs } from './ui-history-reports-calculations.js?v=3b854e50f051-548370c1';
+import { isWeekday, getTodayDateString, toDateString, buildMemberHourlyWageMap } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { getAsArray } from './ui-history-reports-utils.js?v=002d0e195dc1-b1f81425';
+import { calculateReportKPIs, calculateReportAggregations, calculateStandardThroughputs } from './ui-history-reports-calculations.js?v=d62e3ebfc776-548370c1';
 import { TASK, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { unitCost, periodMetrics, benchmarkOEE, baselineSpeeds, OEE_LEVELS, OVERLOAD_UTIL, overloadUtilOf, RECENT_SPEED_DAYS } from './lib/ops-metrics.js?v=b095729461f4-2394b131';
+import { unitCost, periodMetrics, benchmarkOEE, baselineSpeeds, OEE_LEVELS, OVERLOAD_UTIL, overloadUtilOf, RECENT_SPEED_DAYS } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 
 /** 🎯 최근 운영일 30일의 하루 OEE 평균 — 운영 지표 표준(js/lib/ops-metrics.js benchmarkOEE, 평상시 속도 기준). */
 export const calculateBenchmarkOEE = (allHistoryData, appConfig) => {

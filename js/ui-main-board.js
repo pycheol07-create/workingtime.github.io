@@ -1,18 +1,18 @@
 // === js/ui-main-board.js ===
-import { formatTimeTo24H, formatDuration, calcTotalPauseMinutes, getTodayDateString, isMemberActiveOn, getCurrentTime, escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
+import { formatTimeTo24H, formatDuration, calcTotalPauseMinutes, getTodayDateString, isMemberActiveOn, getCurrentTime, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { leaveTypeLabel } from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { leaveNthLabel } from './ui-modals.js?v=0b8e3be6dc4a-57f42e5c';
+import { leaveNthLabel } from './ui-modals.js?v=d22748204128-57f42e5c';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
-import { getLeaveDisplayLabel } from './ui-main-utils.js?v=d1171b70045c-e67d1f87';
+import { getLeaveDisplayLabel } from './ui-main-utils.js?v=7349ece8f4a4-e67d1f87';
 import { myWorkState, recentTasksFor } from './lib/my-work.js?v=470ecb003aaf-1a1aebb7';
 import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=e268afd63b7b-5325a933';
-import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=11011a700221-50f7cb12';
-import { isReworkTask, reworkAllowed } from './rework-dash.js?v=ad3c24685438-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
+import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=eba3962e5a64-5325a933';
+import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=4a40a218b17b-50f7cb12';
+import { isReworkTask, reworkAllowed } from './rework-dash.js?v=6ce509eecb21-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { can } from './lib/perm.js?v=098305173981-7ac181cd';
-import { setupQuickMenu } from './quick-menu.js?v=1f2d9fb48f7c-a07c8a00';
+import { setupQuickMenu } from './quick-menu.js?v=d3a39c3610ac-a07c8a00';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====

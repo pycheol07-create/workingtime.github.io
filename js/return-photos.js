@@ -12,7 +12,7 @@ import { getFirestore, doc, updateDoc, runTransaction, arrayUnion } from "https:
 import { getStorage, ref as sRef, uploadBytes, getBlob, getMetadata, deleteObject, listAll } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { withTimeout, releaseCanvas } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
-import { photoName, thumbName, xlsxCopyName, photoPath, PHOTO_DIR, PHOTO_NAME_RE, photosOf, photoAddable, parcelRowOf, PHOTO_BYTES_MAX } from './lib/return-intake.js?v=239ad7f9259e-1ae72d26';
+import { photoName, thumbName, xlsxCopyName, photoPath, PHOTO_DIR, PHOTO_NAME_RE, photosOf, photoAddable, parcelRowOf, PHOTO_BYTES_MAX } from './lib/return-intake.js?v=48ddc2c28000-1ae72d26';
 
 const COL = 'ReturnParcels';
 const THUMB_LONG = 240;

@@ -12,15 +12,15 @@
 // 문서 모양·순수 함수는 js/lib/locrec-view.js 머리말 참고.
 // ⚠️ Firebase 를 여기서 초기화하지 않는다 — location.js 가 만든 db·auth 를 받아 쓴다(두 번 초기화하면 duplicate-app).
 // ⚠️ 표시에 남기는 이름은 getMemberName()(= memberNameFor, 직원 이름)만. 없으면 '이름 없음' — 이메일은 쓰지 않는다.
-import { escapeHtml } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import {
     verdictBadge, metricItems, dataWarnings, dataLine, dayOptions, dayMessage,
     TABS, TAB_LABEL, recStrip, tabSummary, dayLabel, rebuildLine
 } from './lib/locrec-view.js?v=0469e72b3b04-fdf32cdb';
 import { initFold } from './lib/card-fold.js?v=f5e7633be316-3d829324';
-import { getLocRecStore, todayKey } from './locrec-store.js?v=d4434f50bb45-bd971fd0';
-import { mountLocRecTable } from './locrec-table.js?v=d8ffbe6df59a-8cff4eb8';
-import { initRouteCard } from './locrec-route-card.js?v=8bbc4acbb6d6-3f4fe9bc';
+import { getLocRecStore, todayKey } from './locrec-store.js?v=0ac2f74d0e2f-bd971fd0';
+import { mountLocRecTable } from './locrec-table.js?v=b8838e707e62-8cff4eb8';
+import { initRouteCard } from './locrec-route-card.js?v=cef3e056e06b-3f4fe9bc';
 
 /** window.localStorage 참조 자체가 던지는 브라우저도 있다 */
 const getStorage = () => { try { return window.localStorage; } catch (e) { return null; } };
