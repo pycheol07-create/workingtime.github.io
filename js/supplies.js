@@ -8,6 +8,7 @@
 // 사용량 예측(2026-10-19, 서버 앱\비품재고연동\발주알림.py 가 업무일 08:30 계산 — 화면은 표시만):
 //  - integrations/suppliesForecast  읽기만(서버만 씀). items[id] = 상태·소진 예상·권장 발주량·근거
 //  - persistent_data/suppliesOrders 사람이 [발주함]·[입고 확인]·[발주 취소]로 orders.<id> 칸만 고친다(서버는 입고 자동 해제).
+//    앱 기준(켜짐)의 [입고 확인]은 수량을 물어 원장 입고도 같이 쓴다(2026-12-21, 원장 먼저 → 상태, 발주마다 고정 묶음 — js/lib/supplies-receive.js).
 //    supplies 문서와 따로라 persist() 의 updatedAt 충돌 판정과 상관없다.
 //  - 비품 항목 새 칸: forecastDriver(관리자만 화면에서 고름). 권장 발주량의 최소주문·묶음은 기존 MOQ 칸 문장에서 읽는다(서버 예측규칙.MOQ해석)
 //  표시 규칙은 js/lib/supplies-forecast-view.js(테스트: tests/supplies-forecast-view.test.js).
@@ -24,7 +25,7 @@
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
-import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=65bb3512764f-e315797c';
+import { escapeHtml as esc, showConfirm, showAlert, showPrompt } from './utils.js?v=65bb3512764f-e315797c';
 import { onPerm, canFeature, guardClicks, denyNotice } from './feature-gate.js?v=10c412e6c8bb-cda21766';
 import { kstDateTime } from './lib/kst-time.js?v=1f1e277244a9-6fe98384';
 import { checkStockAdjust } from './lib/supplies-stock-check.js?v=bece1017afad-45058477';
@@ -33,6 +34,7 @@ import { isLive, atMs, stockOf, isLowBy, ezLeftover, resumeBatchId, ledgerWho, c
 import { ledgerErrorText, ITEM_ID_RE } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
 import { nextSupplyCodes, findDuplicateCode, isBlankCode, isEzCode, codeChanged } from './lib/supplies-codes.js?v=a9e176f7d66f-13c66d6f';
 import { newBatchId, loadStock, loadStockOf, loadLedger, commitLines, commitCount, commitRevert } from './supplies-ledger-store.js?v=8cdb879fe6aa-2b92609d';
+import { orderedMs, receiveBatchId, inSinceOrder, parseReceiveQty, receivePrompt } from './lib/supplies-receive.js?v=378df110e4d5-9c04c246';
 import {
     effectiveStatus, statusBadge, depleteText, depleteSortValue, reorderText, reorderSortValue, reorderDaysLeft, recommendText, isStale, parseQty, mdw, basisText,
     leadTimeText, expectedDateFor, orderSummaryText, appOnlyWarning, packsProgressText, safetySuggestion, alertReasons, sortAlertRows,
@@ -1737,11 +1739,129 @@ async function forecastOrder() {
 async function forecastReceive() {
     const t = orderTarget();
     if (!t || !t.order) return;
+    if (ledgerLive) return forecastReceiveLedger(t.it);
     if (!(await showConfirm('입고된 것으로 표시할까요?\n이지어드민에 입고를 입력했다면 다음 날 아침 자동으로도 확인됩니다.'))) return;
     const d = todayStr();
     await runForecastAction(() => writeOrder(t.it.id, ['ordered'],
         (cur) => ({ ...cur, status: 'received', receivedDate: d, receivedBy: currentUser, evidence: 'manual' }),
         (cur) => ({ itemId: t.it.id, orderedDate: cur.orderedDate || '', receivedDate: d, qty: num(cur.qty) })));
+}
+
+/** 앱 기준(켜짐) [입고 확인] — 수량을 물어 ① 원장 입고(발주마다 고정 묶음 → 두 번 안 들어감) ② 발주 상태 입고됨.
+ *  ①만 되고 ②가 실패해도 다음 날 아침 서버가 원장 입고로 입고됨 처리한다(예측규칙.원장입고확인). */
+async function forecastReceiveLedger(it) {
+    const unit = it.unit || '개';
+    if (!ledgerStockOk) return showError('fc-error', '앱 재고를 불러오지 못해 막았습니다 — [새로고침] 후 다시 해 주세요.');
+    const lock = (on) => {
+        const el0 = $('fc-box');   // 다시 그렸으면 새 상자
+        if (!el0) return;
+        el0.querySelectorAll('button,select,input').forEach(el => { el.disabled = on; });
+        if (!on && !ordersOk) el0.querySelectorAll('[data-fc-order],[data-fc-receive],[data-fc-cancel],#fc-order-qty').forEach(el => { el.disabled = true; });
+    };
+    showError('fc-error', '');
+    lock(true);
+    let order = null, info = null, batchId = null;
+    try {
+        if (!(await modeStillSame())) return;
+        // 낡은 화면 막기 — 발주 상태·원장을 서버에서 다시 읽고 판단한다(원장을 못 읽으면 막는다 — 낡은 기록으로 두 번 넣지 않게, 리뷰)
+        const os = await getDoc(ORDERS_REF);
+        const od = os.exists() ? os.data() : {};
+        ordersDoc = { ...od, orders: (od && typeof od.orders === 'object' && od.orders) || {} };
+        ordersOk = true;
+        order = ordersDoc.orders[it.id] || null;
+        if (!order || order.status !== 'ordered') {
+            renderStockPanel(); renderAll();
+            await showAlert(order && order.status === 'received' ? '이미 입고됨으로 바뀌어 있습니다 — 재고는 건드리지 않았습니다.' : '지금은 발주함 상태가 아닙니다(취소됐거나 다른 사람이 바꿈) — 재고는 건드리지 않았습니다.', { title: '상태가 바뀌었습니다' });
+            return;
+        }
+        batchId = receiveBatchId(order);
+        if (!batchId) return showError('fc-error', '발주 날짜를 읽지 못해 막았습니다 — 재고 패널 [입고]로 넣어 주세요.');
+        // 발주 시각부터(최근 1개월보다 오래된 발주도) 읽는다 — 상한 500건
+        const since = Math.min(orderedMs(order), Date.now() - 30 * 86400000);
+        const [st, lg] = await Promise.all([loadStockOf(db, it.id), loadLedger(db, { days: null, sinceMs: since })]);
+        ledgerStock[it.id] = st;
+        ledgerEntries = lg; ledgerCursor = lg.cursor; ledgerMore = true;
+        info = inSinceOrder(ledgerEntries, it.id, order);
+    } catch (e) {
+        return showError('fc-error', '불러오지 못했습니다: ' + ((e && (e.code || e.message)) || e));
+    } finally {
+        lock(false);
+    }
+
+    let q, batchKeep = 0;
+    if (info.mine) {
+        // 이 발주로 이미 입고를 넣었다(지난번 상태 쓰기만 실패) — 다시 묻지 않고 상태만
+        if (!(await showConfirm(`이 발주의 입고 ${fmt(info.mine.qty)}${unit}는 이미 재고에 들어가 있습니다.\n입고됨으로 표시만 할까요?`, { title: '입고 확인', okText: '입고됨으로 표시' }))) return;
+        q = 0;
+        batchKeep = info.mine.qty;   // 실제로 들어간 수량을 발주 칸에 남긴다(리뷰)
+    } else {
+        const pr = receivePrompt(order, unit, info);
+        for (;;) {
+            const raw = await showPrompt(pr.message, pr.value, { title: '입고 확인 — 들어온 수량', okText: '입고 확인', placeholder: `수량(${unit})` });
+            if (raw == null) return;
+            q = parseReceiveQty(raw);
+            if (q != null) break;
+            await showAlert('수량은 0 이상 정수로 넣어 주세요(쉼표 가능).', { title: '수량 확인', isError: true });
+            pr.value = String(raw);
+        }
+        if (q > 0 && info.mineReverted) return showError('fc-error', '이 발주의 [입고 확인] 입고는 되돌려졌습니다 — 다시 넣을 분량은 재고 패널 [입고]로 넣고, 여기서는 0(표시만)을 넣어 주세요.');
+        if (q === 0 && !(await showConfirm('재고는 그대로 두고 입고됨으로만 표시합니다.', { title: '표시만 할까요?', okText: '표시만 하기' }))) return;
+    }
+
+    lock(true);
+    const me = ledgerMe();
+    let wrote = 0;
+    try {
+        if (q > 0) {
+            if (!(await modeStillSame())) return;
+            // 입력창을 보는 사이 취소·입고됨으로 바뀌었나 — 원장 쓰기 바로 전에 다시 본다(리뷰)
+            const os2 = await getDoc(ORDERS_REF);
+            const o2 = ((os2.exists() ? os2.data() : {}).orders || {})[it.id] || null;
+            if (!o2 || o2.status !== 'ordered' || receiveBatchId(o2) !== batchId) {
+                renderStockPanel(); renderAll();
+                return showAlert('입력하는 사이 발주 상태가 바뀌었습니다(취소·입고됨 등) — 재고는 건드리지 않았습니다.', { title: '상태가 바뀌었습니다' });
+            }
+            const r = await commitLines(db, [{ itemId: it.id, qty: q }], 'in', me, batchId);
+            const bad = r.parts.find(p => !p.ok);
+            if (bad) {
+                const f = (bad.errors && bad.errors[0]) || { reason: 'write' };
+                await refreshLedgerFor(it.id);
+                renderStockPanel(); renderAll();
+                if (f.reason === 'changed') return showError('fc-error', '이 발주로 다른 수량의 입고가 이미 기록돼 있습니다 — 이력에서 확인하고, 더 들어온 분량은 재고 패널 [입고]로 넣어 주세요.');
+                return showError('fc-error', ledgerErr(f, it));
+            }
+            if (r.parts.some(p => p.already)) {
+                // 미리 읽은 원장에 없던 같은 기록 — 되돌린 기록일 수 있어 성공으로 치지 않는다(리뷰)
+                await refreshLedgerFor(it.id);
+                renderStockPanel(); renderAll();
+                return showError('fc-error', '이 발주로 넣은 입고 기록이 이미 있습니다(되돌린 기록일 수 있음) — 재고 패널 이력을 확인하고, 다시 넣을 분량은 [입고]로, 여기서는 0(표시만)을 넣어 주세요.');
+            }
+            applyLedgerEntries(r.parts.flatMap(p => p.entries || []), me);
+            wrote = q;
+        }
+        const d = todayStr();
+        try {
+            await writeOrder(it.id, ['ordered'],
+                (cur) => ({ ...cur, status: 'received', receivedDate: d, receivedBy: currentUser, evidence: 'manual', receivedQty: q || batchKeep, ...(q > 0 || batchKeep ? { ledgerBatch: batchId } : {}) }),
+                (cur) => ({ itemId: it.id, orderedDate: cur.orderedDate || '', receivedDate: d, qty: num(cur.qty), receivedQty: q || batchKeep }));
+        } catch (e) {
+            renderStockPanel(); renderAll();
+            const head = wrote ? `재고에는 입고 ${fmt(wrote)}${unit}가 기록됐습니다.\n` : '';
+            if (e instanceof OrderConflict) {
+                const st = (ordersDoc.orders && ordersDoc.orders[it.id] || {}).status;
+                return showAlert(head + (st === 'received' ? '발주는 이미 입고됨으로 바뀌어 있었습니다.' : '그 사이 발주 상태가 바뀌었습니다(취소 등).')
+                    + (wrote ? '\n잘못 들어갔으면 재고 패널 이력에서 [되돌리기] 해 주세요.' : ''), { title: '상태가 바뀌었습니다', isError: true });
+            }
+            return showAlert(head + '입고됨 표시는 저장하지 못했습니다' + (wrote ? ' — 내일 아침 자동으로 입고됨이 되며, 지금 다시 눌러도 재고는 두 번 들어가지 않습니다.' : ' — 다시 눌러 주세요.')
+                + `\n(${(e && e.code) || '연결 확인'})`, { title: '일부만 저장됨', isError: true });
+        }
+        renderStockPanel(); renderAll();
+    } catch (e) {
+        renderStockPanel(); renderAll();
+        showError('fc-error', ledgerErr({ reason: 'write', code: e && e.code }, it));
+    } finally {
+        lock(false);
+    }
 }
 
 async function forecastCancel() {
