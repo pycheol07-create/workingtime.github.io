@@ -8,7 +8,7 @@ import { esc, n1, card, fmtDay, ok } from './ui-ops-plan-parts.js?v=b74ca3bdb449
 import { STATUS_LABEL, ITEM_STATUS, roleLabel, isOverdue } from './lib/plan-items.js?v=161798143213-5e89930a';
 import { GOAL_METRICS, GOAL_SLOTS, cleanGoals } from './lib/plan-yeardoc.js?v=94ecc2766dfb-2ae196cd';
 import { buildGoalKpis } from './lib/plan-cascade.js?v=98e198b4b02e-086366a5';
-import { saveGoals } from './ops-plan-store.js?v=db5e4cf2333f-f534c54e';
+import { saveGoals } from './ops-plan-store.js?v=38f487f8911c-f534c54e';
 import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
 

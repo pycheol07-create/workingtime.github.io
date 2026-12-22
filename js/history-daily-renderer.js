@@ -8,7 +8,7 @@ import {
     formatDuration, isWeekday, calcTotalPauseMinutes, formatTimeTo24H, getTodayDateString, buildMemberHourlyWageMap
 } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { getDiffHtmlForMetric } from './ui-history-reports-logic.js?v=033af0ed9072-28b3f058';
-import { histCan, moneyOk, MONEY_DASH } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
+import { histCan, moneyOk, MONEY_DASH } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 
 /**
  * 일별 상세 화면 렌더링 (KPI 카드 및 업무별 진행바 등)

@@ -22,7 +22,7 @@
 //     사람이 ±·✕ 로 고친 줄은 반품서를 다시 찍어도 덮지 않는다. 반품서 줄에 같은 코드 바코드를 찍으면 수량은 그대로(확인만). 읽는 동안 저장 막음.
 //     인식 도구는 [라벨 찍기]를 처음 누를 때 받는다(화면을 열 때 미리 받지 않음).
 //   기기에 남기는 것은 박스번호뿐(localStorage 'returnIntake.box') — 송장·이름·사진은 남기지 않는다. 인식 글자는 콘솔에도 찍지 않는다.
-//   엑셀 받기는 2026-12-21 사용자 요청으로 이 화면에서 뺐다(lib exportAoa·exportPhotoPlan 등은 남김). 사진의 엑셀용 사본(_x)은 아직 그대로 올린다.
+//   엑셀 받기는 2026-12-21 사용자 요청으로 이 화면에서 뺐다 — 데이터 관리 '교환반품 입고 이력'(2026-12-22, js/ui-history-intake.js)에서 받는다. 사진의 엑셀용 사본(_x)은 그 엑셀이 쓴다.
 //   오늘 기록은 처음엔 접혀 있다(합계 한 줄만, 제목을 누르면 펼침 — setListOpen).
 //   오늘 목록: 오늘(한국 날짜) 문서를 onSnapshot, 박스별 묶음. 기록 권한이면 같은 날 건을 [수정](송장·날짜는 못 바꿈), 관리자는 [지우기](사진 → 문서).
 //     날짜 칸으로 지난 날짜를 고르면 그날 문서를 한 번만 읽어 보여 준다(view). 오늘 구독은 중복 확인에 쓰므로 계속 둔다.
@@ -31,7 +31,7 @@
 // 반품서 OCR(3차)은 아직 없다 — 그때 [반품서 찍기] 단추와 lib 의 상품 줄 후보 함수를 더한다(줄의 s = 'ocr').
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=80150b6a9a67-c82793b1';
+import { memberNameFor } from './app-shell-data.js?v=c8375d47ba04-36c9f418';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=f8146c61ae2d-54464d01';
@@ -42,10 +42,10 @@ import {
     parcelIdOf, addUnit, assignLine, allNormal, unassignedCount, gradeText, lineKey, defectPlan, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs, EDIT_HOURS,
     groupByBox, dayTotals, itemText, ITEMS_MAX,
     PHOTO_KINDS, PHOTO_MAX, SHOT_SLIP_MAX, addShot, photosOf, photoAddable, photoTiles, wbSwapped
-} from './lib/return-intake.js?v=13ab2c496783-c61b094a';
+} from './lib/return-intake.js?v=641b7f9d30b7-867f0b66';
 import { boxGate } from './lib/return-defect.js?v=ff3355ae6eed-bbbeca0d';
 import { reasonPanel } from './return-reason.js?v=025f0446d20c-2d2b498a';
-import { makeShot, onQueue, enqueue, retryAll, queueState, pendingOf, clearLost, clearQueue, holdQueue, releaseQueue, dropQueued, thumbUrl, thumbNow, clearThumbs, fullUrl, deletePhotos } from './return-photos.js?v=e5fec6cda4a1-1d22c0f4';
+import { makeShot, onQueue, enqueue, retryAll, queueState, pendingOf, clearLost, clearQueue, holdQueue, releaseQueue, dropQueued, thumbUrl, thumbNow, clearThumbs, fullUrl, deletePhotos } from './return-photos.js?v=7e6d708105a6-2138d619';
 import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
 import { labelRoi, subArea, senderLines, lineScaleLong, wordLines, medianLineH, viewToArea, LINE_PAD, inkLines, lineRank } from './lib/ocr-layout.js?v=a92ed1a111bd-f3aecb3a';
 import { preloadRec, waitRec, recEnabled, recReady, readRecLine, stopRec, recStored, recDiag, recMB, REC_WAIT_MS, REC_LINE_WAIT_MS } from './paddle-engine.js?v=d35781916595-23ff6baa';
@@ -55,7 +55,7 @@ import {
     doc, getDoc, getDocs, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=10c412e6c8bb-cda21766';
+import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=4f86d5c8b729-cda21766';
 
 const { db, auth } = initializeFirebase();
 const COL = 'ReturnParcels';

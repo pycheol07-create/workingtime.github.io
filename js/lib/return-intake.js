@@ -834,7 +834,7 @@ export function parcelRowOf(id, d) {
     // 이 기능(2026-12-21) 전 저장된 줄은 g 가 없다 — 정상으로 읽는다
     const items = d.items.map(normItem).filter(Boolean).map(it => (it.g ? it : { ...it, g: 'n' }));
     return {
-        id: str(id), date: str(d.date), box: str(d.box), wb, sender: str(d.sender),
+        id: str(id), v: Number(d.v) || 1, date: str(d.date), box: str(d.box), wb, sender: str(d.sender),   // v 1 = 정상·불량을 적기 전 건(입고 이력이 '미기록'으로)
         items, nItems: items.length, qty: itemsQty(items),
         email: str(d.email), by: str(d.by),
         createdMs: tsMs(d.createdAt), atMs: tsMs(d.at),
@@ -881,58 +881,10 @@ export function itemText(it) {
     return `${name}${o ? ` [${o}]` : ''} ×${Number(it && it.q) || 0}`;
 }
 
-export const EXPORT_HEAD = Object.freeze(['박스번호', '구분', '송장번호', '상품정보', '상품코드', '총 박스수량', '총 건수', '총 상품수']);
-/**
- * 엑셀 표(머리 + 상품마다 한 줄). 한 건에 상품이 여럿이면 A~C(박스·보내는분·송장)를 줄마다 되풀이.
- * F~H(박스 수·건수·상품 수량 합)는 하루 합계 — 첫 줄에만. 순서 = 박스 자연순 → 저장 순 → 넣은 순.
- */
-export function exportAoa(rows) {
-    const out = [EXPORT_HEAD.slice()];
-    const t = dayTotals(rows);
-    for (const g of groupByBox(rows)) {
-        for (const r of g.parcels) {
-            for (const it of r.items) {
-                const first = out.length === 1;
-                out.push([r.box, r.sender, fmtWaybill(r.wb), itemText(it), it.c,
-                    first ? t.boxes : '', first ? t.parcels : '', first ? t.qty : '']);
-            }
-        }
-    }
-    return out;
-}
-// 엑셀 사진 칸(2026-12-16) — A~H 는 그대로 두고 뒤에 붙인다. 보이는 크기는 200x150 안(늘리면 1200 사본이라 글자가 읽힌다)
-export const EXPORT_WIDTHS = Object.freeze([10, 12, 18, 40, 14, 10, 8, 10]);   // A~H 열 폭(글자 수)
+// 엑셀 사진 칸(2026-12-16) — 표·사진 자리는 js/lib/return-intake-stats.js periodSheet(2026-12-22 데이터 관리 입고 이력으로 옮김). 보이는 크기는 200x150 안(늘리면 1200 사본이라 글자가 읽힌다)
 export const PIC_MAX_W = 200, PIC_MAX_H = 150, PIC_PAD = 4;   // px
 export const PIC_COL_WIDTH = 30;                              // 사진 열 폭(글자 수) ≈ 215px
 export const PIC_FAIL_TEXT = '사진 못 받음';
-/**
- * 사진 열과 자리 → { head: ['송장 사진', …, '반품서 사진', …], pics: [{ id, name, row, col }] }
- * row·col 은 exportAoa 표 기준 0부터(머리 줄 = 0, A = 0). 상품이 여러 줄인 건은 첫 줄에만. 열은 종류마다 그날 가장 많은 건만큼(적어도 1개).
- */
-export function exportPhotoPlan(rows) {
-    const groups = groupByBox(rows);
-    const most = (k) => Math.max(1, ...groups.flatMap(g => g.parcels.map(r => photosOf(r.photos).filter(n => n[0] === k).length)));
-    const head = [], start = {};
-    for (const k of Object.keys(PHOTO_KINDS)) {
-        start[k] = EXPORT_HEAD.length + head.length;
-        for (let i = 1, n = most(k); i <= n; i++) head.push(`${PHOTO_KINDS[k]} 사진${i > 1 ? ` ${i}` : ''}`);
-    }
-    const pics = [];
-    let row = 1;
-    for (const g of groups) {
-        for (const r of g.parcels) {
-            if (!r.items.length) continue;   // 표에 줄이 없는 건
-            const seen = {};
-            for (const name of photosOf(r.photos)) {
-                const k = name[0];
-                seen[k] = (seen[k] || 0) + 1;
-                pics.push({ id: r.id, name, row, col: start[k] + seen[k] - 1 });
-            }
-            row += r.items.length;
-        }
-    }
-    return { head, pics };
-}
 /** 비율 그대로 칸 안에 들어가는 크기(px) — 작은 그림은 키우지 않는다 */
 export function fitPic(w, h, maxW = PIC_MAX_W, maxH = PIC_MAX_H) {
     const k = Math.min(1, maxW / w, maxH / h);
@@ -987,5 +939,3 @@ export function jpegSize(bytes) {
     }
     return null;
 }
-/** 파일 이름 */
-export const exportFileName = (date) => `교환반품입고_${str(date)}.xlsx`;

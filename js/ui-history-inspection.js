@@ -8,8 +8,8 @@ import { doc, getDoc, runTransaction, collection, getDocs, query, where, orderBy
 import { itemKey, patchItemsByKey } from './lib/insp-flow.js?v=342a8405ea14-40844998';
 import { dayRows, inspectorLabel, logDefectQty, periodLabel, accDocRow, DONE, photoUrls } from './lib/total-insp.js?v=43aae8977d51-a4419459';
 import { logDefect } from './lib/ops-insp.js?v=e41756fd8dda-f4bf8003';   // 품질 통계 불량 판정(통계 탭·결산과 같은 함수)
-import { histCan } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
-import { reworkTabOk } from './ui-history-rework.js?v=20e2fe8a12c2-09416547';   // '재작업 분석' 탭(2026-12-03) — dash.rework 권한이 있을 때만
+import { histCan } from './history-perm.js?v=6dc39103cbde-de6b3da0';
+import { reworkTabOk } from './ui-history-rework.js?v=49d4c8d1b74f-09416547';   // '재작업 분석' 탭(2026-12-03) — dash.rework 권한이 있을 때만
 import { loadFor as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 공급처상품명(GIP, 2026-11-27) — 표의 '공급처상품명' 열. 못 읽으면 빈칸
 
 /** 공급처상품명 칸 — 코드(S…)로 찾고 없으면 빈칸. data-sup-code 는 상품별 보기가 늦게 받은 값을 채우는 자리 */

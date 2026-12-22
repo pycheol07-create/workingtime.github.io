@@ -44,7 +44,7 @@ async function start() {
     if (fails && failKind(fails, true) === 'reload') { setFail('reload'); return; }
     setFail('');
     try {
-        mod = await import('./return-intake.js?v=1784b4c161ed-c834a13f');
+        mod = await import('./return-intake.js?v=46db35b3f6c3-f0a31e23');
         fails = 0;
         if (typeof mod.enterMode === 'function') mod.enterMode();
     } catch (e) {

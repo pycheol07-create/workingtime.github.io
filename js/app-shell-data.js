@@ -247,6 +247,7 @@ export const SUB_DESTINATIONS = {
         S('근태 이력', 'tab=rawdata&sub=attendance', ['근태']),
         S('검수 이력', 'tab=rawdata&sub=inspection', ['검수']),
         S('교환반품 이력', 'tab=rawdata&sub=returns', ['교환반품', '반품', '불량']),
+        S('교환반품 입고 이력', 'tab=rawdata&sub=intake', ['교환반품 입고', '반품 입고', '송장 사진']),
         S('연차 관리', 'tab=rawdata&sub=leave', ['연차']),
         // 보고
         S('경영 지표', 'tab=rawdata&sub=management', ['경영']),

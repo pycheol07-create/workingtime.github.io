@@ -3,7 +3,7 @@
 import { formatDuration, getWeekOfYear, buildMemberHourlyWageMap, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { getDiffHtmlForMetric } from './ui-history-reports-logic.js?v=033af0ed9072-28b3f058';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
-import { moneyOk, MONEY_DASH } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
+import { moneyOk, MONEY_DASH } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 
 // money = 인건비·처리비용 칸을 보이나(D1 — 관리자 + data.reports, js/history-perm.js moneyOk). 아니면 칸·증감 모두 '—'
 const renderSummaryView = (mode, dataset, periodKey, wageMap = {}, previousPeriodDataset = null, money = false) => {

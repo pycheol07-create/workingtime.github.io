@@ -5,7 +5,7 @@ import { doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.1
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 
 // 🔥 [신규] 멘션 발송을 위해 알림 함수 가져오기
-import { sendNotification } from './app-notifications.js?v=0e0ab8ed5d72-af702167';
+import { sendNotification } from './app-notifications.js?v=95d879b7d82b-af702167';
 
 const createId = () => Date.now().toString(36) + Math.random().toString(36).substr(2);
 

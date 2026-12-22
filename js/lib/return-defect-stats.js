@@ -7,7 +7,9 @@
 // 송장번호·보내는분(2026-12-21 입고·불량 합치기): 입고 건 연결 줄(p)이면 화면이 건 문서에서 읽어 줄에 wb·sender 를 붙인다
 //   (옛 줄 = 빈칸, 건 문서가 없음(90일 만료·삭제) = '-'). 계산은 여기, 읽기는 js/ui-history-returns.js.
 import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf } from './return-defect.js?v=ff3355ae6eed-bbbeca0d';
-import { fmtWaybill } from './return-intake.js?v=13ab2c496783-c61b094a';
+import { fmtWaybill } from './return-intake.js?v=641b7f9d30b7-867f0b66';
+import { makeColTable, textCmp, filterOnCol, nextSort } from './col-table.js?v=9c0887492aed-b281858d';
+export { filterOnCol, nextSort };   // 정렬·필터 규칙은 js/lib/col-table.js 한 벌(2026-12-22 — 입고 이력과 같이 씀)
 
 const str = (v) => (v == null ? '' : String(v));
 /** 줄의 송장번호 칸 — 숫자 12자리면 '0000-0000-0000', '-'(건 문서 없음)·빈칸은 그대로 */
@@ -126,7 +128,7 @@ export function fromOfRange(to, days) {
 
 // ───────── 상세 목록 머리글 필터·정렬(2026-12-14 사용자 요청) ─────────
 // 머리글 필터(엑셀 방식, 12/14 사용자 — 머리글 ▼ 를 누르면 값 체크 목록) — filters[k] = 없음(전체) | 문자열 배열(그 값만, 빈칸은 '').
-//   js/table-filter.js matchesFilter 와 같은 뜻(그 파일은 화면용이라 여기서는 같은 규칙을 따로 둔다). 머리글 글자를 누르면 오름 → 내림 → 처음 순서.
+//   규칙은 js/lib/col-table.js. 머리글 글자를 누르면 오름 → 내림 → 처음 순서.
 export const LIST_COLS = Object.freeze([
     { k: 'date', label: '날짜' },
     { k: 'cls', label: '분류' },
@@ -141,7 +143,6 @@ export const LIST_COLS = Object.freeze([
     { k: 'wb', label: '송장번호' },      // 2026-12-21 — 입고 건 연결 줄만(옛 줄 빈칸, 건 문서 없음 '-')
     { k: 'sender', label: '보내는분' },
 ].map(Object.freeze));
-const COL_KEYS = new Set(LIST_COLS.map(c => c.k));
 /** 줄의 그 열 값(화면에 보이는 글자, 수량은 숫자) */
 export function cellOf(r, k) {
     switch (k) {
@@ -160,40 +161,11 @@ export function cellOf(r, k) {
         default: return '';
     }
 }
-const passes = (r, filters, skip) => LIST_COLS.every(c => {
-    if (c.k === skip) return true;
-    const f = filters && filters[c.k];
-    return !Array.isArray(f) || f.map(String).includes(String(cellOf(r, c.k)));
-});
 const FIX_ORDER = (v) => { const i = FIX.findIndex(f => f.label === v); return i < 0 ? 9 : i; };
 const cmpOf = (k) => (k === 'qty' ? (a, b) => a - b : k === 'fix' ? (a, b) => FIX_ORDER(a) - FIX_ORDER(b)
-    : (a, b) => str(a).localeCompare(str(b), 'ko', { numeric: true }));
-/** 필터 창 값 목록 — 다른 열 필터를 통과한 줄에 있는 값(엑셀과 같음), 날짜는 최근 먼저, 빈칸('')은 맨 끝 */
-export function pickValues(rows, k, filters = {}) {
-    if (!COL_KEYS.has(k)) return [];
-    const vals = [...new Set(visibleRows(rows).filter(r => passes(r, filters, k)).map(r => cellOf(r, k)))];
-    const blank = vals.some(v => str(v) === '');
-    const out = vals.filter(v => str(v) !== '').sort(k === 'date' ? (a, b) => str(b).localeCompare(str(a)) : cmpOf(k)).map(String);
-    return blank ? [...out, ''] : out;
-}
-/** 이 열에 필터가 걸려 있나(배열이면 걸림 — 빈 배열 = 아무것도 안 보임) */
-export const filterOnCol = (filters, k) => Array.isArray(filters && filters[k]);
-/** 상세 목록 줄 — periodRows 차례에서 열 필터를 모두 맞는 줄만, sort = {k, dir: 1 | -1} 이면 그 열로(같은 값은 처음 차례 그대로) */
-export function tableRows(rows, { filters = {}, sort = null } = {}) {
-    let list = periodRows(rows).filter(r => passes(r, filters, null));
-    if (sort && COL_KEYS.has(sort.k) && (sort.dir === 1 || sort.dir === -1)) {
-        const cmp = cmpOf(sort.k);
-        list = list.map((r, i) => [r, i]).sort((a, b) => {
-            const x = cellOf(a[0], sort.k), y = cellOf(b[0], sort.k);
-            const ea = str(x) === '', eb = str(y) === '';
-            if (ea !== eb) return ea ? 1 : -1;   // 빈칸은 늘 맨 뒤
-            return (cmp(x, y) * sort.dir) || (a[1] - b[1]);
-        }).map(x => x[0]);
-    }
-    return list;
-}
-/** 머리글 누름 — 같은 열이면 오름 → 내림 → 없음, 다른 열이면 오름 */
-export const nextSort = (sort, k) => (!sort || sort.k !== k ? { k, dir: 1 } : sort.dir === 1 ? { k, dir: -1 } : null);
+    : textCmp);
+/** 필터 창 값 목록(pickValues)·상세 목록 줄(tableRows — periodRows 차례) */
+export const { pickValues, tableRows } = makeColTable({ cols: LIST_COLS, cellOf, cmpOf, visible: visibleRows, ordered: periodRows });
 /** 묶음표 정렬 — 칸 이름(label·lines·qty·ddm·make·rok·rno·ftodo·fdoing·fdone·codes) */
 export const GROUP_SORT_KEYS = Object.freeze(['label', 'lines', 'qty', 'ddm', 'make', 'rok', 'rno', 'ftodo', 'fdoing', 'fdone', 'codes']);
 export function sortGroups(groups, sort, by) {

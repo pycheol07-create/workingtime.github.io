@@ -3,7 +3,7 @@
 import { formatTimeTo24H, formatDuration, getWeekOfYear, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { context, LEAVE_TYPES, appState, appConfig } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { systemAccountSet } from './attendance-stats.js?v=7df6aefcb096-15815b0d';
-import { histCan } from './history-perm.js?v=0b1a7e9c0e00-de6b3da0';
+import { histCan } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 
 // 🔒 근태·출퇴근 추가·수정·삭제 = data.editAttendance(2026-12-01 — 일반 직원도 데이터 관리에 들어온다). 저장 함수도 따로 막는다
 const canEditAtt = () => histCan('data.editAttendance');
