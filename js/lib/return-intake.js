@@ -8,11 +8,11 @@
 //   원본(긴 변 3200 까지)과 작은 사본(이름 끝 _t) — 이름·경로에 송장번호·보내는분을 넣지 않는다. 올리기·받기는 js/return-photos.js.
 //   파일은 저절로 지워지지 않는다 — 버킷 수명주기 규칙(returnParcels/ 90일)을 콘솔에서 켜야 실제로 지워진다(2026-12-16 현재 안 켬).
 // 반품서(교환반품서) 사진 글자 → 상품 줄(parseSlipLines, 2026-12-11). 그 줄의 s = 'ocr'. 상품 DB 에 있는 코드만, 이름·옵션은 DB 값.
-// 입고·불량 합치기(2026-12-21 사용자 결정): 줄마다 g 'n'(정상)|'d'(불량) — 불량 줄은 r 사유 id · rl 사유 이름 · m 메모 · rp 수선 'ok'|'no' · cl 분류 'ddm'|'make'.
-//   저장본은 모든 줄에 g 가 있다(작성 중 '사유 미선택' 줄만 없음 — 저장을 막는다). 이 기능 전 저장된 건(g 없음)은 정상으로 읽는다(parcelRowOf).
-//   한 건 안 같은 상품이라도 정상·불량·사유가 다르면 줄을 나눈다(줄 키 lineKey). 불량 줄은 건을 저장하는 transaction 에서 ReturnDefects 건 연결 줄로도 쓴다(defectPlan).
+// 입고·불량을 합쳐 쓴 때(2026-12-21 오후 ~ 12-22, 앱 2026.12.21c~12.22)의 건은 v 2 — 줄마다 g 'n'(정상)|'d'(불량) + 불량 줄은 r 사유 id · rl 사유 이름 · m 메모 · rp 수선 · cl 분류.
+//   2026-12-22 사용자 요청으로 다시 [입고]/[불량] 두 칸으로 나눴다 — 새 건은 v 1(g 없음). v 2 건은 읽기·지우기만 한다(입고 이력, 지울 때 불량 줄 defectPlan).
+//   v 2 건을 입고 화면에서 고치면 불량 정보가 빠지므로 못 고친다(editableRow — 규칙도 v 를 못 내림).
 import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
-import { normBox, normCode, kstDate, DATE_RE, BOX_RE, CLS, REASON_ID_RE, ETC_ID, LABEL_MAX, isRepair, normMemo, docOf as defectDocOf, lineDocIdOf } from './return-defect.js?v=ff3355ae6eed-bbbeca0d';
+import { normBox, normCode, kstDate, DATE_RE, BOX_RE, CLS, REASON_ID_RE, LABEL_MAX, isRepair, normMemo, docOf as defectDocOf, lineDocIdOf } from './return-defect.js?v=b6379ebcbc5a-461a8392';
 
 export { normBox, normCode, kstDate, DATE_RE, BOX_RE };
 
@@ -28,12 +28,7 @@ export const EXPIRE_DAYS = 90;        // expireAt = 처음 저장 + 90일
 export const SOURCES = Object.freeze(['scan', 'manual', 'ocr']);   // 줄을 어떻게 넣었나 — 카메라 바코드 / 입력·검색 / 반품서 글자(3차)
 export const PARCEL_KEYS = Object.freeze(['v', 'date', 'box', 'wb', 'sender', 'items', 'nItems', 'qty', 'createdAt', 'at', 'email', 'by', 'expireAt']);
 export const PARCEL_OPT_KEYS = Object.freeze(['photos']);   // 있어도 되고 없어도 되는 칸 — 만들 때는 넣지 않고 사진이 다 올라간 뒤 화면이 이름을 더한다
-export const ITEM_KEYS = Object.freeze(['c', 'n', 'o', 'q', 's', 'g']);          // 저장본 정상 줄의 칸
-export const ITEM_DEFECT_KEYS = Object.freeze(['r', 'rl', 'm', 'rp', 'cl']);     // 불량 줄에만 더 붙는 칸
-export const GRADES = Object.freeze(['n', 'd']);
-// 건 문서 판(2026-12-21 리뷰) — 2 = 줄마다 g(정상/불량) 칸이 있는 판. 규칙이 v 를 내리지 못하게 하고, v 2 건은 첫 줄에 g 가 있어야 받는다
-//   (배포 전에 연 옛 탭은 g 를 떼고 v 를 안 보내므로 v 2 건을 고치지 못한다 — 불량 줄이 사라져 이력에 고칠 수 없는 줄이 남지 않게).
-export const PARCEL_V = 2;
+export const ITEM_KEYS = Object.freeze(['c', 'n', 'o', 'q', 's']);
 // 글자 인식 둘째 판(송장을 못 찾았을 때) — 숫자·하이픈·공백만
 export const WB_WHITELIST = '0123456789- ';
 
@@ -385,12 +380,9 @@ export function typedSender(v) {
 
 // ───────── 상품 줄 ─────────
 const clampQ = (q) => { const n = Math.trunc(Number(q)); return Number.isFinite(n) ? Math.min(Math.max(n, 1), ITEM_Q_MAX) : 1; };
-/** 불량 칸(사유·수선·분류)이 쓸 만한가 — 사유 id 모양·수선 여부·분류. 메모 필수(기타)는 checkParcel 이 본다 */
+/** 불량 칸(사유·수선·분류)이 쓸 만한가 — v 2 건의 불량 줄 읽기용 */
 const defectOk = (x) => REASON_ID_RE.test(str(x.r)) && isRepair(x.rp) && CLS.some(c => c.id === x.cl);
-/**
- * 상품 줄 하나 정리 → {c,n,o,q,s} + g(정상 'n' | 불량 'd' — 없으면 '사유 미선택') + 불량 줄은 r·rl·m·rp·cl.
- * 상품코드 모양이 틀리면 null. g 'd' 인데 사유·수선·분류가 틀리면 g 를 떼어 '사유 미선택' 으로(저장이 막힌다).
- */
+/** 상품 줄 하나 정리 → {c,n,o,q,s}(+ v 2 건의 줄이면 g, 불량 줄은 r·rl·m·rp·cl). 상품코드 모양이 틀리면 null */
 export function normItem(x) {
     if (!x || typeof x !== 'object') return null;
     const c = normCode(x.c);
@@ -408,99 +400,25 @@ export function normItem(x) {
     }
     return it;
 }
-/** 줄 키 — 상품코드·정상/불량·사유·메모·수선·분류가 같으면 같은 줄(한 건 안에 두 줄이면 안 됨). '사유 미선택' 줄은 g 칸이 빈 글자 */
-export const lineKey = (it) => [it && it.c, it && it.g, it && it.r, it && it.m, it && it.rp, it && it.cl].map(v => str(v)).join('|');
-/** 고른 사유 → 줄에 얹을 칸. grade = 'n' | {g:'n'} | {g:'d', r, rl, m, rp, cl} | null('사유 미선택') */
-function gradeFields(grade) {
-    if (grade === 'n' || (grade && grade.g === 'n')) return { g: 'n' };
-    if (grade && grade.g === 'd') return { g: 'd', r: grade.r, rl: grade.rl, m: grade.m, rp: grade.rp, cl: grade.cl };
-    return {};
-}
-const stripGrade = ({ g, r, rl, m, rp, cl, ...rest }) => rest;
-/** 줄 하나를 키가 같은 줄에 합치거나(수량 더함) at 자리에 새로 넣는다 → 오류 글('' = 됨). list 를 바로 고친다.
- *  줄 키에는 넣은 방법(s)이 없다 — 합칠 때 한쪽이라도 반품서 줄(s 'ocr')이면 합친 줄도 'ocr'(반품서 수량이 그 상품 전체라
- *  나중에 같은 상품을 찍어 불량을 고르면 거기서 떼어 와야 한다, 2026-12-21 재리뷰). 합치는 길은 모두 여기(addUnit·assignLine·allNormal) */
-function putLine(list, line, at) {
-    const k = lineKey(line);
-    const same = list.find(y => lineKey(y) === k);
+const stripGrade = ({ g, r, rl, m, rp, cl, ...rest }) => rest;   // 저장본(v 1)에는 정상·불량 칸을 넣지 않는다
+/**
+ * 줄 더하기 — 같은 상품코드가 있으면 수량 +1(넣은 방법은 처음 것 그대로). → { items(새 목록), ok, why, confirmed }
+ *   반품서로 넣은 줄(s 'ocr')에 같은 코드를 바코드·검색으로 또 넣으면 수량을 늘리지 않는다(confirmed — 반품서 수량이 이미 그 상품 전체).
+ */
+export function addItem(items, x) {
+    const list = (Array.isArray(items) ? items : []).map(it => ({ ...it }));
+    const it = normItem({ ...x, q: 1 });
+    if (!it) return { items: list, ok: false, why: '상품코드 모양이 이상합니다.' };
+    const same = list.find(y => y.c === it.c);
+    if (same && same.s === 'ocr' && it.s !== 'ocr') return { items: list, ok: true, why: '', confirmed: true };
     if (same) {
-        if (same.q + line.q > ITEM_Q_MAX) return `한 줄 수량은 ${ITEM_Q_MAX}개까지입니다.`;
-        same.q += line.q;
-        if (line.s === 'ocr') same.s = 'ocr';
-        return '';
+        if (same.q >= ITEM_Q_MAX) return { items: list, ok: false, why: `한 줄 수량은 ${ITEM_Q_MAX}개까지입니다.` };
+        same.q += 1;
+        return { items: list, ok: true, why: '' };
     }
-    if (list.length >= ITEMS_MAX) return `한 건에 상품은 ${ITEMS_MAX}줄까지입니다.`;
-    list.splice(Math.min(Math.max(at, 0), list.length), 0, line);
-    return '';
-}
-/**
- * 1개 더하기(2026-12-21, 옛 addItem 대신) — 상품을 찍고 사유를 고른 뒤(grade) 또는 사유 없이('사유 미선택', grade null). → { items, ok, why, split, kept }
- *   같은 코드의 반품서 '사유 미선택' 줄(s 'ocr', g 없음)이 있으면: 사유를 골랐으면 거기서 1개를 떼어 고른 사유 줄로(split — 반품서 수량이 그 상품 전체라 더하지 않음),
- *   사유 없이면 그대로(kept — 이미 반품서 줄에 들어 있음).
- *   미선택 줄이 없고 같은 코드의 반품서 정상 줄(s 'ocr', g 'n' — [남은 줄 모두 정상] 뒤)이 있으면: 불량을 골랐으면 거기서 1개를 떼어 옴(split),
- *   정상이면 그대로(kept), 사유 없이면 거기서 1개를 '사유 미선택' 줄로 돌림(split + opened — 저장이 막혀 사유를 고르게, 2026-12-21 재리뷰).
- *   반품서 수량이 이미 그 상품 전체라 더하지 않는다(2026-12-21 리뷰 — 정상 1 + 불량 1 = 2 가 되지 않게).
- *   바코드·검색으로 넣은 정상 줄(s scan·manual)에서는 떼지 않는다(두 번 찍음 = 2개). 둘 다 없으면 같은 줄 키 +1, 없으면 새 줄.
- */
-export function addUnit(items, x, grade = null) {
-    const list = (Array.isArray(items) ? items : []).map(it => ({ ...it }));
-    const base = normItem({ ...stripGrade(x || {}), q: 1 });
-    if (!base) return { items: list, ok: false, why: '상품코드 모양이 이상합니다.' };
-    const it = normItem({ ...base, ...gradeFields(grade) });
-    if (grade && !it.g) return { items: list, ok: false, why: '사유·수선 여부·분류를 다시 골라 주세요.' };
-    let oi = list.findIndex(y => y.c === it.c && y.s === 'ocr' && !y.g);
-    if (oi < 0) oi = list.findIndex(y => y.c === it.c && y.s === 'ocr' && y.g === 'n');
-    if (oi >= 0) {
-        if ((it.g || '') === (list[oi].g || '')) return { items: list, ok: true, why: '', kept: true };
-        const src = list[oi];
-        const moved = { ...it, s: src.s, n: it.n || src.n, o: it.o || src.o };
-        const rest = list.map(y => ({ ...y }));
-        if (src.q <= 1) rest.splice(oi, 1); else rest[oi].q -= 1;
-        const why = putLine(rest, moved, src.q <= 1 ? oi : oi + 1);
-        return why ? { items: list, ok: false, why } : { items: rest, ok: true, why: '', split: true, opened: !it.g };
-    }
-    const why = putLine(list, it, list.length);   // 안 되면 list 는 그대로
-    return { items: list, ok: !why, why };
-}
-/**
- * 줄의 사유 정하기·바꾸기 — idx 줄에서 n 개(1~그 줄 수량)를 grade 줄로 옮긴다. → { items, ok, why }
- *   같은 키 줄이 있으면 합치고, 없으면 그 줄 자리(남는 게 있으면 바로 뒤)에 새 줄. 넣은 방법(s)·이름·옵션은 그 줄 것.
- */
-export function assignLine(items, idx, grade, n) {
-    const list = (Array.isArray(items) ? items : []).map(it => ({ ...it }));
-    const src = list[idx];
-    if (!src) return { items: list, ok: false, why: '줄을 찾지 못했습니다.' };
-    const k = Math.trunc(Number(n));
-    if (!Number.isFinite(k) || k < 1 || k > src.q) return { items: list, ok: false, why: `개수는 1~${src.q}개입니다.` };
-    const moved = normItem({ ...stripGrade(src), ...gradeFields(grade), q: k });
-    if (!moved) return { items: list, ok: false, why: '줄을 찾지 못했습니다.' };
-    if (grade && !moved.g) return { items: list, ok: false, why: '사유·수선 여부·분류를 다시 골라 주세요.' };
-    moved.q = k;
-    if (lineKey(moved) === lineKey(src)) return { items: list, ok: true, why: '' };
-    const rest = list.map(y => ({ ...y }));
-    if (k >= src.q) rest.splice(idx, 1); else rest[idx].q -= k;
-    const why = putLine(rest, moved, k >= src.q ? idx : idx + 1);
-    return why ? { items: list, ok: false, why } : { items: rest, ok: true, why: '' };
-}
-/** '사유 미선택' 줄 수 */
-export const unassignedCount = (items) => (Array.isArray(items) ? items : []).filter(it => it && !it.g).length;
-/** [남은 줄 모두 정상] — '사유 미선택' 줄을 모두 정상으로(같은 상품 정상 줄이 이미 있으면 합침). → { items, ok, why, n(바꾼 줄 수) } */
-export function allNormal(items) {
-    const list = (Array.isArray(items) ? items : []).map(it => ({ ...it }));
-    let n = 0;
-    const out = [];
-    for (const it of list) {
-        if (!it.g) n++;
-        const why = putLine(out, it.g ? { ...it } : { ...it, g: 'n' }, out.length);   // 앞에 같은 키 줄이 있으면 합침(먼저 나온 줄 자리)
-        if (why) return { items: list, ok: false, why, n: 0 };
-    }
-    return { items: out, ok: true, why: '', n };
-}
-/** 화면 꼬리표 — '정상' | '사유 · 수선가능' | ''(사유 미선택). 메모는 넣지 않는다 */
-export function gradeText(it) {
-    if (!it || !it.g) return '';
-    if (it.g === 'n') return '정상';
-    return `${str(it.rl) || str(it.r)} · ${it.rp === 'ok' ? '수선가능' : it.rp === 'no' ? '수선불가' : ''}`;
+    if (list.length >= ITEMS_MAX) return { items: list, ok: false, why: `한 건에 상품은 ${ITEMS_MAX}줄까지입니다.` };
+    list.push(it);
+    return { items: list, ok: true, why: '' };
 }
 /** 줄 수량 ± (1 아래·999 위로는 안 감) → 새 목록 */
 export function bumpItem(items, idx, delta) {
@@ -655,12 +573,10 @@ export function mergeSlip(a, b) {
 /**
  * 지금 줄에 반품서 결과 넣기 → { items, added, replaced, kept, full }
  *   같은 코드가 이미 있으면 수량을 더하지 않고 반품서 값으로 덮는다(이중 입력 방지 — 묻지 않음). 새 코드는 s 'ocr' 로 끝에. 30줄 넘으면 full.
- *   반품서 줄은 '사유 미선택'(g 없음, 2026-12-21). 그 코드에 사유를 이미 고른 줄이 있으면 그 수량은 그대로 두고
- *   반품서 수량에서 뺀 나머지만 '사유 미선택' 줄로(나머지가 없으면 미선택 줄을 없앰). 같은 코드의 미선택 줄은 하나로 덮는다.
  *   keep = 사람이 ±·✕ 로 직접 고친 코드(Set) — 그 줄은 덮지 않고(뺀 줄은 다시 넣지 않고) kept 로 센다.
  */
 export function applySlip(items, slipItems, { keep = null } = {}) {
-    let list = (Array.isArray(items) ? items : []).map(it => ({ ...it }));
+    const list = (Array.isArray(items) ? items : []).map(it => ({ ...it }));
     const hand = keep instanceof Set ? keep : new Set(Array.isArray(keep) ? keep : []);
     let added = 0, replaced = 0, kept = 0, full = 0;
     for (const r of (Array.isArray(slipItems) ? slipItems : [])) {
@@ -668,19 +584,7 @@ export function applySlip(items, slipItems, { keep = null } = {}) {
         if (!it) continue;
         if (hand.has(it.c)) { kept++; continue; }
         const i = list.findIndex(y => y.c === it.c);
-        if (i >= 0) {
-            const done = list.filter(y => y.c === it.c && y.g).reduce((s, y) => s + y.q, 0);
-            const left = it.q - done;
-            const line = { ...stripGrade(list[i]), n: it.n || list[i].n, o: it.o || list[i].o, q: left, s: 'ocr' };
-            const firstOpen = list.findIndex(y => y.c === it.c && !y.g);   // 그 앞 줄은 안 빠지므로 빼고 난 뒤에도 같은 자리
-            list = list.filter(y => !(y.c === it.c && !y.g));
-            if (left > 0) {
-                if (firstOpen >= 0) list.splice(firstOpen, 0, line);
-                else if (list.length < ITEMS_MAX) list.push(line);
-                else { full++; continue; }
-            }
-            replaced++;
-        }
+        if (i >= 0) { list[i] = { ...list[i], n: it.n || list[i].n, o: it.o || list[i].o, q: it.q, s: 'ocr' }; replaced++; }
         else if (list.length < ITEMS_MAX) { list.push(it); added++; }
         else full++;
     }
@@ -755,17 +659,12 @@ export function checkParcel(x) {
     const items = Array.isArray(x.items) ? x.items : [];
     if (!items.length) return '상품을 하나 이상 넣어 주세요.';
     if (items.length > ITEMS_MAX) return `한 건에 상품은 ${ITEMS_MAX}줄까지입니다.`;
-    let open = 0;
     for (const it of items) {
         const n = normItem(it);
         if (!n) return '상품코드 모양이 이상한 줄이 있습니다.';
         if (!Number.isInteger(it.q) || it.q < 1 || it.q > ITEM_Q_MAX) return `한 줄 수량은 1~${ITEM_Q_MAX}개입니다.`;
-        if (it.g === 'd' && n.g !== 'd') return '불량 줄의 사유·수선 여부·분류가 이상합니다. 줄을 눌러 다시 골라 주세요.';
-        if (n.g === 'd' && n.r === ETC_ID && !n.m) return '기타는 메모에 사유를 적어 주세요.';
-        if (!n.g) open++;
     }
-    if (open) return `사유를 고르지 않은 줄 ${open}개가 있습니다. 줄을 눌러 고르거나 [남은 줄 모두 정상]을 눌러 주세요.`;
-    if (new Set(items.map(it => lineKey(normItem(it)))).size !== items.length) return '같은 상품·같은 사유 줄이 두 줄 있습니다.';
+    if (new Set(items.map(it => normCode(it.c))).size !== items.length) return '같은 상품이 두 줄 있습니다.';
     if (itemsQty(items) > QTY_MAX) return `한 건 수량은 ${QTY_MAX}개까지입니다.`;
     return '';
 }
@@ -776,9 +675,9 @@ export function checkParcel(x) {
 export function parcelDocOf(x, { by = '', email = '' } = {}) {
     const err = checkParcel(x);
     if (err) throw new Error(err);
-    const items = x.items.map(normItem);
+    const items = x.items.map(it => stripGrade(normItem(it)));
     return {
-        v: PARCEL_V,
+        v: 1,
         date: str(x.date),
         box: str(x.box),
         wb: normWaybill(x.wb),
@@ -791,7 +690,7 @@ export function parcelDocOf(x, { by = '', email = '' } = {}) {
     };
 }
 /**
- * 건 저장 때 같이 쓸 ReturnDefects 건 연결 줄(2026-12-21) → [{ id, data, qty }] — 수량이 바뀐 줄만(안 바뀐 줄은 쓰지 않는다).
+ * v 2 건(입고·불량을 합쳐 쓴 때)의 ReturnDefects 건 연결 줄 — 지금은 건을 지울 때만 쓴다(js/return-parcel-delete.js, newItems = []) → [{ id, data, qty }] — 수량이 바뀐 줄만(안 바뀐 줄은 쓰지 않는다).
  *   oldItems = 저장돼 있던 줄(새 건이면 []), newItems = 저장할 줄. 둘 다 불량 줄(g 'd')만 본다. 빠진 줄은 qty 0(이력은 0 줄을 숨김).
  *   ctx = { date, box, p(건 문서 id), by, email }. 건을 고쳐도 날짜·박스는 그대로다(화면 startEdit·규칙 — 박스는 줄 문서에서 못 바꿈).
  *   data = js/lib/return-defect.js docOf 칸 + p (qty·at 은 화면이 넣는다). 문서 이름은 lineDocIdOf.
@@ -831,10 +730,9 @@ export function parcelRowOf(id, d) {
     if (!d || typeof d !== 'object') return null;
     const wb = normWaybill(d.wb);
     if (!wb || !Array.isArray(d.items)) return null;
-    // 이 기능(2026-12-21) 전 저장된 줄은 g 가 없다 — 정상으로 읽는다
-    const items = d.items.map(normItem).filter(Boolean).map(it => (it.g ? it : { ...it, g: 'n' }));
+    const items = d.items.map(normItem).filter(Boolean);
     return {
-        id: str(id), v: Number(d.v) || 1, date: str(d.date), box: str(d.box), wb, sender: str(d.sender),   // v 1 = 정상·불량을 적기 전 건(입고 이력이 '미기록'으로)
+        id: str(id), v: Number(d.v) || 1, date: str(d.date), box: str(d.box), wb, sender: str(d.sender),   // v 2 = 입고·불량을 합쳐 쓴 때의 건(줄에 g)
         items, nItems: items.length, qty: itemsQty(items),
         email: str(d.email), by: str(d.by),
         createdMs: tsMs(d.createdAt), atMs: tsMs(d.at),
@@ -843,7 +741,7 @@ export function parcelRowOf(id, d) {
 }
 /** 고칠 수 있는 줄인가 — 같은 한국 날짜 + 처음 저장 뒤 36시간 안(저장 시각을 아직 모르면 같은 날짜만) */
 export function editableRow(row, nowMs = Date.now()) {
-    if (!row || row.date !== kstDate(nowMs)) return false;
+    if (!row || row.date !== kstDate(nowMs) || Number(row.v) >= 2) return false;   // v 2(합친 화면에서 저장)는 불량 정보가 있어 여기서 못 고친다
     return !row.createdMs || nowMs - row.createdMs < EDIT_HOURS * 3600000;
 }
 
@@ -874,7 +772,7 @@ export function dayTotals(rows) {
     };
 }
 
-/** 상품정보 칸 — '상품명 [옵션] ×수량'(이름이 없으면 상품코드). 정상·불량 꼬리표는 넣지 않는다(엑셀 열 그대로 — 화면은 gradeText 를 붙인다) */
+/** 상품정보 칸 — '상품명 [옵션] ×수량'(이름이 없으면 상품코드) */
 export function itemText(it) {
     const name = str(it && it.n) || str(it && it.c);
     const o = str(it && it.o);

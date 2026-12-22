@@ -3,8 +3,8 @@
 // 저장: ReturnDefects/{date}_{code}_{8자리 hex} — 한 줄 = 날짜·박스·분류·사유·메모·수선 여부·상품코드가 같은 것. qty 는 increment(±1).
 //   칸 14개(DOC_KEYS) + 수선 여부 repair(OPT_KEYS, 2026-12-11 2단계 — 'ok' 수선가능 | 'no' 수선불가) = 15칸.
 //   옛 화면·옛 기록은 repair 칸이 없다(14칸 — 엑셀·이력에선 빈칸). firestore.rules rdShapeOk 가 14칸·15칸 둘 다 받는다(tests/return-defect.test.js · 규칙테스트.js).
-//   2026-12-21 입고·불량 합치기: 새 줄은 교환반품 입고 건을 저장할 때 같이 쓴다 — 칸 p(건 문서 id) 를 더한 16칸, 문서 이름 lineDocIdOf, qty = 그 건 그 줄 수량.
-//   옛 [불량] 칸(±1 줄)은 화면에서 없앴다 — 옛 줄은 데이터 관리 이력에 그대로.
+//   입고·불량을 합쳐 쓴 때(2026-12-21 오후 ~ 12-22)의 줄은 입고 건을 저장할 때 같이 썼다 — 칸 p(건 문서 id) 를 더한 16칸, 문서 이름 lineDocIdOf, qty = 그 건 그 줄 수량.
+//   다시 두 칸으로 나눈 뒤로는 새로 만들지 않는다(읽기·건 지울 때만). 새 줄은 [불량] 칸의 ±1 줄.
 // 거래처 칸은 저장하지 않는다. 엑셀 받기를 관리자가 할 때만 원가 정보의 공급처(코드 AA9999 모양만)를 채운다 — 이름 모양 값은 넣지 않는다(CLAUDE.md 3절).
 import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
 import { isCodeLike, normHeader } from './sensitive-cols.js?v=e134acbb436b-50d4f3cd';

@@ -3,8 +3,8 @@
 //   그림을 넣어야 해서 ExcelJS(누를 때만 받음 — SheetJS 무료판은 그림을 못 넣는다). 사진은 엑셀용 사본(_x)만 받는다.
 //   못 받은 사진은 칸에 적고 파일은 만든다. 콘솔에는 오류 코드만(사진에 고객 이름·주소가 보일 수 있음).
 import { withTimeout } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
-import { xlsxBytes } from './return-photos.js?v=7e6d708105a6-2138d619';
-import { PIC_PAD, PIC_FAIL_TEXT, placePhotos, jpegSize, fetchAll } from './lib/return-intake.js?v=641b7f9d30b7-867f0b66';
+import { xlsxBytes } from './return-photos.js?v=015fe03de627-4550aa86';
+import { PIC_PAD, PIC_FAIL_TEXT, placePhotos, jpegSize, fetchAll } from './lib/return-intake.js?v=2c043b1bbca2-6e8da6ac';
 
 const XL_URL = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
 const XL_SRI = 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';   // js/ship.js 와 같은 판

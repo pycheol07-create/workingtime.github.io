@@ -1,5 +1,5 @@
 // === js/ui-history-intake.js ===
-// 데이터 관리 '교환반품 입고 이력'(2026-12-22) — 교환반품 스캔이 저장한 입고 건(ReturnParcels)을 기간으로 모아 본다. 보기 전용(고치기·지우기는 스캔 화면).
+// 데이터 관리 '교환반품 입고 이력'(2026-12-22) — 교환반품 스캔이 저장한 입고 건(ReturnParcels)을 기간으로 모아 본다. 고치기는 스캔 화면(당일), 관리자는 여기서 건을 골라 지운다([선택 삭제] — 사진·불량 줄까지, js/return-parcel-delete.js).
 //   읽기: where date 범위 + orderBy date(단일 칸 — 복합 색인 없음), 최대 PARCEL_LIMIT 건(넘치면 덜 읽힌 날은 통째로 뺌). 같은 기간은 [새로고침] 전까지 다시 읽지 않는다.
 //     그제까지가 든 기간의 엑셀은 누를 때 다시 읽는다(사진은 저장 뒤 36시간까지 더해진다 — 그 사이 올라온 사진이 빠지지 않게). 서버 답이 없으면(이 기기 사본) 실패로 본다 — '기록 없음'으로 오해하지 않게.
 //   화면: 요약 카드 · 상품 줄 목록(최대 500줄, 머리글 정렬·필터·찾기) · 사진 크게 보기(누를 때만 원본 한 장). 기록한 사람은 내지 않는다.
@@ -8,19 +8,20 @@
 //   권한: data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { escapeHtml as esc, showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { kstDate, DATE_RE } from './lib/return-defect.js?v=ff3355ae6eed-bbbeca0d';
-import { fromOfRange } from './lib/return-defect-stats.js?v=5136aea3800e-de759749';
-import { parcelRowOf, fmtWaybill, PHOTO_KINDS, EXPIRE_DAYS } from './lib/return-intake.js?v=641b7f9d30b7-867f0b66';
+import { kstDate, DATE_RE } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
+import { fromOfRange } from './lib/return-defect-stats.js?v=40cf809a5b1f-de759749';
+import { parcelRowOf, fmtWaybill, PHOTO_KINDS, EXPIRE_DAYS } from './lib/return-intake.js?v=2c043b1bbca2-6e8da6ac';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
-import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, PIC_LIMIT, RESULT_NONE, LIST_COLS, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch, photoText,
-    cutPartialDay, periodSheet, overPicLimit, periodFileName } from './lib/return-intake-stats.js?v=f400d07b1f36-e5504661';
+import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, PIC_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch, photoText,
+    cutPartialDay, periodSheet, overPicLimit, periodFileName } from './lib/return-intake-stats.js?v=fd33851ae829-82a96b67';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan } from './history-perm.js?v=6dc39103cbde-de6b3da0';
+import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 import { withTimeout } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
-import { fullUrl } from './return-photos.js?v=7e6d708105a6-2138d619';
-import { downloadIntakeXlsx } from './return-intake-xlsx.js?v=ca34cfb6b740-9acb4c94';
+import { fullUrl } from './return-photos.js?v=015fe03de627-4550aa86';
+import { downloadIntakeXlsx } from './return-intake-xlsx.js?v=786f5c0f099a-9acb4c94';
+import { deleteParcel } from './return-parcel-delete.js?v=c48e0a2ab6fc-4b0d3fa5';
 
 const LIST_MAX = 500;
 const READ_MS = 30000;
@@ -38,6 +39,9 @@ let exporting = 0;             // 엑셀 만드는 회차(0 = 안 만듦)
 let expSeq = 0;
 let owner = '';                // 이 화면을 연 계정 — 바뀌면 전부 비운다(resetAll)
 let expMsg = '';
+let deleting = 0;              // 지우는 회차(0 = 안 지움)
+let delSeq = 0;
+const picked = new Set();      // 지울 건 id(관리자) — 보이는 줄의 건만 지운다
 let wired = null;
 let filters = {};              // 열 k → 없음(전체) | 보이는 글자 배열
 let sort = null;               // {k, dir}
@@ -64,7 +68,7 @@ async function fetchParcels(p, force) {
     if (snap.metadata.fromCache) throw new Error('서버 답 없음');
     const cut = cutPartialDay(snap.docs.map(d => String((d.data() || {}).date || '')));
     const parcels = snap.docs.slice(0, cut.keep).map(d => parcelRowOf(d.id, d.data())).filter(Boolean);
-    return { key, uid, parcels, lines: lineRows(parcels), to: p.to, cutDay: cut.cutDay, partial: cut.partial,
+    return { key, uid, parcels, graded: isGraded(parcels), lines: lineRows(parcels), to: p.to, cutDay: cut.cutDay, partial: cut.partial,
         from: !cut.cutDay ? p.from : cut.partial ? cut.cutDay : nextDay(cut.cutDay) };   // 실제로 다 읽은 시작일
 }
 
@@ -88,29 +92,40 @@ function headTh(c) {
                 title="${esc(c.label)} 필터" aria-label="${esc(c.label)} 필터">▼${fOn ? `<span class="ml-0.5 font-bold">${filterCount(filters[c.k])}</span>` : ''}</button>
         </span></th>`;
 }
-const filterOn = () => LIST_COLS.some(c => filterOnCol(filters, c.k));
+const cols = () => colsFor(!!(cache && cache.graded));   // 정상·불량을 같이 적은 건(12/21~22)이 없는 기간이면 결과·수선 열이 없다
+/** 결과·수선 열이 없는 기간 — 그 열에 걸린 필터·정렬을 푼다(안 보이는 필터로 목록이 비지 않게) */
+function setCols() {
+    cache.graded = isGraded(cache.parcels);   // 그릴 때마다 — 지우고 나면 달라질 수 있다
+    if (cache.graded) return;
+    if (GRADE_COLS.some(k => filters[k])) filters = Object.fromEntries(Object.entries(filters).filter(([k]) => !GRADE_COLS.includes(k)));
+    if (sort && GRADE_COLS.includes(sort.k)) sort = null;
+}
+const filterOn = () => cols().some(c => filterOnCol(filters, c.k));
 const narrowed = () => !!search.trim() || filterOn();
 const shownLines = () => (cache ? tableRows(cache.lines, { filters, sort }).filter(x => matchSearch(x, search)) : []);
 function listHtml(list) {
-    const body = list.slice(0, LIST_MAX).map(x => `<tr class="border-t border-gray-100">
+    const adm = histIsAdmin(), shown = list.slice(0, LIST_MAX), off = deleting ? 'disabled' : '';
+    const pickTh = adm ? `<th class="px-3 py-2"><input type="checkbox" id="rih-pick-all" class="w-4 h-4 align-middle" aria-label="보이는 건 모두 고르기" ${off} ${shown.length && shown.every(x => picked.has(x.pid)) ? 'checked' : ''}></th>` : '';
+    const body = shown.map(x => `<tr class="border-t border-gray-100${adm && picked.has(x.pid) ? ' bg-red-50' : ''}">
+        ${adm ? td(`<input type="checkbox" class="rih-pick w-4 h-4 align-middle" data-rih-pid="${esc(x.pid)}" aria-label="이 건 고르기" ${off} ${picked.has(x.pid) ? 'checked' : ''}>`) : ''}
         ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'wb')), 'tabular-nums')}${td(esc(x.sender))}
         ${td(esc(x.name || '-'), 'max-w-[18rem] truncate')}${td(esc(cellOf(x, 'option')))}${td(esc(x.code))}${td(n(x.qty), 'text-right font-bold')}
-        ${td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700')}${td(esc(x.repair))}
+        ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}
         ${td(x.photos.length ? `<button type="button" data-rih-photo="${esc(x.pid)}" class="text-xs bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-2 rounded min-h-[36px]">${esc(photoText(x.photos))}</button>`
         : '<span class="text-gray-300">없음</span>')}
     </tr>`).join('');
     const empty = narrowed() ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 입고 기록이 없습니다.';
     return `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full">
-        <thead class="bg-gray-50"><tr>${LIST_COLS.map(headTh).join('')}</tr></thead>
-        <tbody>${body || `<tr><td colspan="${LIST_COLS.length}" class="text-center text-gray-400 py-6 text-sm">${empty}</td></tr>`}</tbody></table></div>`
+        <thead class="bg-gray-50"><tr>${pickTh}${cols().map(headTh).join('')}</tr></thead>
+        <tbody>${body || `<tr><td colspan="${cols().length + (adm ? 1 : 0)}" class="text-center text-gray-400 py-6 text-sm">${empty}</td></tr>`}</tbody></table></div>`
         + (list.length > LIST_MAX ? `<div class="text-xs text-gray-500 mt-1">앞 ${n(LIST_MAX)}줄만 보입니다(전체 ${n(list.length)}줄${narrowed() ? '' : '은 엑셀로 받으세요'}).</div>` : '');
 }
 const countText = (list) => `${n(new Set(list.map(x => x.pid)).size)}건 · ${n(list.length)}줄`;
 
 function toolbar(p) {
-    const today = kstDate(), off = loading || exporting ? 'disabled' : '', xoff = off || !cache ? 'disabled' : '';
+    const today = kstDate(), off = loading || exporting || deleting ? 'disabled' : '', xoff = off || !cache ? 'disabled' : '';
     return `<div class="flex flex-wrap items-center gap-2">
-        <select id="rih-range" class="${FIELD}" aria-label="기간" ${exporting ? 'disabled' : ''}>
+        <select id="rih-range" class="${FIELD}" aria-label="기간" ${exporting || deleting ? 'disabled' : ''}>
             ${RANGES.map(d => `<option value="${d}" ${d === range ? 'selected' : ''}>${d === 1 ? '오늘' : `최근 ${d}일`}</option>`).join('')}
             <option value="0" ${range === 0 ? 'selected' : ''}>직접 고르기</option>
         </select>
@@ -127,8 +142,9 @@ function toolbar(p) {
     <div class="text-xs text-gray-500">엑셀과 사진에는 고객 이름·주소·송장번호가 있습니다. 회사 밖으로 보내지 마세요. <span id="rih-msg" class="font-bold text-gray-700" role="status" aria-live="polite">${esc(expMsg)}</span></div>`;
 }
 function cardsHtml(t) {
-    return card('입고 건수', `${n(t.parcels)}건`) + card('상품 수량', `${n(t.qty)}개`) + card('정상', `${n(t.ok)}개`, 'text-green-700') + card('불량', `${n(t.bad)}개`, 'text-red-600')
-        + (t.none ? card(RESULT_NONE, `${n(t.none)}개`, 'text-gray-500', '12/21 합치기 전 기록') : '')
+    return card('입고 건수', `${n(t.parcels)}건`) + card('상품 수량', `${n(t.qty)}개`)
+        + (cache.graded ? card('정상', `${n(t.ok)}개`, 'text-green-700') + card('불량', `${n(t.bad)}개`, 'text-red-600')
+            + (t.none ? card(RESULT_NONE, `${n(t.none)}개`, 'text-gray-500', '불량을 따로 적은 기록') : '') : '')
         + card('박스', `${n(t.boxes)}개`, 'text-gray-800', '날짜마다 따로 셈') + card('사진 없는 건', `${n(t.noPhoto)}건`, t.noPhoto ? 'text-amber-700' : 'text-gray-800', '아직 올리는 중일 수 있음')
         + card('기록한 날', `${n(t.days)}일`);
 }
@@ -139,7 +155,7 @@ export async function renderIntakeHistory(container, { force = false } = {}) {
     wire(container);
     if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 스캔」 보기 권한이 필요합니다.</div>'; return; }
     owner = uidNow();
-    if (exporting) { draw(container); return; }   // 엑셀을 만드는 중 — 받아 둔 기록으로 다시 그리기만
+    if (exporting || deleting) { draw(container); return; }   // 엑셀을 만드는 중 — 받아 둔 기록으로 다시 그리기만
     const my = ++seq;
     const p = period();
     loading = true;
@@ -179,7 +195,8 @@ function draw(container) {
             <div class="flex flex-wrap items-center gap-2 mb-2">
                 <h4 class="text-sm font-bold text-gray-700">입고 기록 <span id="rih-count" class="text-xs font-normal text-gray-500"></span></h4>
                 <button id="rih-fclear" type="button" hidden class="text-xs bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-2 rounded min-h-[36px]">필터·정렬 지우기</button>
-                <input id="rih-search" type="search" value="${esc(search)}" placeholder="송장번호·보내는분·상품·박스·사유" autocomplete="off"
+                <span id="rih-delbox"></span>
+                <input id="rih-search" type="search" value="${esc(search)}" placeholder="송장번호·보내는분·상품·박스" autocomplete="off"
                        class="text-sm border border-gray-300 rounded px-2 min-h-[40px] bg-white flex-1 min-w-[12rem] md:max-w-sm" aria-label="입고 기록 찾기">
                 <span id="rih-fnote" hidden class="text-xs text-amber-700">엑셀은 필터·찾기와 상관없이 기간 전체를 받습니다.</span>
             </div>
@@ -187,13 +204,17 @@ function draw(container) {
         </div>
     </div>`;
     }
+    setCols();
     container.querySelector('#rih-tools').innerHTML = toolbar(period());
     container.querySelector('#rih-notice').innerHTML = noticeHtml();
     container.querySelector('#rih-cards').innerHTML = cardsHtml(totalsOf(cache.parcels));
     rerenderList();
 }
+/** 고른 건 중 지금 보이는 줄에 있는 것 */
+const pickedShown = (list) => [...new Set(list.slice(0, LIST_MAX).map(x => x.pid))].filter(id => picked.has(id));
 function rerenderList() {
     if (!cache) return;
+    setCols();
     const list = shownLines();
     const el = (id) => document.getElementById(id);
     if (!el('rih-list')) return;
@@ -201,10 +222,12 @@ function rerenderList() {
     el('rih-count').textContent = countText(list);
     el('rih-fclear').hidden = !(filterOn() || sort);
     el('rih-fnote').hidden = !narrowed();
+    const k = pickedShown(list).length;
+    el('rih-delbox').innerHTML = histIsAdmin() ? `<button id="rih-del" type="button" ${k && !deleting && !exporting ? '' : 'disabled'} class="disabled:opacity-40 text-sm bg-white border border-red-300 hover:bg-red-50 text-red-600 font-bold px-3 rounded shadow-sm min-h-[40px]">${deleting ? '지우는 중…' : `선택 삭제${k ? ` (${n(k)}건)` : ''}`}</button>` : '';
 }
 /** 계정이 바뀜·로그아웃 — 기록·사진·찾던 글자까지 비운다(늦게 온 응답은 seq·exporting 번호로 버린다) */
 function resetAll(container) {
-    seq++; exporting = 0; loading = false; owner = '';
+    seq++; exporting = 0; deleting = 0; picked.clear(); loading = false; owner = '';
     cache = null; search = ''; filters = {}; sort = null; expMsg = '';
     closeBig(); closeFloatingFilter();
     container.innerHTML = '<div class="text-center text-gray-500 py-10">계정이 바뀌어 화면을 비웠습니다. 메뉴에서 다시 열어 주세요.</div>';
@@ -300,7 +323,7 @@ async function showShot(pid, name) {
 // ───────── 엑셀 ─────────
 const setMsg = (s) => { expMsg = s; const el = document.getElementById('rih-msg'); if (el) el.textContent = s; };
 async function exportXlsx(container, photos) {
-    if (exporting || loading || !cache) return;
+    if (exporting || deleting || loading || !cache) return;
     const p = period(), uid = uidNow(), my = ++expSeq;
     const alive = () => exporting === my && !!uid && uid === uidNow();
     const say = (t) => { if (alive()) setMsg(t); };
@@ -336,6 +359,51 @@ async function exportXlsx(container, photos) {
     }
 }
 
+// ───────── 지우기(관리자) ─────────
+/** 고른 건 지우기 — 건마다 사진 → 기록·불량 줄 차례로. 한 건이 안 돼도 다음 건을 계속하고, 이어서 3건이 안 되면 그만둔다(끊긴 연결) */
+async function deletePicked(container) {
+    if (deleting || exporting || loading || !cache || !histAdminOk()) return;
+    const ids = new Set(pickedShown(shownLines()));
+    const todo = cache.parcels.filter(r => ids.has(r.id));
+    if (!todo.length) return;
+    const t = totalsOf(todo), bad = todo.reduce((a, r) => a + r.items.filter(it => it.g === 'd').length, 0);
+    const one = todo.length === 1 ? `${todo[0].date} · ${todo[0].box} 박스 · ${fmtWaybill(todo[0].wb)} 건` : `고른 ${n(todo.length)}건`;
+    const key = cache.key, uid = uidNow();
+    const yes = await showConfirm(`${one}(상품 ${n(t.qty)}개)을 지웁니다. 송장 한 건에 든 상품은 모두 지워집니다.${t.photos ? ` 사진 ${n(t.photos)}장도 같이 지웁니다.` : ''}${bad ? ` 불량 ${n(bad)}줄도 지웁니다(교환반품 이력에서 빠짐).` : ''} 되돌릴 수 없습니다.`,
+        { title: '교환반품 입고 기록을 삭제할까요?', okText: '삭제하기', danger: true });
+    if (!yes || deleting || exporting || loading || !cache || cache.key !== key || uidNow() !== uid) return;
+    const my = deleting = ++delSeq;
+    const alive = () => deleting === my && uidNow() === uid;
+    let done = 0, kept = 0, half = 0, rest = 0, row = 0, changed = 0, denied = false;
+    draw(container);
+    for (const r of todo) {
+        if (!alive()) return;
+        setMsg(`지우는 중 ${n(done + kept + 1)}/${n(todo.length)}`);
+        const res = await deleteParcel(State.db, r);
+        if (res.ok) window.dispatchEvent(new CustomEvent('return-parcels-deleted'));
+        if (!alive()) return;
+        if (res.ok) {
+            done++; row = 0; if (res.step === 'rest') rest++;
+            picked.delete(r.id);
+            cache.parcels = cache.parcels.filter(x => x.id !== r.id);
+            cache.lines = cache.lines.filter(x => x.pid !== r.id);
+        } else if (res.step === 'changed') {   // 지우고 같은 송장을 새로 저장한 건 — 옛 목록으로 지우지 않는다
+            kept++; changed++; picked.delete(r.id);
+        } else {
+            kept++; row++; if (res.step === 'doc' && res.gone) half++;
+            denied = /permission-denied|unauthorized/.test(String((res.err && res.err.code) || ''));
+            if (denied || row >= 3) break;
+        }
+    }
+    deleting = 0;
+    const left = todo.length - done - changed;
+    setMsg(`입고 기록 ${n(done)}건을 지웠습니다.`
+        + (left ? ` ${n(left)}건은 지우지 못했습니다 — ${denied ? '지울 권한이 없습니다(관리자만).' : '연결을 확인한 뒤 다시 눌러 주세요.'}${half ? ` 그중 ${n(half)}건은 사진만 지워졌습니다.` : ''}` : '')
+        + (changed ? ` ${n(changed)}건은 목록을 연 뒤 새로 저장된 건이라 지우지 않았습니다 — [새로고침] 뒤 확인해 주세요.` : '')
+        + (rest ? ` ${n(rest)}건은 그 사이 올라온 사진이 남았는지 확인하지 못했습니다.` : ''));
+    draw(container);
+}
+
 function wire(container) {
     if (wired === container) return;
     wired = container;
@@ -350,9 +418,17 @@ function wire(container) {
             renderIntakeHistory(container);
         } else if (t.id === 'rih-from') from = t.value;   // 키보드로 고치는 중에도 change 가 난다 — 칸을 벗어날 때(focusout) 읽는다
         else if (t.id === 'rih-to') to = t.value;
+        else if (t.id === 'rih-pick-all') {
+            shownLines().slice(0, LIST_MAX).forEach(x => (t.checked ? picked.add(x.pid) : picked.delete(x.pid)));
+            rerenderList();
+        } else if (t.classList.contains('rih-pick')) {   // 한 건의 상품 줄은 같이 골라진다
+            const pid = t.dataset.rihPid;
+            if (t.checked) picked.add(pid); else picked.delete(pid);
+            rerenderList();
+        }
     });
     container.addEventListener('focusout', (e) => {
-        if ((e.target.id !== 'rih-from' && e.target.id !== 'rih-to') || range || exporting) return;
+        if ((e.target.id !== 'rih-from' && e.target.id !== 'rih-to') || range || exporting || deleting) return;
         const nxt = e.relatedTarget && e.relatedTarget.id;
         if (nxt === 'rih-from' || nxt === 'rih-to') return;   // 시작일 → 끝일로 옮겨 가는 중
         if (!cache || cache.key !== keyOf(period())) renderIntakeHistory(container);
@@ -363,7 +439,7 @@ function wire(container) {
         const s = at('[data-rih-sort]'), f = at('[data-rih-filter]'), ph = at('[data-rih-photo]');
         if (s) { sort = nextSort(sort, s.dataset.rihSort); closeFloatingFilter(); rerenderList(); }
         else if (f && cache) {
-            const k = f.dataset.rihFilter, col = LIST_COLS.find(c => c.k === k);
+            const k = f.dataset.rihFilter, col = cols().find(c => c.k === k);
             // 값 목록 = 찾기·다른 열 필터를 통과한 줄의 값 + 지금 걸린 값(목록에 없어도 — 빼 둔 값이 조용히 돌아오지 않게)
             const cur = Array.isArray(filters[k]) ? filters[k].map(String) : [];
             const options = [...new Set([...pickValues(cache.lines.filter(x => matchSearch(x, search)), k, filters), ...cur])];
@@ -373,6 +449,7 @@ function wire(container) {
         }
         else if (ph) openBig(ph.dataset.rihPhoto, ph);
         else if (at('#rih-fclear')) { filters = {}; sort = null; closeFloatingFilter(); rerenderList(); }
+        else if (at('#rih-del')) deletePicked(container);
         else if (at('#rih-refresh')) renderIntakeHistory(container, { force: true });
         else if (at('#rih-excel')) exportXlsx(container, true);
         else if (at('#rih-excel-plain')) exportXlsx(container, false);

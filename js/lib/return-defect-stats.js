@@ -6,8 +6,8 @@
 // 기록한 사람(email·by)은 화면·엑셀 어디에도 내지 않는다. 거래처는 supOf 가 준 공급처 코드(AA9999 모양)만.
 // 송장번호·보내는분(2026-12-21 입고·불량 합치기): 입고 건 연결 줄(p)이면 화면이 건 문서에서 읽어 줄에 wb·sender 를 붙인다
 //   (옛 줄 = 빈칸, 건 문서가 없음(90일 만료·삭제) = '-'). 계산은 여기, 읽기는 js/ui-history-returns.js.
-import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf } from './return-defect.js?v=ff3355ae6eed-bbbeca0d';
-import { fmtWaybill } from './return-intake.js?v=641b7f9d30b7-867f0b66';
+import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf } from './return-defect.js?v=b6379ebcbc5a-461a8392';
+import { fmtWaybill } from './return-intake.js?v=2c043b1bbca2-6e8da6ac';
 import { makeColTable, textCmp, filterOnCol, nextSort } from './col-table.js?v=9c0887492aed-b281858d';
 export { filterOnCol, nextSort };   // 정렬·필터 규칙은 js/lib/col-table.js 한 벌(2026-12-22 — 입고 이력과 같이 씀)
 

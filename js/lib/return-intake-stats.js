@@ -1,11 +1,12 @@
 // === js/lib/return-intake-stats.js — 데이터 관리 '교환반품 입고 이력'(js/ui-history-intake.js, 2026-12-22) 순수 함수 ===
 // 입고 건(ReturnParcels — js/lib/return-intake.js parcelRowOf)을 기간으로 모아 상품 줄로 펴고, 세고, 엑셀 표를 만든다.
-//   결과 = '정상' | 불량 사유(메모 포함). 2026-12-21 입고·불량 합치기 전에 저장한 건(v 1)은 불량을 따로 적었으므로 '미기록' — 정상으로 세지 않는다.
+//   결과(정상·불량 사유)·수선은 입고·불량을 한 화면에서 적은 건(v 2, 2026-12-21 오후 ~ 12-22)에만 있다. 그 밖의 건(v 1 — 불량은 [불량] 칸에 따로)은 '미기록' — 정상으로 세지 않는다.
+//     기간에 v 2 건이 없으면(isGraded) 결과·수선 열과 카드를 아예 내지 않는다(화면 colsFor · 엑셀 periodSheet).
 //   엑셀: 스캔 화면에 있던 하루치 엑셀(2026-12-16, 12-21 뺌)의 8열을 그대로 두고 앞에 날짜, 뒤에 결과·수선·사진 열.
 //     합계 3칸(박스·건수·상품 수)은 날짜마다 그날 첫 줄에. 박스번호는 날마다 다시 쓰이므로 날짜를 섞어 묶지 않는다.
 // 기록한 사람(email·by)은 화면·엑셀에 내지 않는다.
-import { detailText, optionCell, repairLabel } from './return-defect.js?v=ff3355ae6eed-bbbeca0d';
-import { groupByBox, dayTotals, itemText, fmtWaybill, photosOf, PHOTO_KINDS, PIC_COL_WIDTH } from './return-intake.js?v=641b7f9d30b7-867f0b66';
+import { detailText, optionCell, repairLabel } from './return-defect.js?v=b6379ebcbc5a-461a8392';
+import { groupByBox, dayTotals, itemText, fmtWaybill, photosOf, PHOTO_KINDS, PIC_COL_WIDTH } from './return-intake.js?v=2c043b1bbca2-6e8da6ac';
 import { makeColTable, textCmp } from './col-table.js?v=9c0887492aed-b281858d';
 
 const str = (v) => (v == null ? '' : String(v));
@@ -64,6 +65,8 @@ export function totalsOf(rows) {
     t.boxes = box.size; t.days = day.size;
     return t;
 }
+/** 이 기간에 정상·불량을 같이 적은 건이 있나 — 없으면 결과·수선은 전부 빈말이라 내지 않는다 */
+export const isGraded = (rows) => { const t = totalsOf(rows); return t.ok + t.bad > 0; };
 
 // ───────── 목록 ─────────
 export const LIST_COLS = Object.freeze([
@@ -71,6 +74,9 @@ export const LIST_COLS = Object.freeze([
     { k: 'name', label: '상품명' }, { k: 'option', label: '옵션' }, { k: 'code', label: '상품코드' }, { k: 'qty', label: '수량', num: true },
     { k: 'result', label: '결과' }, { k: 'repair', label: '수선' }, { k: 'photo', label: '사진' },
 ].map(Object.freeze));
+export const GRADE_COLS = Object.freeze(['result', 'repair']);
+/** 보일 열 — 정상·불량이 없는 기간이면 결과·수선을 뺀다 */
+export const colsFor = (graded) => (graded ? LIST_COLS : LIST_COLS.filter(c => !GRADE_COLS.includes(c.k)));
 export function cellOf(x, k) {
     switch (k) {
         case 'wb': return fmtWaybill(x.wb);
@@ -105,20 +111,22 @@ export function cutPartialDay(dates, limit = PARCEL_LIMIT) {
 }
 
 // ───────── 엑셀 ─────────
-export const SHEET_HEAD = Object.freeze(['날짜', '박스번호', '구분', '송장번호', '상품정보', '상품코드', '총 박스수량', '총 건수', '총 상품수', '결과', '수선']);
-const WIDTHS = [11, 10, 12, 18, 40, 14, 10, 8, 10, 22, 9];   // 열 폭(글자 수)
+export const SHEET_HEAD = Object.freeze(['날짜', '박스번호', '구분', '송장번호', '상품정보', '상품코드', '총 박스수량', '총 건수', '총 상품수']);
+export const SHEET_GRADE_HEAD = Object.freeze(['결과', '수선']);   // 정상·불량을 같이 적은 건이 있는 기간에만
+const WIDTHS = [11, 10, 12, 18, 40, 14, 10, 8, 10], GRADE_WIDTHS = [22, 9];   // 열 폭(글자 수)
 /**
  * 엑셀 표와 사진 자리 → { aoa, widths, textCols(글자 칸 — 0부터), pics: [{ id, name, row, col }] }. row·col 은 aoa 기준 0부터.
  *   사진은 건마다 첫 줄에만, 열은 종류마다 기간에서 가장 많은 건만큼(적어도 1개). photos = false 면 사진 열 없음.
  */
 export function periodSheet(rows, { photos = true } = {}) {
     const days = byDay(rows);
-    const head = [...SHEET_HEAD], start = {}, pics = [];
+    const graded = isGraded(rows);
+    const head = [...SHEET_HEAD, ...(graded ? SHEET_GRADE_HEAD : [])], widths = [...WIDTHS, ...(graded ? GRADE_WIDTHS : [])], start = {}, pics = [];
     if (photos) {
         for (const k of Object.keys(PHOTO_KINDS)) {
             start[k] = head.length;
             const n = Math.max(1, ...list(rows).map(r => photosOf(r.photos).filter(x => x[0] === k).length));
-            for (let i = 1; i <= n; i++) head.push(`${PHOTO_KINDS[k]} 사진${i > 1 ? ` ${i}` : ''}`);
+            for (let i = 1; i <= n; i++) { head.push(`${PHOTO_KINDS[k]} 사진${i > 1 ? ` ${i}` : ''}`); widths.push(PIC_COL_WIDTH); }
         }
     }
     const aoa = [head];
@@ -136,12 +144,12 @@ export function periodSheet(rows, { photos = true } = {}) {
             for (const it of (r.items.length ? r.items : [null])) {
                 aoa.push([r.date, r.box, r.sender, fmtWaybill(r.wb), it ? itemText(it) : '', it ? it.c : '',
                     first ? t.boxes : '', first ? t.parcels : '', first ? t.qty : '',
-                    resultText(r, it), it && it.g === 'd' ? repairLabel(it.rp) : '']);
+                    ...(graded ? [resultText(r, it), it && it.g === 'd' ? repairLabel(it.rp) : ''] : [])]);
                 first = false;
             }
         }
     }
-    return { aoa, widths: [...WIDTHS, ...head.slice(SHEET_HEAD.length).map(() => PIC_COL_WIDTH)], textCols: [3], pics };
+    return { aoa, widths, textCols: [3], pics };
 }
 /**
  * 사진이 한도를 넘나 → null(그대로 받음) | { photos, from(이 날부터면 한도 안) }.

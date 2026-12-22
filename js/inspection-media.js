@@ -6,13 +6,13 @@
 //   기록 모양은 image = 첫 장, 2장 이상이면 images = 전부(js/lib/insp-flow.js withPhotos).
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { searchProductHistory } from './inspection-logic.js?v=49d4c8d1b74f-4c39e921';
-import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=49d4c8d1b74f-6555fd07';
+import { searchProductHistory } from './inspection-logic.js?v=a1c6407a85a9-4c39e921';
+import { isManualAddOpen, feedManualScan } from './inspection-manual.js?v=a1c6407a85a9-6555fd07';
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { inspPhotoPath, samplePhotoList, isDataUrl, PHOTO_MAX } from './lib/insp-flow.js?v=342a8405ea14-40844998';
-import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=2054c0def202-ae8dd5ee';
+import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 
 export let manualImageBase64 = null;
 

@@ -1,5 +1,5 @@
 // === js/return-photos.js — 교환반품 입고 사진(송장·반품서) 만들기·올리기·받기 (2026-12-16) ===
-// js/return-intake.js(만들기·올리기)와 데이터 관리 입고 이력 js/ui-history-intake.js·js/return-intake-xlsx.js(받기만, 2026-12-22)가 쓴다. 이름·경로 모양은 js/lib/return-intake.js(photoName·thumbName·xlsxCopyName·photoPath), 규칙은 storage.rules returnParcels/ · firestore.rules photos 칸.
+// js/return-intake.js(만들기·올리기)와 데이터 관리 입고 이력 js/ui-history-intake.js·js/return-intake-xlsx.js(받기만, 2026-12-22)·js/return-parcel-delete.js(지우기)가 쓴다. 이름·경로 모양은 js/lib/return-intake.js(photoName·thumbName·xlsxCopyName·photoPath), 규칙은 storage.rules returnParcels/ · firestore.rules photos 칸.
 //   만들기: 글자 인식용으로 이미 펼친 canvas(긴 변 3200 까지)에서 원본 JPEG 과 사본 둘(목록용 _t 긴 변 240 · 엑셀용 _x 긴 변 1200) — 다시 그린 그림이라 사진 속 위치정보(Exif)는 남지 않는다.
 //   올리기: 화면 메모리의 대기열에서 한 장씩(다음 건을 기다리게 하지 않는다). 사본 둘 → 원본 → 문서 photos 에 이름 더하기(arrayUnion).
 //     그래서 문서 photos 에 이름이 있으면 파일이 다 올라간 것이다. 대기열 줄마다 문서 id 를 들고 있어 다른 건과 섞이지 않는다.
@@ -12,7 +12,7 @@ import { getFirestore, doc, updateDoc, runTransaction, arrayUnion } from "https:
 import { getStorage, ref as sRef, uploadBytes, getBlob, getMetadata, deleteObject, listAll } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { withTimeout, releaseCanvas } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
-import { photoName, thumbName, xlsxCopyName, photoPath, PHOTO_DIR, PHOTO_NAME_RE, photosOf, photoAddable, parcelRowOf, PHOTO_BYTES_MAX } from './lib/return-intake.js?v=641b7f9d30b7-867f0b66';
+import { photoName, thumbName, xlsxCopyName, photoPath, PHOTO_DIR, PHOTO_NAME_RE, photosOf, photoAddable, parcelRowOf, PHOTO_BYTES_MAX } from './lib/return-intake.js?v=2c043b1bbca2-6e8da6ac';
 
 const COL = 'ReturnParcels';
 const THUMB_LONG = 240;

@@ -1,14 +1,17 @@
-/* === css/return-scan.css — 교환반품 스캔(return-scan.html) 불러오기 실패 안내 (2026-12-14) ===
-   - 본문은 css/return-intake.css(ri-), 사유 단추 모양은 css/return-defect.css(rd-) 그대로. 접두어 rs- .
-   - 2026-12-21 [입고]/[불량] 모드 단추 없앰(입고·불량 합침).
+/* === css/return-scan.css — 교환반품 스캔(return-scan.html) 모드 고르기 (2026-12-14) ===
+   - 두 칸 본문은 css/return-intake.css(ri-)·css/return-defect.css(rd-) 그대로. 여기는 위 [입고]/[불량] 과 불러오기 실패 안내만. 접두어 rs- .
    - 휴대폰 우선(390px 에서 가로 넘침 없게). */
 
+.rs-top { max-width: 640px; margin: 0 auto; padding: 12px 12px 0; box-sizing: border-box; }
+.rs-mode { display: flex; gap: 2px; }
+.rs-mode .d-seg-btn { flex: 1; min-height: 44px; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.rs-state { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--c-warn-soft); color: var(--c-warn-text); white-space: nowrap; }
 .rs-fail { width: calc(100% - 24px); max-width: 616px; margin: 12px auto 0; padding: 12px 14px; box-sizing: border-box; border-radius: 10px;
     background: var(--c-warn-soft); color: var(--c-warn-text); font-weight: 600; font-size: 13px; line-height: 1.5;
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 /* 새로고침 안내 — 처음 모드를 못 불러오면 권한 확인 가림막(js/page-gate.js, z 2147483590)이 덮으므로 그 위에 띄운다(로그인 칸 2147483600 보다는 아래).
-   아래쪽에 띄운다 */
+   아래쪽에 — 위 [입고]/[불량] 단추를 가리지 않게(다른 칸은 계속 쓸 수 있다) */
 .rs-fail.is-top { position: fixed; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 2147483595; box-shadow: 0 6px 18px rgba(30, 40, 60, .18); }
 /* 아래 퀵메뉴 단추(오른쪽 아래 고정, js/quick-menu.js — 48px + 아래 24px)가 맨 끝 칸(사유 목록 [펼치기]·저장 등)을 가리지 않게
    본문 끝에 그만큼 빈칸을 둔다(2026-12-21 사용자 요청 — 휴대폰에서 [펼치기]가 퀵메뉴와 겹침) */
-#ri-main.ri-wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+#ri-main.ri-wrap, #rd-main.rd-wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }

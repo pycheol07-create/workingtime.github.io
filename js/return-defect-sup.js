@@ -1,5 +1,5 @@
 // === js/return-defect-sup.js — 교환반품 엑셀의 거래처 칸(공급처 코드) 찾기 한 벌(2026-12-11) ===
-// 데이터 관리 '교환반품 이력'(js/ui-history-returns.js 기간 엑셀)이 쓴다(옛 [불량] 칸 js/return-defect.js 하루치 엑셀은 2026-12-21 없앰).
+// 교환반품 불량 기록(js/return-defect.js 하루치 엑셀)과 데이터 관리 '교환반품 이력'(js/ui-history-returns.js 기간 엑셀)이 같이 쓴다.
 //   상품 DB(ProductCatalog, js/products-store.js loadCatalog)로 상품코드 → 상품 id, 그 상품들이 든 원가 버킷(adminProductCost/{B..})만 읽어
 //   공급처(sup) 값을 돌려준다. 관리자만 부른다(규칙상 원가는 관리자만 읽힘) · 부르는 쪽이 PC(마우스 기기)인지 먼저 본다.
 //   값은 엑셀 칸에만 쓴다 — 콘솔·안내에 넣지 않는다. 코드 모양(AA9999) 거르기는 lib exportAoa·periodAoa 가 한다.
