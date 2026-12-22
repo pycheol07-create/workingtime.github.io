@@ -6,12 +6,12 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { openEditRecordModal } from './edit-record-open.js?v=1b40476e24b3-e8d69915';
 
 // app.js에서는 'render'만, app-data.js에서는 'updateDailyData'를 가져옵니다.
-import { render } from './app.js?v=23ef0abe5b9c-5e4b478c';
+import { render } from './app.js?v=ec2659a3c26c-f86e1f07';
 import { updateDailyData } from './app-data.js?v=f41d65f1efc2-c4996a74';
 
 import { calcElapsedMinutes, showToast, showConfirm, getTodayDateString, getCurrentTime, formatTimeTo24H, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { AUTO_END_TIME } from './lib/record-close.js?v=c8683e426085-11b6fe97';
-import { applyDueLeaves } from './leave-auto-apply.js?v=9927f6856d4f-afa2df94';
+import { applyDueLeaves } from './leave-auto-apply.js?v=ae006193c385-afa2df94';
 import {
     renderPersonalAnalysis,
     renderQuantityModalInputs,
@@ -19,11 +19,11 @@ import {
     applyLocRecPrefill,
     renderManualAddModalDatalists,
     renderLeaveTypeModalOptions 
-} from './ui.js?v=30d19568a61e-a84d3554';
+} from './ui.js?v=47430f523e05-a84d3554';
 import {
     processClockIn, processClockOut, cancelClockOut
-} from './app-logic.js?v=3577d6def595-5cd27cd7';
-import { saveProgress, saveDayDataToHistory, previewDayClose, getPlannedQuantitiesForDate, isDayClosedOnServer } from './history-data-manager.js?v=30d19568a61e-05c81804';
+} from './app-logic.js?v=688ac929e1ce-5cd27cd7';
+import { saveProgress, saveDayDataToHistory, previewDayClose, getPlannedQuantitiesForDate, isDayClosedOnServer, readTodayQuantitiesFromServer } from './history-data-manager.js?v=47430f523e05-a2851752';
 import { changedQuantities, changedZeroList } from './lib/history-merge.js?v=f882da56f066-3d3139d2';
 import { plannedPrefill, doneTasksOf } from './lib/planned-prefill.js?v=585777796ac6-3504c033';
 import { aliasNameMap, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
@@ -47,8 +47,12 @@ const clockInOrUndoClockOut = async (member) => {
 
 // ── 다른 화면(데이터 관리)에서도 부르는 창 열기(2026-12-02 — js/app.js openDashTarget) ──
 // '오늘 처리량 입력' 창은 setupMainScreenListeners 안의 함수(마감 확인창 미리보기와 엮여 있음)를 그대로 쓴다 — 설치 전이면 아무것도 안 한다.
+// 데이터 관리 업무 이력의 오늘 [처리량 수정]도 마감 전이면 이 창을 연다(2026-12-22 사용자 결정 — 마감 뒤·지난 날짜만 이력 창).
+//   opts(데이터 관리가 준다): canSave() 저장 직전 권한 확인(거짓 = 저장 안 함) · onSaved() 저장 뒤 그 화면 새로 그리기
+//     saveHistory(쓸값) → 됐는가. 이력에 바뀐 칸만 쓴다 — 없으면(대시보드) saveProgress. 마감과 겹쳐도 확정된 이력을 되돌리지 않는다
+//     onClosed(바뀐 칸, 체크를 바꾼 업무 {업무: 참거짓}) 창을 연 사이 마감됨 — 이력 창으로 바꿔 연다(넣은 값 유지)
 let todayQuantityOpener = null;
-export const openTodayQuantity = () => (todayQuantityOpener ? todayQuantityOpener() : Promise.resolve());
+export const openTodayQuantity = (opts) => (todayQuantityOpener ? todayQuantityOpener(opts) : Promise.resolve());
 
 /** 내 연차·근태관리 창 열기(대시보드 PC·휴대폰 버튼과 데이터 관리 바로 열기가 같이 쓴다). 로그인 전이면 안내하고 false */
 export function openMyLeave() {
@@ -351,32 +355,42 @@ export function setupMainScreenListeners() {
         return true;
     };
 
-    const openTodayQuantityModal = async () => {
+    const openTodayQuantityModal = async ({ canSave = null, onSaved = null, saveHistory = null, onClosed = null } = {}) => {
         if (!State.auth || !State.auth.currentUser) {
             showToast('로그인이 필요합니다.', true);
             if (DOM.loginModal) DOM.loginModal.classList.remove('hidden');
             return;
         }
         if (await blockIfDayNotOpen()) return;
-
-        const todayData = {
-            workRecords: State.appState.workRecords || [],
-            taskQuantities: State.appState.taskQuantities || {},
-            confirmedZeroTasks: State.appState.confirmedZeroTasks || []
+        // 오늘 숫자(업무 기록·근태)가 들어온 뒤에 연다 — 저장이 이력에 함께 쓰는 값이라 비어 있으면 안 된다
+        const { whenTodayLoaded, getSubscribedDate } = await import('./app-sync.js?v=47430f523e05-2b6d8a03');
+        const loaded = await Promise.race([whenTodayLoaded().then(() => true), new Promise(r => setTimeout(() => r(false), 15000))]);
+        // 자정을 넘긴 탭 — 메모리는 어제 것이라, 새 날짜에 쓰면 어제 근태가 섞인다. 열 때와 저장 직전에 본다
+        const dayKey = getTodayDateString();
+        const blockIfDayChanged = () => {
+            if (getTodayDateString() === dayKey && getSubscribedDate() === dayKey) return false;
+            showToast('날짜가 바뀌었습니다. 화면을 새로고침한 뒤 다시 열어 주세요.', true);
+            return true;
         };
+        if (loaded && blockIfDayChanged()) return;
+        // 칸은 서버 값으로 채운다 — 끊겼다 이어진 화면의 낡은 값으로 열리지 않게
+        const now = loaded ? await readTodayQuantitiesFromServer() : null;
+        if (!now) { showToast('오늘 처리량을 읽지 못해 창을 열지 않았습니다. 연결을 확인한 뒤 다시 시도해 주세요.', true); return; }
+
+        const todayData = { workRecords: State.appState.workRecords || [], ...now };
         const missingTasksList = checkMissingQuantities(todayData);
         // 정렬: 누락 → 오늘 한 업무(진행 중 포함) → 나머지 (ui-modals.js renderQuantityModalInputs)
         const doneTodayTasks = [...new Set((State.appState.workRecords || []).map(r => r && r.task).filter(Boolean))];
 
         // 그릴 때의 값 — 저장은 이것과 달라진 칸만 쓴다(저녁 자동 입력·빈 메모리로 그린 칸을 덮지 않게)
-        const 그릴때처리량 = { ...(State.appState.taskQuantities || {}) };
-        const 그릴때0건 = [...(State.appState.confirmedZeroTasks || [])];
+        const 그릴때처리량 = { ...now.taskQuantities };
+        const 그릴때0건 = [...now.confirmedZeroTasks];
         const 지금이름 = (n) => aliasTaskName(n, State.appConfig);
         renderQuantityModalInputs(그릴때처리량, State.appConfig.quantityTaskTypes || [], missingTasksList, [...new Set(그릴때0건.map(지금이름))], doneTodayTasks);
         // 오늘 작업 기록이 있는데 처리량이 빈 업무는 미리 저장해 둔 오늘 예정 물량으로 채운다(2026-10-26)
         const canon = (n) => aliasTaskName(n, State.appConfig);
-        applyPlannedPrefill(plannedPrefill(State.appState.taskQuantities, aliasNameMap(getPlannedQuantitiesForDate(getTodayDateString()), State.appConfig),
-            State.appState.confirmedZeroTasks, doneTasksOf(State.appState.workRecords, State.appConfig.quantityTaskTypes || [], canon), canon));
+        applyPlannedPrefill(plannedPrefill(그릴때처리량, aliasNameMap(getPlannedQuantitiesForDate(getTodayDateString()), State.appConfig),
+            그릴때0건, doneTasksOf(State.appState.workRecords, State.appConfig.quantityTaskTypes || [], canon), canon));
         // 로케이션 동선관리 — 변경 추천 표 오늘 완료 건수로 채운다(예정값보다 우선, 2026-11-25). 창을 열 때 새로 읽는다
         const locTask = (State.appConfig.quantityTaskTypes || []).find(isLocRecTask);
         // 이미 처리량이 있거나(옛 이름 칸 포함) '0건 확인'이면 채우지 않는다(리뷰 2026-11-25)
@@ -399,7 +413,15 @@ export function setupMainScreenListeners() {
 
         // false 를 돌려주면 창을 닫지 않는다(listeners-form-quantity.js) — 저장이 안 됐는데 닫히면 입력이 사라진다.
         State.context.quantityModalContext.onConfirm = async (newQuantities, confirmedZeroTasks) => {
+            if (canSave && !canSave()) return false;   // 🔒 연 화면의 권한(데이터 관리 = 이력 기록 수정)
+            if (blockIfDayChanged()) return false;
             // 창을 열어 둔 사이 마감됐을 수 있다 — 저장 직전에 다시 본다(false = 창 유지)
+            if (onClosed && await isDayClosedOnServer(dayKey) === 'closed') {
+                const 처음체크 = new Set(그릴때0건.map(지금이름)), 지금체크 = new Set(confirmedZeroTasks);
+                const 바꾼체크 = Object.fromEntries(Object.keys(newQuantities).filter(t => 처음체크.has(t) !== 지금체크.has(t)).map(t => [t, 지금체크.has(t)]));
+                await onClosed(changedQuantities(그릴때처리량, newQuantities), 바꾼체크);
+                return false;
+            }
             if (await blockIfDayNotOpen()) return false;
             // 달라진 칸만 쓴다. 안 바꾼 칸은 빈칸이어도 0 으로 저장하지 않는다.
             const 바뀐칸 = changedQuantities(그릴때처리량, newQuantities);
@@ -428,9 +450,12 @@ export function setupMainScreenListeners() {
             // ⚠️ await 를 빼면 안 된다. 이 호출이 떠 있는 동안 사용자가 '업무 마감'을 누르면,
             //    뒤늦게 끝난 이쪽이 마감 전 상태(ongoing)로 이력을 통째 덮어쓴다.
             //    (workRecords 는 배열이라 merge 가 아니라 교체다)
-            const resToday = await saveProgress(true, false);
+            const resToday = saveHistory
+                ? (await saveHistory({ ...(칸있음 ? { taskQuantities: 바뀐칸 } : {}), ...(새확인목록 !== null ? { confirmedZeroTasks: 새확인목록 } : {}) }) ? 'saved' : 'failed')
+                : await saveProgress(true, false);
             // 'nothing'(저장할 게 없음)은 정상, 'failed' 만 오류로 안내한다.
             if (resToday === 'failed') showToast('처리량은 반영됐지만 이력 저장에 실패했습니다. 연결을 확인해 주세요.', true);
+            if (onSaved) { try { await onSaved(); } catch (e) { console.warn('[처리량] 저장 뒤 화면 새로 그리기 실패:', e); } }   // 저장은 끝났다 — 저장 실패로 안내하지 않는다
             return true;
         };
 

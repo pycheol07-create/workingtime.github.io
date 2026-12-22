@@ -6,17 +6,16 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, getWeekOfYear, getAllTaskKeys, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { augmentHistoryWithPersistentLeave } from './history-enricher.js?v=c341849aeebc-c768d8df';
 import { fetchAllHistoryData, refreshRecentHistory, syncTodayToHistory, getDailyDocRef, selfHealRecentHistory, historyLoadFailed,
-         fetchPlannedData, getPlannedQuantitiesForDate, getUpcomingPlannedDateStrings, clearLocalCache, isDayClosedOnServer } from './history-data-manager.js?v=30d19568a61e-05c81804';
+         fetchPlannedData, getPlannedQuantitiesForDate, getUpcomingPlannedDateStrings, clearLocalCache, isDayClosedOnServer } from './history-data-manager.js?v=47430f523e05-a2851752';
 import { checkMissingQuantities } from './analysis-logic.js?v=1cebfc4dbcf2-7bdf1161';
 import { historyDotState } from './lib/history-dot.js?v=de7b25f4e5a2-7a530696';
-import { startPlannedAutosave, flushPlannedAutosave, startPlannedLive, stopPlannedLive } from './planned-autosave.js?v=2f110a0cf644-4b829cba';
-import { renderQuantityModalInputs, applyPlannedPrefill } from './ui.js?v=30d19568a61e-a84d3554';
-import { plannedPrefill, doneTasksOf } from './lib/planned-prefill.js?v=585777796ac6-3504c033';
+import { startPlannedAutosave, flushPlannedAutosave, startPlannedLive, stopPlannedLive } from './planned-autosave.js?v=7b20b4f89b0f-4b829cba';
+import { renderQuantityModalInputs } from './ui.js?v=47430f523e05-a84d3554';
 import { aliasNameMap, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { changedQuantities, changedZeroList } from './lib/history-merge.js?v=f882da56f066-3d3139d2';
 import { histEditOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 import { getIncomingQtyByDateFromCache } from './widget-incoming-schedule.js?v=81343558f230-237bc1dd';
-import { getAutoQuantitiesForDate, getTransmitQuantitiesForDate, ensureMibalHistory } from './ui-history-prediction.js?v=30d19568a61e-6bc28a33';
+import { getAutoQuantitiesForDate, getTransmitQuantitiesForDate, ensureMibalHistory } from './ui-history-prediction.js?v=47430f523e05-6bc28a33';
 import { doc, setDoc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 let isRenderingList = false;
@@ -57,7 +56,7 @@ export const retryHistoryLoad = async () => {
         if (historyLoadFailed()) return;   // 또 실패 — 오류 화면은 그대로
         clearPanelLoadErrors();
         const { sectionIdFor } = await import('./history-sections.js?v=83410113b936-f784cb15');
-        const { showSection } = await import('./listeners-history-tabs.js?v=9ce7633ccf62-44f94f62');
+        const { showSection } = await import('./listeners-history-tabs.js?v=ec2659a3c26c-44f94f62');
         await showSection(sectionIdFor(prevMain, prevSub) || 'insight');
     } catch (e) {
         console.error('이력 다시 시도 실패:', e);
@@ -620,6 +619,57 @@ export const switchHistoryView = async (view, preserveKey = null) => {
     if (viewToShow) viewToShow.classList.remove('hidden');
 };
 
+/** 처리량을 저장한 뒤 보고 있던 업무 이력·리포트를 새로 그린다 */
+const redrawAfterQuantity = async (dateKey) => {
+    if (!DOM.historyModal || DOM.historyModal.classList.contains('hidden')) return;
+    const gran = State.context.globalGranularity || 'day';
+    const sub = State.context.activeMainHistoryTab || 'work';
+    const viewMap = {
+        work: { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' },
+        report: { day: 'report-daily', week: 'report-weekly', month: 'report-monthly', year: 'report-yearly' }
+    };
+    await switchHistoryView((viewMap[sub] || viewMap.work)[gran] || 'daily', dateKey);
+};
+
+/** 상단 메뉴 [오늘 처리량 입력]으로 저장한 뒤 — 업무 이력에서 오늘을 보고 있을 때만 새로 그린다(js/app.js) */
+export const redrawTodayIfShown = async () => {
+    const today = getTodayDateString();
+    const on = DOM.historyDateList && DOM.historyDateList.querySelector('.history-date-btn.is-on');
+    const shown = ['history-daily-view', 'report-daily-view'].some(id => { const v = document.getElementById(id); return !!v && v.getClientRects().length > 0; });
+    if (on && on.dataset.key === today && shown) await redrawAfterQuantity(today);
+};
+
+/** 이력 문서에 바뀐 칸만 쓰고 메모리 줄도 맞춘다. 못 쓰면 던진다. 칸 이름에 '.' 이 있어도 merge 의 중첩 맵은 그 칸 하나만 건드린다 */
+const writeHistoryQuantities = async (dateKey, 쓸값) => {
+    await setDoc(doc(State.db, 'artifacts', 'team-work-logger-v2', 'history', dateKey), 쓸값, { merge: true });
+    const idx = State.allHistoryData.findIndex(d => d.id === dateKey);
+    if (idx > -1) {
+        const 행 = State.allHistoryData[idx];
+        State.allHistoryData[idx] = { ...행, ...쓸값, ...(쓸값.taskQuantities ? { taskQuantities: { ...(행.taskQuantities || {}), ...쓸값.taskQuantities } } : {}) };
+    }
+    clearLocalCache();   // 전체·대시보드(100일) 캐시 키 모두
+};
+
+/** 미리 채워진 채 손대지 않은 업무(예정값·변경 추천 완료 건수) — 이력 창으로 바꾸기 전에 센다 */
+const untouchedPrefills = () => new Set([...document.querySelectorAll('#modal-task-quantity-inputs input[type="number"]')]
+    .filter(i => i.classList.contains('planned-prefill') || !!i.parentElement.querySelector('.locrec-prefill-note')).map(i => i.dataset.task));
+/** 오늘 창에 넣던 값을 이력 창에 옮긴다(창을 연 사이 마감됨). 옮긴 값은 [수정 저장]을 눌러야 저장된다.
+ *  손댄 칸·체크만 옮긴다 — 그 사이 다른 곳이 넣은 확정값을 미리 채운 값으로, 남의 0건 확인을 빈칸으로 바꾸지 않게 */
+const carryInputs = (quantities, zeroChanged, prefilled) => {
+    document.querySelectorAll('#modal-task-quantity-inputs input[type="number"]').forEach(input => {
+        const t = input.dataset.task;
+        if (!Object.prototype.hasOwnProperty.call(quantities || {}, t)) return;
+        if (prefilled.has(t) && Number(input.value) > 0) return;
+        input.value = String(quantities[t]);
+    });
+    document.querySelectorAll('#modal-task-quantity-inputs .confirm-zero-checkbox').forEach(box => {
+        const want = (zeroChanged || {})[box.dataset.task];
+        if (want === undefined || box.checked === want) return;
+        box.checked = want;
+        box.dispatchEvent(new Event('change'));
+    });
+};
+
 export const openHistoryQuantityModal = async (dateKey) => {
     if (!histEditOk('data.editRecords')) return;   // 🔒 지난 날 처리량 수정 = 이력 기록 수정(2026-12-01)
     const todayDateString = getTodayDateString();
@@ -650,34 +700,36 @@ export const openHistoryQuantityModal = async (dateKey) => {
     const 원본비었음 = Object.keys(serverDaily.taskQuantities || {}).length === 0;
     const 이력값있음 = Object.keys(serverHist?.taskQuantities || {}).length > 0;
     if (isToday && !serverHist?.closedAt && !(원본비었음 && 이력값있음)) {
-        const todayQuantities = serverDaily.taskQuantities || {};
-        const todayZero = Array.isArray(serverDaily.confirmedZeroTasks) ? serverDaily.confirmedZeroTasks : [];
-        그릴때처리량 = todayQuantities;
-        그릴때0건 = todayZero;
-        const todayData = {
-            id: todayDateString,
-            workRecords: State.appState.workRecords || [],
-            taskQuantities: todayQuantities,
-            confirmedZeroTasks: todayZero
-        };
-        const missingTasksList = checkMissingQuantities(todayData);
-        renderQuantityModalInputs(todayQuantities, State.appConfig.quantityTaskTypes, missingTasksList, 보이는0건(todayZero));
-        // 오늘 작업 기록이 있는데 처리량이 빈 업무는 미리 저장해 둔 오늘 예정 물량으로 채운다(2026-10-26)
-        const canon = (n) => aliasTaskName(n, State.appConfig);
-        applyPlannedPrefill(plannedPrefill(todayQuantities, aliasNameMap(getPlannedQuantitiesForDate(todayDateString), State.appConfig),
-            todayZero, doneTasksOf(State.appState.workRecords, State.appConfig.quantityTaskTypes, canon), canon));
-    } else {
-        // 서버에 문서가 없는 날만 메모리 행으로(오늘 일이 아닌 빈 날 줄 등)
-        const dayData = serverHist || State.allHistoryData.find(d => d.id === dateKey);
-        if (!dayData) {
-            return showToast('해당 날짜의 데이터를 찾을 수 없습니다.', true);
-        }
-        const missingTasksList = checkMissingQuantities(dayData);
-        // 옛 이름 칸의 값도 지금 이름 칸에 보인다(aliasDayView 규칙). 바꾸지 않으면 쓰지 않으므로 옛 이름 칸은 그대로 남는다.
-        그릴때처리량 = aliasNameMap(dayData.taskQuantities || {}, State.appConfig) || {};
-        그릴때0건 = Array.isArray(dayData.confirmedZeroTasks) ? dayData.confirmedZeroTasks : [];
-        renderQuantityModalInputs(그릴때처리량, State.appConfig.quantityTaskTypes, missingTasksList, 보이는0건(그릴때0건));
+        // 마감 전 오늘 — 대시보드와 같은 '오늘의 처리량 입력' 창(칸 순서·미리 채우기·저장 모두 한 벌, 2026-12-22 사용자 결정)
+        const { openTodayQuantity } = await import('./listeners-main.js?v=ec2659a3c26c-38606e8d');
+        return openTodayQuantity({
+            canSave: () => histEditOk('data.editRecords'),
+            onSaved: () => redrawAfterQuantity(dateKey),
+            saveHistory: async (쓸값) => {
+                try {
+                    await Promise.race([writeHistoryQuantities(dateKey, 쓸값), new Promise((_, no) => setTimeout(() => no(new Error('시간 초과')), 10000))]);
+                    return true;
+                } catch (e) { console.warn('[처리량] 이력에 쓰지 못했습니다.', e); return false; }
+            },
+            onClosed: async (넣은값, 바꾼체크) => {
+                const 미리채움 = untouchedPrefills();
+                await openHistoryQuantityModal(dateKey);
+                if (State.context.quantityModalContext.mode !== 'history') return;   // 서버를 못 읽어 못 바꿈 — 안내는 위 함수가 했다
+                carryInputs(넣은값, 바꾼체크, 미리채움);
+                showToast('창을 연 사이 업무가 마감되어 이력 수정 창으로 바꿨습니다. 넣은 값은 그대로이니 확인하고 [수정 저장]을 눌러 주세요.', true);
+            },
+        });
     }
+    // 서버에 문서가 없는 날만 메모리 행으로(오늘 일이 아닌 빈 날 줄 등)
+    const dayData = serverHist || State.allHistoryData.find(d => d.id === dateKey);
+    if (!dayData) {
+        return showToast('해당 날짜의 데이터를 찾을 수 없습니다.', true);
+    }
+    const missingTasksList = checkMissingQuantities(dayData);
+    // 옛 이름 칸의 값도 지금 이름 칸에 보인다(aliasDayView 규칙). 바꾸지 않으면 쓰지 않으므로 옛 이름 칸은 그대로 남는다.
+    그릴때처리량 = aliasNameMap(dayData.taskQuantities || {}, State.appConfig) || {};
+    그릴때0건 = Array.isArray(dayData.confirmedZeroTasks) ? dayData.confirmedZeroTasks : [];
+    renderQuantityModalInputs(그릴때처리량, State.appConfig.quantityTaskTypes, missingTasksList, 보이는0건(그릴때0건));
 
     const title = document.getElementById('quantity-modal-title');
     if (title) title.textContent = `${dateKey} 처리량 수정`;
@@ -689,7 +741,7 @@ export const openHistoryQuantityModal = async (dateKey) => {
         if (!dateKey) return;
         if (!histEditOk('data.editRecords')) return false;   // 🔒 저장 직전에도 한 번 더
 
-        // 달라진 칸만 쓴다. 칸 이름에 '.' 이 있어도 merge 의 중첩 맵은 그 칸 하나만 건드린다.
+        // 달라진 칸만 쓴다.
         const 바뀐칸 = changedQuantities(그릴때처리량, newQuantities);
         const 칸있음 = Object.keys(바뀐칸).length > 0;
         const 새확인목록 = changedZeroList(그릴때0건, Object.keys(newQuantities), confirmedZeroTasks, 지금이름);
@@ -710,23 +762,9 @@ export const openHistoryQuantityModal = async (dateKey) => {
             }
         }
 
-        const historyDocRef = doc(State.db, 'artifacts', 'team-work-logger-v2', 'history', dateKey);
         try {
-            await setDoc(historyDocRef, 쓸값, { merge: true });
-
-            const idx = State.allHistoryData.findIndex(d => d.id === dateKey);
-            if (idx > -1) {
-                const 행 = State.allHistoryData[idx];
-                State.allHistoryData[idx] = {
-                    ...행,
-                    ...(칸있음 ? { taskQuantities: { ...(행.taskQuantities || {}), ...바뀐칸 } } : {}),
-                    ...(확인목록바뀜 ? { confirmedZeroTasks: 새확인목록 } : {})
-                };
-            }
-
+            await writeHistoryQuantities(dateKey, 쓸값);
             showToast(`${dateKey}의 처리량이 수정되었습니다.`);
-
-            clearLocalCache();   // 전체·대시보드(100일) 캐시 키 모두
 
             // 마감된 날은 원본에 다시 쓰지 않는다 — 마감이 비운 daily_data 는 비어 있어야 한다.
             if (오늘상태 === 'open') {
@@ -734,17 +772,7 @@ export const openHistoryQuantityModal = async (dateKey) => {
                  await setDoc(dailyDocRef, 쓸값, { merge: true });
             }
 
-            if (DOM.historyModal && !DOM.historyModal.classList.contains('hidden')) {
-                const gran = State.context.globalGranularity || 'day';
-                const sub = State.context.activeMainHistoryTab || 'work';
-                const viewMap = {
-                    work: { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' },
-                    report: { day: 'report-daily', week: 'report-weekly', month: 'report-monthly', year: 'report-yearly' }
-                };
-                const currentView = (viewMap[sub] || viewMap.work)[gran] || 'daily';
-
-                await switchHistoryView(currentView, dateKey);
-            }
+            await redrawAfterQuantity(dateKey);
 
         } catch (e) {
             console.error('Error updating history quantities:', e);

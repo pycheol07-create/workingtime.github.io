@@ -16,7 +16,7 @@ import { normalizeAdminWorkers, DEFAULT_ADMIN_WORKERS } from './lib/forecast-exc
 import { buildPlannedDoc } from './lib/planned-fields.js?v=d045515d71d6-6077efa3';
 import { sameTaskKeys, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 // 진행 중 기록을 끝내거나 지울 때 멤버 잠금(activeLocks)도 같이 푼다
-import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=30d19568a61e-2b6d8a03';
+import { writeRecordsReleasingLocks, markLocalWorkEnded } from './app-sync.js?v=47430f523e05-2b6d8a03';
 import {
     doc, setDoc, getDoc, getDocFromServer, collection, getDocs, getDocsFromServer,
     deleteDoc, deleteField,
@@ -515,6 +515,18 @@ export async function isDayClosedOnServer(dateKey) {
     } catch (e) {
         console.warn('[isDayClosedOnServer] 읽기 실패:', e);
         return 'unknown';
+    }
+}
+
+/** 오늘 처리량·0건 확인을 서버에서 읽는다 → { taskQuantities, confirmedZeroTasks } | null(못 읽음). '오늘의 처리량 입력' 창을 채운다(2026-12-22) */
+export async function readTodayQuantitiesFromServer() {
+    try {
+        const snap = await getDocFromServer(getDailyDocRef());
+        const d = snap.exists() ? (snap.data() || {}) : {};
+        return { taskQuantities: d.taskQuantities || {}, confirmedZeroTasks: Array.isArray(d.confirmedZeroTasks) ? d.confirmedZeroTasks : [] };
+    } catch (e) {
+        console.warn('[readTodayQuantitiesFromServer] 읽기 실패:', e);
+        return null;
     }
 }
 

@@ -5,19 +5,19 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/f
 import { waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeFirebase, loadAppConfig, loadLeaveSchedule, loadPrivateConfig, applyPrivateConfig } from './config.js?v=f37aaf429f84-7da08469';
 import { displayCurrentDate, showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=30d19568a61e-a84d3554';
-import { initializeAppListeners } from './app-listeners.js?v=23ef0abe5b9c-8e07038c';
+import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=47430f523e05-a84d3554';
+import { initializeAppListeners } from './app-listeners.js?v=ec2659a3c26c-8e07038c';
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { renderLongRunWarning } from './long-run-warn.js?v=215dfb63fed3-1d9ce55a';
-import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=3577d6def595-5cd27cd7';
+import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=688ac929e1ce-5cd27cd7';
 import { subscribeNotices, unsubscribeNotices } from './notice-logic.js?v=d83492a5272b-c08a5845';
 
 // ✅ 분리된 모듈 가져오기
-import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=23ef0abe5b9c-be3588c4';
+import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=ec2659a3c26c-be3588c4';
 import { setupNotificationListeners } from './app-notifications.js?v=95d879b7d82b-af702167';
-import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=30d19568a61e-2b6d8a03';
-import { healYesterdayOnStartup } from './history-data-manager.js?v=30d19568a61e-05c81804';
+import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=47430f523e05-2b6d8a03';
+import { healYesterdayOnStartup } from './history-data-manager.js?v=47430f523e05-a2851752';
 import { initWorkCalendarWidget } from './widget-calendar.js?v=d83640b2f95a-58fcf375';
 import { subscribeLeaveSchedule, unsubscribeLeaveSchedule } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { subscribeEzadmin, unsubscribeEzadmin } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
@@ -211,7 +211,8 @@ async function openDashTarget(what) {
             const btn = pick(DOM.openQuantityModalTodayBtn, DOM.openQuantityModalTodayBtnMobile);
             if (btn) btn.click();
         } else {
-            (await import('./listeners-main.js?v=23ef0abe5b9c-45cebbd8')).openTodayQuantity();
+            const { redrawTodayIfShown } = await import('./history-list-controller.js?v=ec2659a3c26c-81b2dbb2');
+            (await import('./listeners-main.js?v=ec2659a3c26c-38606e8d')).openTodayQuantity({ onSaved: redrawTodayIfShown });
         }
     } else if (what === 'leave') {
         if (IS_DASHBOARD) {
@@ -219,7 +220,7 @@ async function openDashTarget(what) {
             if (btn) btn.click();
         } else {
             if (!can(State.appState.perm, 'dash.leave')) { showToast('「내 연차·근태관리」 권한이 필요합니다 — 관리자에게 요청하세요.', true); return true; }
-            (await import('./listeners-main.js?v=23ef0abe5b9c-45cebbd8')).openMyLeave();
+            (await import('./listeners-main.js?v=ec2659a3c26c-38606e8d')).openMyLeave();
         }
     } else if (what === 'noti') {
         if (!IS_DASHBOARD) return false;

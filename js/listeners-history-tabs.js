@@ -4,13 +4,13 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getWeekOfYear } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 // 💡 실적 예측 함수 불러오기 추가
-import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=30d19568a61e-6bc28a33';
-import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=61569ff492a2-8f8b0e13';
+import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=47430f523e05-6bc28a33';
+import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=841adca3f766-8f8b0e13';
 import * as UILeave from './ui-history-leave.js?v=9c4709c34d62-adf4ec81';
-import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=9ce7633ccf62-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=9ce7633ccf62-81f0a26c';
+import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=ec2659a3c26c-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=ec2659a3c26c-81b2dbb2';
 import { confirmDiscardManagementEdits } from './ui-history-management.js?v=0f1918bc81d1-0bea53a2';
-import { historyLoadFailed } from './history-data-manager.js?v=30d19568a61e-05c81804';
+import { historyLoadFailed } from './history-data-manager.js?v=47430f523e05-a2851752';
 import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=83410113b936-f784cb15';
 import { histCan } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 import { onPerm } from './feature-gate.js?v=4f86d5c8b729-cda21766';
@@ -18,7 +18,7 @@ import { saveView } from './view-state.js?v=990db8be9938-0da8b754';
 import { setShellSub } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
-import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=9ce7633ccf62-8a474c51';
+import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=ec2659a3c26c-8a474c51';
 
 // 좌측 트리 단위(globalGranularity) → 각 로우데이터 서브탭의 뷰 이름 매핑
 const SUBTAB_VIEW = {

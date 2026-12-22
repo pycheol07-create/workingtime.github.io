@@ -12,7 +12,7 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { renderTodoList, openInspectionListWindow } from './inspection-logic.js?v=a1c6407a85a9-4c39e921';
 import { opt1Of } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';   // 자리의 '옵션추가항목1'만(rawDataStr 의 다른 칸 — 공급처 등 — 은 돌려주지 않는다)
-import { fetchAllHistoryData } from './history-data-manager.js?v=30d19568a61e-05c81804';
+import { fetchAllHistoryData } from './history-data-manager.js?v=47430f523e05-a2851752';
 import { doc, getDoc, getDocs, collection, query, where, documentId, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { parseInspPacks, buildCards, previewCount, existingCount, refsFromDays, thicknessFromHistoryDoc, samplesFromLocations, locsByCode, locItemsFromZone, inspectedKeysFromHistory, packInspected } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { mergePackCards } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';

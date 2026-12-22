@@ -81,7 +81,7 @@ export function setupFormQuantityListeners() {
             } finally {
                 savingPromise = null;
                 btn.disabled = false;
-                btn.textContent = label;
+                if (btn.textContent === '저장 중…') btn.textContent = label;   // 저장하다 이력 창으로 바뀌었으면(마감됨) 그 창의 글자를 둔다
                 closers.forEach(b => { b.disabled = false; });
             }
 

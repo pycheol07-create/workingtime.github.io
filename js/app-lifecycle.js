@@ -1,13 +1,13 @@
 // === js/app-lifecycle.js ===
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getCurrentTime, displayCurrentDate, getTodayDateString, isWeekday, calcElapsedMinutes, formatDuration, showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { saveProgress, isDayClosedOnServer, clearLocalCache, isClosingInProgress } from './history-data-manager.js?v=30d19568a61e-05c81804';
+import { saveProgress, isDayClosedOnServer, clearLocalCache, isClosingInProgress } from './history-data-manager.js?v=47430f523e05-a2851752';
 import { saveStateToFirestore } from './app-data.js?v=f41d65f1efc2-c4996a74';
 import { collection, doc, writeBatch, getDoc, setDoc, waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { getSubscribedDate } from './app-sync.js?v=30d19568a61e-2b6d8a03';
+import { getSubscribedDate } from './app-sync.js?v=47430f523e05-2b6d8a03';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
-import { applyDueLeaves, activeLeaveSignature } from './leave-auto-apply.js?v=9927f6856d4f-afa2df94';
+import { applyDueLeaves, activeLeaveSignature } from './leave-auto-apply.js?v=ae006193c385-afa2df94';
 
 // ⏰ 예약 근태 — 마지막으로 본 분(HH:MM)과 그때 근태 중이던 사람 집합
 let lastLeaveMinute = null;
@@ -406,7 +406,7 @@ export const updateElapsedTimes = async () => {
         applyDueLeaves(now).catch(e => console.warn('[예약 근태] 적용 실패:', e));
         const sig = activeLeaveSignature(now);
         if (lastLeaveSig !== null && sig !== lastLeaveSig) {
-            import('./app.js?v=23ef0abe5b9c-5e4b478c').then(m => m.render()).catch(e => console.warn('[예약 근태] 다시 그리기 실패:', e));
+            import('./app.js?v=ec2659a3c26c-f86e1f07').then(m => m.render()).catch(e => console.warn('[예약 근태] 다시 그리기 실패:', e));
         }
         lastLeaveSig = sig;
     }
