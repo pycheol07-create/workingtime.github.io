@@ -12,9 +12,9 @@
 //
 // ⚠️ 화면·클라이언트 장치다. 콘솔에서 원래 동작을 직접 흉내 내는 것까지는 못 막는다 — 데이터는 firestore.rules 가 지킨다.
 // ⚠️ 안내는 role="status" 토스트로만 띄운다(role="dialog"·data-act 금지 — 업무마감봇·업무예상알림 선택자).
-import { can } from './lib/perm.js?v=e6e152434d94-7ac181cd';
-import { featureLabel } from './lib/feature-catalog.js?v=0e682a736c0c-758932ef';
-import { featureList, canAny } from './lib/perm-gate.js?v=ab799c8edc3f-ceacc2ca';
+import { can } from './lib/perm.js?v=309fbe36dc1a-7ac181cd';
+import { featureLabel } from './lib/feature-catalog.js?v=ab95124a3159-75214d77';
+import { featureList, canAny } from './lib/perm-gate.js?v=55eb65ea3485-ceacc2ca';
 
 export const currentPerm = () => (typeof window !== 'undefined' && window.__perm) || null;
 export const canFeature = (id) => can(currentPerm(), id);

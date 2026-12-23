@@ -7,12 +7,12 @@ import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-
 import { getLeaveDisplayLabel } from './ui-main-utils.js?v=7349ece8f4a4-e67d1f87';
 import { myWorkState, recentTasksFor } from './lib/my-work.js?v=470ecb003aaf-1a1aebb7';
 import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=776eedf08cf7-5325a933';
-import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=0dae41218ea6-50f7cb12';
-import { isReworkTask, reworkAllowed } from './rework-dash.js?v=a1c6407a85a9-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
+import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=941d30ff1ed3-5325a933';
+import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=a7c00994c2a4-50f7cb12';
+import { isReworkTask, reworkAllowed } from './rework-dash.js?v=25f3664f82ce-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { can } from './lib/perm.js?v=e6e152434d94-7ac181cd';
-import { setupQuickMenu } from './quick-menu.js?v=20f3797835ac-a07c8a00';
+import { can } from './lib/perm.js?v=309fbe36dc1a-7ac181cd';
+import { setupQuickMenu } from './quick-menu.js?v=e0243470b062-a07c8a00';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====

@@ -6,7 +6,7 @@
 //   화면: 요약 카드 · 묶기(일자·상품·사유·박스·분류·수선) 표 · 상세 목록(최대 500줄). 기록한 사람(email·by)은 내지 않는다.
 //     수선 여부(2026-12-11 2단계): 상세 목록 끝 '수선' 열 · 묶음표 수선가능·수선불가 수 · 요약 카드 '수선불가' · 묶기 '수선별'. 옛 기록은 빈칸('미기록').
 //   엑셀: '기록'(날짜 + 하루치 엑셀과 같은 9열 — 끝 '수선') + 묶음 시트 6개. 거래처 = 관리자가 PC 에서 받을 때만 공급처 코드(js/return-defect-sup.js).
-//   권한: 화면은 data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
+//   권한: 화면은 data.returns(js/history-sections.js) — 여기서도 한 번 더 본다.
 //   송장번호·보내는분(2026-12-21 입고·불량 합치기): 입고 건 연결 줄(p)만 — 기록을 읽은 뒤 그 건 문서(ReturnParcels)를 30개씩 읽어 붙인다(attachParcels).
 //     옛 줄은 빈칸, 건 문서가 없으면(90일 만료·지움) '-'. 건 문서를 못 읽어도 기록은 그대로 보인다(두 칸만 빈칸). 엑셀 끝 두 열·상세 목록 끝 두 열.
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
@@ -18,7 +18,7 @@ import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRo
     LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol, wbCell } from './lib/return-defect-stats.js?v=5af54fa3fa2b-de759749';
 import { normWaybill } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
+import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=7cc90083618c-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 
@@ -29,7 +29,7 @@ const ensureCatalogOnce = () => {
     if (!catalogP) catalogP = loadCatalog().catch(e => { catalogP = null; throw e; });
     return catalogP;
 };
-const canView = () => histCan('dash.defect') || histCan('dash.defectEdit');
+const canView = () => histCan('data.returns');
 
 let range = DEFAULT_RANGE;     // 날짜 수 또는 0(직접 입력)
 let from = '';
@@ -208,7 +208,7 @@ function toolbar(p) {
 export async function renderReturnsHistory(container, { force = false } = {}) {
     if (!container) return;
     wire(container);
-    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 스캔」 보기 권한이 필요합니다.</div>'; return; }
+    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 이력·입고 이력 보기」 권한이 필요합니다.</div>'; return; }
     const my = ++seq;
     const p = period();
     loading = true;

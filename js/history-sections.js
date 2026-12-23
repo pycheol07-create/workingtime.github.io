@@ -61,7 +61,7 @@ export const SECTION_GROUPS = [
 
 // 화면 권한(2026-12-01 사용자 결정 — 데이터 관리를 data.view 가진 일반 직원에게도 연다). 하나라도 있으면 그 화면을 연다.
 //   운영 리포트 = 분석 또는 보고서(안쪽 탭은 js/lib/ops-report-route.js 가 다시 거른다) · 개인 리포트·경영 지표·마일스톤 = 보고서 ·
-//   업무 예상·물량 추세 = 예상 · 기록 4개 = 이력 보기. 기능 id 는 js/lib/feature-catalog.js.
+//   업무 예상·물량 추세 = 예상 · 기록 4개 = 이력 보기 · 교환반품 이력·입고 이력 = 교환반품 이력 보기(2026-12-23 나눔). 기능 id 는 js/lib/feature-catalog.js.
 export const SECTION_FEATURES = {
     ops:        ['data.analysis', 'data.reports'],
     personal:   ['data.reports'],
@@ -70,26 +70,18 @@ export const SECTION_FEATURES = {
     work:       ['data.records'],
     attendance: ['data.records'],
     inspection: ['data.records'],
-    returns:    ['data.records'],
-    intake:     ['data.records'],
+    returns:    ['data.returns'],
+    intake:     ['data.returns'],
     leave:      ['data.records'],
     management: ['data.reports'],
     milestones: ['data.reports']
-};
-
-// 위에 더해 함께 있어야 하는 기능(하나라도) — 교환반품 이력은 기록 보기(data.records) 그리고 교환반품 보기·기록 권한(규칙도 이 기능으로 읽기를 막는다).
-export const SECTION_NEEDS = {
-    returns: ['dash.defect', 'dash.defectEdit'],
-    intake: ['dash.defect', 'dash.defectEdit'],
 };
 
 /** 이 화면을 열 수 있나. can = (기능 id) => boolean. 모르는 화면·can 없음 = false(닫는 쪽). */
 export function sectionAllowed(id, can) {
     const ids = SECTION_FEATURES[id];
     if (!ids || typeof can !== 'function') return false;
-    if (!ids.some(f => !!can(f))) return false;
-    const needs = SECTION_NEEDS[id];
-    return !needs || needs.some(f => !!can(f));
+    return ids.some(f => !!can(f));
 }
 
 /** 레일 순서(SECTION_GROUPS)로 열 수 있는 첫 화면 id — 하나도 없으면 null. */

@@ -5,28 +5,28 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/f
 import { waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initializeFirebase, loadAppConfig, loadLeaveSchedule, loadPrivateConfig, applyPrivateConfig } from './config.js?v=f37aaf429f84-7da08469';
 import { displayCurrentDate, showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=470fa4b1c054-a84d3554';
-import { initializeAppListeners } from './app-listeners.js?v=d7c9e420a332-8e07038c';
+import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=855a779aa41e-a84d3554';
+import { initializeAppListeners } from './app-listeners.js?v=aaf888c7b2fd-8e07038c';
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { renderLongRunWarning } from './long-run-warn.js?v=215dfb63fed3-1d9ce55a';
-import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=987e382fa073-5cd27cd7';
+import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=07ce36e8b178-5cd27cd7';
 import { subscribeNotices, unsubscribeNotices } from './notice-logic.js?v=c0311f0a6854-c08a5845';
 
 // ✅ 분리된 모듈 가져오기
-import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=d7c9e420a332-be3588c4';
+import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=aaf888c7b2fd-be3588c4';
 import { setupNotificationListeners } from './app-notifications.js?v=5554e07e3924-af702167';
-import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=470fa4b1c054-2b6d8a03';
-import { healYesterdayOnStartup } from './history-data-manager.js?v=470fa4b1c054-a2851752';
+import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=855a779aa41e-2b6d8a03';
+import { healYesterdayOnStartup } from './history-data-manager.js?v=855a779aa41e-a2851752';
 import { initWorkCalendarWidget } from './widget-calendar.js?v=d83640b2f95a-58fcf375';
 import { subscribeLeaveSchedule, unsubscribeLeaveSchedule } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { subscribeEzadmin, unsubscribeEzadmin } from './ezadmin-sync.js?v=31eccc182e0d-764bb82a';
 import { unsubscribeShipAuto } from './ship-auto-sync.js?v=0e6fced41155-249b6957';
 import { subscribeIncomingSchedule, unsubscribeIncomingSchedule } from './widget-incoming-schedule.js?v=81343558f230-237bc1dd';
-import { startSuppliesAlert, stopSuppliesAlert } from './supplies-alert-dash.js?v=0eb0148e736e-e04c17d7';
+import { startSuppliesAlert, stopSuppliesAlert } from './supplies-alert-dash.js?v=22ecf3fa86dc-e04c17d7';
 import { setShellContext, clearShellMenuCache, onBeforeLeaveSave, registerLocalOpen } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { parseOpenHash } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
-import { resolve as resolvePerm, can, menuConfigOf } from './lib/perm.js?v=e6e152434d94-7ac181cd';
+import { resolve as resolvePerm, can, menuConfigOf } from './lib/perm.js?v=309fbe36dc1a-7ac181cd';
 import { whoAmI } from './lib/who-am-i.js?v=bf711220a43d-3b3f1fea';
 
 // 이 모듈은 대시보드(index)와 데이터 관리(history.html)가 함께 쓴다. 대시보드에서만 할 일은 이것으로 가른다.
@@ -211,8 +211,8 @@ async function openDashTarget(what) {
             const btn = pick(DOM.openQuantityModalTodayBtn, DOM.openQuantityModalTodayBtnMobile);
             if (btn) btn.click();
         } else {
-            const { redrawTodayIfShown } = await import('./history-list-controller.js?v=d7c9e420a332-81b2dbb2');
-            (await import('./listeners-main.js?v=d7c9e420a332-38606e8d')).openTodayQuantity({ onSaved: redrawTodayIfShown });
+            const { redrawTodayIfShown } = await import('./history-list-controller.js?v=aaf888c7b2fd-81b2dbb2');
+            (await import('./listeners-main.js?v=aaf888c7b2fd-38606e8d')).openTodayQuantity({ onSaved: redrawTodayIfShown });
         }
     } else if (what === 'leave') {
         if (IS_DASHBOARD) {
@@ -220,7 +220,7 @@ async function openDashTarget(what) {
             if (btn) btn.click();
         } else {
             if (!can(State.appState.perm, 'dash.leave')) { showToast('「내 연차·근태관리」 권한이 필요합니다 — 관리자에게 요청하세요.', true); return true; }
-            (await import('./listeners-main.js?v=d7c9e420a332-38606e8d')).openMyLeave();
+            (await import('./listeners-main.js?v=aaf888c7b2fd-38606e8d')).openMyLeave();
         }
     } else if (what === 'noti') {
         if (!IS_DASHBOARD) return false;
@@ -229,7 +229,7 @@ async function openDashTarget(what) {
         if (modal && modal.classList.contains('hidden') && bell) bell.click();
     } else if (what === 'rework') {
         // 상품재작업 매니저(2026-12-03) — 오늘 업무 데이터를 쓰지 않으므로 첫 스냅샷을 기다리지 않는다. 권한(dash.rework)은 openReworkFromDash 가 본다
-        try { await (await import('./rework-dash.js?v=a1c6407a85a9-19b79ad6')).openReworkFromDash(); } catch (e) { console.warn('[open] 창을 열지 못했습니다', what, e); }
+        try { await (await import('./rework-dash.js?v=25f3664f82ce-19b79ad6')).openReworkFromDash(); } catch (e) { console.warn('[open] 창을 열지 못했습니다', what, e); }
     } else if (what === 'refill' || what === 'locrec' || what === 'insp' || what === 'totalinsp') {
         // 다른 화면의 퀵메뉴(js/app-shell.js, 2026-12-01) — 대시보드 퀵메뉴(js/quick-menu.js)와 같은 함수로 연다.
         //   모듈은 그때 불러온다(정적 import 로 잇으면 모듈 순환). 권한은 각 함수가 다시 본다(refillAllowed·locRecAllowed).
@@ -240,16 +240,16 @@ async function openDashTarget(what) {
         await new Promise(r => { setTimeout(r, 500); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))); });   // 숨은 탭은 rAF 가 멈춘다 — 0.5초면 그냥 간다
         try {
             if (what === 'refill') {
-                const m = await import('./refill-dash.js?v=776eedf08cf7-5325a933');
+                const m = await import('./refill-dash.js?v=941d30ff1ed3-5325a933');
                 // 데이터 관리에는 업무판(채우기 카드)이 없어 다음 그리기가 구독을 정리해 주지 않는다 — 창을 닫으면 끊는다
                 if (!IS_DASHBOARD) m.configureDash({ stopOnClose: true });
                 if (m.refillAllowed()) await m.openRefillFromDash({ quick: true });
             } else if (what === 'locrec') {
-                const m = await import('./locrec-dash.js?v=0dae41218ea6-50f7cb12');
+                const m = await import('./locrec-dash.js?v=a7c00994c2a4-50f7cb12');
                 if (m.locRecAllowed()) await m.openLocRecFromDash({ quick: true });
             } else {
-                if (what === 'insp') (await import('./inspection-logic.js?v=a1c6407a85a9-4c39e921')).openInspectionManager();
-                else (await import('./total-inspection-logic.js?v=4a632a3c3782-83da7ab4')).openTotalInspection();
+                if (what === 'insp') (await import('./inspection-logic.js?v=25f3664f82ce-4c39e921')).openInspectionManager();
+                else (await import('./total-inspection-logic.js?v=2959bcc517fc-83da7ab4')).openTotalInspection();
             }
         } catch (e) { console.warn('[open] 창을 열지 못했습니다', what, e); }
     }

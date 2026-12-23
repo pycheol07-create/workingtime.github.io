@@ -6,7 +6,7 @@
 //   엑셀: SheetJS(history.html 이 불러 둔 것), 표는 js/lib/return-intake-stats.js periodSheet. 콘솔에는 오류 코드만.
 //     [박스별로 받기](2026-12-23): 날짜·박스마다 엑셀 하나씩을 zip 하나로(JSZip 은 누를 때 불러온다).
 //     [바코드 출력](2026-12-23): 고른 건의 상품을 이지어드민 라벨 양식대로 인쇄(js/product-label-print.js, 누를 때 불러온다).
-//   권한: data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
+//   권한: data.returns(js/history-sections.js) — 여기서도 한 번 더 본다.
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
@@ -18,14 +18,14 @@ import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858
 import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
     cutPartialDay, periodSheet, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=f227551f29ba-742dde0e';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
+import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=7cc90083618c-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { deleteParcel } from './return-parcel-delete.js?v=9818b4e99fa4-14e420fa';
 import { groupByCode } from './lib/product-label.js?v=9401103adfca-f19613f7';
 
 const LIST_MAX = 500;
 const READ_MS = 30000;
-const canView = () => histCan('dash.defect') || histCan('dash.defectEdit');
+const canView = () => histCan('data.returns');
 const uidNow = () => (State.auth && State.auth.currentUser && State.auth.currentUser.uid) || '';
 const n = (x) => Number(x || 0).toLocaleString();
 
@@ -172,7 +172,7 @@ function cardsHtml(t) {
 export async function renderIntakeHistory(container, { force = false } = {}) {
     if (!container) return;
     wire(container);
-    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 스캔」 보기 권한이 필요합니다.</div>'; return; }
+    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 이력·입고 이력 보기」 권한이 필요합니다.</div>'; return; }
     owner = uidNow();
     if (exporting || deleting) { draw(container); return; }   // 엑셀을 만드는 중 — 받아 둔 기록으로 다시 그리기만
     const my = ++seq;

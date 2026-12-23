@@ -1,7 +1,7 @@
 // === js/ui-history-staffing.js ===
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=470fa4b1c054-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=470fa4b1c054-a2851752';
+import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=855a779aa41e-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=855a779aa41e-a2851752';
 import { getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { staffing as opsStaffing, periodSpeeds, lastDayIdOf } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';

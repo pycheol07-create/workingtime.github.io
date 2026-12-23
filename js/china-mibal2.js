@@ -50,7 +50,7 @@ import { confirmedOf, outsideInboundOf, byShipOf } from './lib/scan-link.js?v=14
 import { scanLogHtml, scanTimesOf, scanLogExcelRows } from './lib/mibal2-scanlog.js?v=12384f68176a-a1a4e9ad';
 import { fixTipOf, liveBaseOf, pendingSet, batchRowsOf, batchConfirmText, runBatch, pendingAfterBatch, batchResultText, failReasonText, failLinesOf } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
 import { createFixBar, afterClick } from './inbound-fix-bar.js?v=baa4e9239f99-1009fac6';
-import { mibal2Access, MIBAL2_DENIED_MSG } from './lib/mibal2-access.js?v=d6f8c019ba8d-ea3e0aab';
+import { mibal2Access, MIBAL2_DENIED_MSG } from './lib/mibal2-access.js?v=77fad1f90f2a-ea3e0aab';
 import { subscribeInbound, setupScanTools } from './china-mibal2-scan.js?v=056ff32590f2-895aaef7';
 import { setupLocMode } from './china-mibal2-loc.js?v=a2ed4a071365-d01edb35';
 import { createZoneFeed } from './zone-feed.js?v=734b0f70aac0-00071a5b';   // ZONE_ 공유 구독(열 때·위치값 받기 직전 한 벌)
@@ -74,7 +74,7 @@ import { COLS_PICK_KEY, LEGACY_COLS_KEY, DEFAULT_ON, REQUIRED, pickableCols, nor
     COL_ORDER_KEY, normalizeOrder, orderFromStorage, serializeOrder, isDefaultOrder, moveCol, stepCol, COST_COLS, costView, keepCost } from './lib/mibal2-cols.js?v=14679c86d3c9-e3dae7fa';
 import { loadAll as loadCosts, costOf } from './product-cost-store.js?v=4bf010ecb46f-ca7856b7';   // 원가·공급가 열(2026-12-18 — ProductCost, 권한 location.cost 일 때만 읽음)
 import { fmtWon } from './lib/product-cost.js?v=54b9a2e33c2f-bcba2d3c';
-import { editOk, canFeature, currentPerm, onPerm, pendingNotice } from './feature-gate.js?v=4f86d5c8b729-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
+import { editOk, canFeature, currentPerm, onPerm, pendingNotice } from './feature-gate.js?v=a69158a1373d-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const { db, auth } = initializeFirebase();
 // ZONE_ 문서는 이 공유 구독 한 벌로 받는다(js/zone-feed.js, 2026-11-30) — 열 때(loadLocations)와 위치값 받기 직전(live loadSource)이 같은 구독을 쓴다
@@ -892,7 +892,7 @@ async function saveConfirmedBatch() {
         setLoading(true, `입고이력·스캐너 값 확인 중... (${codes.length}건)`);
         let mod, srvBy;
         try {
-            mod = await import('./inbound-fix-write.js?v=545d867ad78a-4c9e7b0a');
+            mod = await import('./inbound-fix-write.js?v=4fb9afdc5a3b-4c9e7b0a');
             srvBy = await mod.readServerInboundMany(db, codes, 5);
         } finally { setLoading(false); }
         // 옛 수동값만 보이던 칸(시험 화면 — 입고이력에 키 없음): 같은 값이어도 기록해 입고확인을 그 값으로 고정
@@ -1838,7 +1838,7 @@ const sharedSigOf = (snaps) => stableSig(snaps.map(x => (x.exists() ? x.data() :
 async function loadLiveTools() {
     if (!LIVE) return null;
     try {
-        const mod = await import('./china-mibal2-live.js?v=87ae8f544d77-a1e29e05');
+        const mod = await import('./china-mibal2-live.js?v=08da3e0801c4-a1e29e05');
         return mod.startLive({
             db, zoneFeed, showToast, setLoading, errText,
             locReady: () => locSynced,   // 로케이션 자료가 서버 확인된 것인가(사본이면 쓰기 막음)

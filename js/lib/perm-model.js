@@ -4,9 +4,9 @@
 //     모델이 없으면 저장을 막고(admin.js), 모델이 있으면 저장 전에 '손대지 않은 사람의 기능 집합이 그대로인지' 검사한다.
 // ※ 순수 모듈(DOM 없음). 이메일 키는 소문자. 테스트: tests/perm.test.js
 
-import { ALL_FEATURE_IDS, PRESET_ROLES, DEFAULT_ROLE_ID, isFeatureId, FEATURE_BY_ID, EDIT_OF, EDIT_FOR } from './feature-catalog.js?v=0e682a736c0c-758932ef';
+import { ALL_FEATURE_IDS, PRESET_ROLES, DEFAULT_ROLE_ID, isFeatureId, FEATURE_BY_ID, EDIT_OF, EDIT_FOR } from './feature-catalog.js?v=ab95124a3159-75214d77';
 import { resolve, combine, roleFeatures, overridesOf, bestRole, diffFromRole, menuNamesFor, sameSet, normEmail, featureForMenuItem,
-    PERM_SCHEMA, schemaOf, upgradeIds, adminDenyOf } from './perm.js?v=e6e152434d94-7ac181cd';
+    PERM_SCHEMA, schemaOf, upgradeIds, adminDenyOf } from './perm.js?v=309fbe36dc1a-7ac181cd';
 
 const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 const grantable = (id) => isFeatureId(id) && FEATURE_BY_ID[id].grantable;
@@ -33,10 +33,10 @@ export const sanitizeRoles = (roles) => {
 
 const presetCopy = () => sanitizeRoles(JSON.parse(JSON.stringify(PRESET_ROLES)));
 
-/** 보기/편집 짝 맞추기(권한 개편 2) — 편집을 켜면 보기도 켜고, 보기를 끄면 편집도 끈다. set 을 고쳐 돌려준다. */
+/** 보기/편집 짝 맞추기(권한 개편 2) — 편집을 켜면 보기도 켜고, 보기를 끄면 편집도 끈다. needs(다른 묶음의 입장)도 같은 식. set 을 고쳐 돌려준다. */
 const pairOn = (set, id, on) => {
-    if (on) { set.add(id); if (EDIT_OF[id]) set.add(EDIT_OF[id]); }
-    else { set.delete(id); if (EDIT_FOR[id]) set.delete(EDIT_FOR[id]); }
+    if (on) { set.add(id); if (EDIT_OF[id]) set.add(EDIT_OF[id]); const nd = (FEATURE_BY_ID[id] || {}).needs; if (nd) set.add(nd); }
+    else { set.delete(id); if (EDIT_FOR[id]) set.delete(EDIT_FOR[id]); ALL_FEATURE_IDS.forEach(x => { if (FEATURE_BY_ID[x].needs === id) set.delete(x); }); }
     return set;
 };
 

@@ -28,7 +28,7 @@ import {
     doc, getDoc, getDocs, setDoc, collection, query, where, onSnapshot, increment, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=4f86d5c8b729-cda21766';
+import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=a69158a1373d-cda21766';
 
 const { db, auth } = initializeFirebase();
 const COL = 'ReturnDefects';

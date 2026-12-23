@@ -3,7 +3,7 @@ import { appConfig, allHistoryData } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { formatTimeTo24H, getWeekOfYear, showToast, buildMemberHourlyWageMap } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { fitToColumn, appendTotalRow } from './history-excel-utils.js?v=c55bbbc343d1-e14ce92c';
 import { csvSafeBook } from './lib/csv-safe.js?v=52895af199a4-46ded86e';
-import { moneyOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
+import { moneyOk } from './history-perm.js?v=7cc90083618c-de6b3da0';
 
 // 🔒 인건비·처리비용 열은 금액 권한(D1 — 관리자 + data.reports)일 때만. 아니면 그 열을 통째로 뺀다(머리글·값·합계 모두)
 const isMoneyCol = (h) => h.includes('인건비') || h.includes('처리비용');

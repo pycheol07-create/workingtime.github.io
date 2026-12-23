@@ -2,17 +2,17 @@
 // 엑셀은 이 브라우저 안에서만 읽는다: 네 열(원번호·반품번호·이름·상태)만 꺼내 이름을 가린 뒤 저장하고, 읽은 통합문서·파일 칸은 바로 비운다.
 //   전화·주소·주문번호·품명·금액은 꺼내지 않는다. 원래 이름을 화면·콘솔·기기 저장소 어디에도 내지 않는다.
 //   저장·읽기 js/return-carrier-store.js · 계산 js/lib/return-carrier.js.
-//   권한: 보기 = dash.defect|dash.defectEdit(이 화면에 들어올 수 있는 사람), 올리기 = dash.defectEdit(관리자 포함).
+//   권한: 보기 = data.returns(이 화면에 들어올 수 있는 사람), 올리기 = dash.defectEdit(관리자 포함).
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { histCan, histEditOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
+import { histCan, histEditOk } from './history-perm.js?v=7cc90083618c-de6b3da0';
 import { fmtWaybill, kstDate } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { MAX_FILE, KEEP_DAYS, DONE, readBook, union, missing } from './lib/return-carrier.js?v=1c839c7b48a8-eb415d81';
 import { readCarrier, saveCarrier, sweepExpired, receivedOf, fillParcels } from './return-carrier-store.js?v=7ee929bd7ebd-a577d6ca';
 
 const LIST_MAX = 500;
-const canView = () => histCan('dash.defect') || histCan('dash.defectEdit');
+const canView = () => histCan('data.returns');
 const user = () => (State.auth && State.auth.currentUser) || null;
 const uidNow = () => (user() && user().uid) || '';
 const n = (x) => Number(x || 0).toLocaleString();

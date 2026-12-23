@@ -5,9 +5,9 @@ import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getCurrentTime, getTodayDateString, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { generateId, debouncedSaveState, updateDailyData } from './app-data.js?v=f41d65f1efc2-c4996a74';
-import { markDataAsDirty } from './app-lifecycle.js?v=d7c9e420a332-be3588c4';
+import { markDataAsDirty } from './app-lifecycle.js?v=aaf888c7b2fd-be3588c4';
 import { renderTeamSelectionModalContent } from './ui-modals.js?v=d22748204128-57f42e5c';
-import { startWorkGroup, addMembersToWorkGroup, processClockIn } from './app-logic.js?v=987e382fa073-5cd27cd7';
+import { startWorkGroup, addMembersToWorkGroup, processClockIn } from './app-logic.js?v=07ce36e8b178-5cd27cd7';
 import { collection, query, where, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // 헬퍼 변수 (ui-modals.js renderTeamSelectionModalContent 의 selectedClasses 와 같아야 한다)

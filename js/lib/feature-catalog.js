@@ -20,6 +20,7 @@
 //   rule      'yes' | 'partial' | 'no' — Firestore 규칙으로도 막는가(관리 화면 표시용. 규칙은 4·7단계에서 게시)
 //   grantable false = 관리자 전용(역할·예외로 줘도 무시)
 //   legacyAdminOnly  옛 ADMIN_ONLY_* 범위 — 옛 권한을 끌어올 때 일반 직원에게 주지 않는다(예전에도 화면이 막고 있었다)
+//   needs     켤 때 같이 켜고, 그 입장을 끄면 같이 꺼지는 기능 id(다른 묶음에 있어 빠뜨리기 쉬운 것만)
 //   editOf    func: 이 기능이 '편집'인 입장 기능 id(권한 개편 2, 2026-11-30 — 보기/편집 나누기).
 //             편집이 있으면 보기도 있다(관리 화면 모델이 같이 켜고 끈다). permSchema 2 전에 저장된 권한은
 //             perm.js upgradeIds 가 '입장이 있으면 편집도'로 끌어올린다(예전엔 들어가면 다 고칠 수 있었다).
@@ -30,6 +31,7 @@ import { TASK } from './task-ids.js?v=9c41e71742ef-83b1f46d';
 export const FEATURE_GROUPS = [
     { id: 'dash',       label: '대시보드' },
     { id: 'data',       label: '데이터 관리' },
+    { id: 'returns',    label: '교환반품 관리' },
     { id: 'location',   label: '로케이션 관리' },
     { id: 'china',      label: '중국제작 부족수량 관리' },
     { id: 'scan',       label: '입고 스캐너' },
@@ -62,8 +64,8 @@ export const FEATURES = [
     // 교환반품 불량 기록(2026-12-10) — 휴대폰 스캔 화면(퀵메뉴로 연다). 보기(목록·엑셀 받기)와 편집(스캔 기록·수량 고치기)을 나눈다.
     //   2026-12-14 입고·불량을 한 화면 return-scan.html(교환반품 스캔)로 합쳐 이름을 바꿨다 — id 는 그대로(역할에 준 권한·규칙이 그대로 이어지게).
     //   사유 목록 설정·줄 지우기는 관리자만(기능 id 없음). 새 기능이라 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
-    F('dash.defect',     '교환반품 스캔(보기·엑셀 받기)', 'dash', 'func', 'return-scan.html', { legacyAdminOnly: true }),
-    F('dash.defectEdit', '교환반품 스캔 편집(입고·불량 기록)', 'dash', 'func', 'return-scan.html', { editOf: 'dash.defect', rule: 'yes', legacyAdminOnly: true }),
+    F('dash.defect',     '교환반품 스캔(보기)', 'returns', 'func', 'return-scan.html', { legacyAdminOnly: true }),
+    F('dash.defectEdit', '교환반품 편집(입고·불량 기록 / 이력 보기와 함께면 수선 진행·택배사 목록 올리기)', 'returns', 'func', 'return-scan.html', { editOf: 'dash.defect', rule: 'yes', legacyAdminOnly: true }),
 
     // 데이터 관리(history.html) — 옛 권한에서는 관리자 전용이었다(app.js 가 버튼을 숨겼다)
     F('data.view',     '데이터 관리 입장',    'data', 'page', 'history.html', { menu: '데이터 관리', legacyAdminOnly: true }),
@@ -72,9 +74,12 @@ export const FEATURES = [
         sub: ['tab=ops', 'tab=ops&sub=summary', 'tab=ops&sub=productivity', 'tab=ops&sub=staffing'] }),
     F('data.forecast', '업무 예상·물량 추세',  'data', 'sub',  'history.html', { legacyAdminOnly: true,
         sub: ['tab=forecast', 'tab=forecast&fview=today', 'tab=forecast&fview=plan', 'tab=forecast&fview=accuracy', 'tab=prediction'] }),
-    // 교환반품 이력·입고 이력 화면은 교환반품 보기(dash.defect·dash.defectEdit)도 함께 있어야 열린다(js/history-sections.js SECTION_NEEDS)
-    F('data.records',  '업무·근태·검수·교환반품·연차 이력 보기', 'data', 'sub', 'history.html', { legacyAdminOnly: true,
-        sub: ['tab=rawdata&sub=work', 'tab=rawdata&sub=attendance', 'tab=rawdata&sub=inspection', 'tab=rawdata&sub=returns', 'tab=rawdata&sub=intake', 'tab=rawdata&sub=leave'] }),
+    F('data.records',  '업무·근태·검수·연차 이력 보기', 'data', 'sub', 'history.html', { legacyAdminOnly: true,
+        sub: ['tab=rawdata&sub=work', 'tab=rawdata&sub=attendance', 'tab=rawdata&sub=inspection', 'tab=rawdata&sub=leave'] }),
+    // 교환반품 이력·입고 이력(2026-12-23 data.records 에서 나눔) — 이 기능만으로 열린다(스캔 권한 없이도). 규칙도 이 기능으로 읽기를 연다(스캔 권한으로도 읽히므로 partial).
+    //   needs: 켤 때 데이터 관리 입장도 같이 켜고, 입장을 끄면 같이 끈다(perm-model.js pairOn) — 입장이 없으면 화면에 갈 수 없다
+    F('data.returns',  '교환반품 이력·입고 이력 보기(엑셀 받기·바코드 출력)', 'returns', 'sub', 'history.html', { legacyAdminOnly: true, rule: 'partial', needs: 'data.view',
+        sub: ['tab=rawdata&sub=returns', 'tab=rawdata&sub=intake'] }),
     F('data.reports',  '비용·보고서·상세 표·담당 변화·개인 리포트·경영 지표·마일스톤', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 1,
         sub: ['tab=ops&sub=productivity&detail=tables', 'tab=ops&sub=productivity&owner=1', 'tab=ops&sub=cost', 'tab=ops&sub=cost&settle=1', 'tab=rawdata&sub=personal', 'tab=rawdata&sub=management', 'tab=milestones'] }),
     F('data.editRecords',    '이력 기록 추가·수정·삭제', 'data', 'func', 'history.html', { legacyAdminOnly: true, danger: 2 }),

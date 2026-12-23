@@ -13,8 +13,8 @@ import { getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/fire
 import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
-import { currentPerm, denyNotice } from './feature-gate.js?v=4f86d5c8b729-cda21766';
-import { can } from './lib/perm.js?v=e6e152434d94-7ac181cd';
+import { currentPerm, denyNotice } from './feature-gate.js?v=a69158a1373d-cda21766';
+import { can } from './lib/perm.js?v=309fbe36dc1a-7ac181cd';
 import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
 import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 
