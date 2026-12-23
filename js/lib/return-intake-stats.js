@@ -3,6 +3,7 @@
 //   결과(정상·불량 사유)·수선은 입고·불량을 한 화면에서 적은 건(v 2, 2026-12-21 오후 ~ 12-22)에만 있다. 그 밖의 건(v 1 — 불량은 [불량] 칸에 따로)은 '미기록' — 정상으로 세지 않는다.
 //     기간에 v 2 건이 없으면(isGraded) 결과·수선 열과 카드를 아예 내지 않는다(화면 colsFor · 엑셀 periodSheet).
 //   엑셀: 스캔 화면에 있던 하루치 엑셀(2026-12-16, 12-21 뺌)의 8열에서 송장번호를 두 열(반품 송장번호·원운송장번호, 2026-12-23)로 나누고 앞에 날짜, 뒤에 결과·수선 열(사진은 2026-12-23 부터 저장하지 않는다).
+//     [박스별로 받기](2026-12-23): 날짜·박스마다 같은 표 하나씩(boxSheets) — 합계는 그 박스만. 자동 저장 프로그램(앱\반품입고저장)도 boxSheets·bookOf 를 node 로 부른다(내용·파일 이름이 화면과 같게).
 //     합계 3칸(박스·건수·상품 수)은 날짜마다 그날 첫 줄에. 박스번호는 날마다 다시 쓰이므로 날짜를 섞어 묶지 않는다.
 // 기록한 사람(email·by)은 화면·엑셀에 내지 않는다.
 import { detailText, optionCell, repairLabel } from './return-defect.js?v=b6379ebcbc5a-461a8392';
@@ -126,4 +127,21 @@ export function periodSheet(rows) {
     }
     return { aoa, widths, textCols: [3, 4] };
 }
+/** 박스마다 표 하나 → [{ date, box, name(파일 이름), n(건수), sheet(periodSheet) }] — 날짜가 다르면 같은 박스번호도 따로 */
+export function boxSheets(rows) {
+    return byDay(rows).flatMap(d => d.groups.map(g => ({ date: d.date, box: g.box, name: boxFileName(d.date, g.box), n: g.parcels.length, sheet: periodSheet(g.parcels) })));
+}
+/** 표 → 엑셀 통합문서(XLSX = SheetJS). 송장번호는 글자 칸 — 엑셀이 숫자·날짜로 바꾸지 않게 */
+export function bookOf(XLSX, sheet) {
+    const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(sheet.aoa.map(r => r.map(v => (v === '' ? null : v))));
+    ws['!cols'] = sheet.widths.map(w => ({ wch: w }));
+    for (const c of sheet.textCols) for (let r = 1; r < sheet.aoa.length; r++) {
+        const cell = ws[XLSX.utils.encode_cell({ r, c })];
+        if (cell) cell.z = '@';
+    }
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+    return wb;
+}
+export const boxFileName = (date, box) => `교환반품입고_${str(date)}_${str(box)}.xlsx`;   // 박스번호는 영문·숫자·줄표뿐(BOX_RE) — 파일 이름에 못 쓰는 글자가 없다
+export const boxZipName = (from, to, partial = false) => periodFileName(from, to, partial).replace(/\.xlsx$/, '_박스별.zip');
 export const periodFileName = (from, to, partial = false) => `교환반품입고_${from === to ? str(from) : `${str(from)}_${str(to)}`}${partial ? '_일부' : ''}.xlsx`;

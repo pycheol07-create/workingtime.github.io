@@ -7,8 +7,8 @@ import { getWeekOfYear } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=470fa4b1c054-6bc28a33';
 import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=10472279c223-8f8b0e13';
 import * as UILeave from './ui-history-leave.js?v=9c4709c34d62-adf4ec81';
-import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=e57a45cd564c-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=e57a45cd564c-81b2dbb2';
+import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=9b61e5542395-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=9b61e5542395-81b2dbb2';
 import { confirmDiscardManagementEdits } from './ui-history-management.js?v=0f1918bc81d1-0bea53a2';
 import { historyLoadFailed } from './history-data-manager.js?v=470fa4b1c054-a2851752';
 import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=83410113b936-f784cb15';
@@ -18,7 +18,7 @@ import { saveView } from './view-state.js?v=990db8be9938-0da8b754';
 import { setShellSub } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
-import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=e57a45cd564c-8a474c51';
+import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=9b61e5542395-8a474c51';
 
 // 좌측 트리 단위(globalGranularity) → 각 로우데이터 서브탭의 뷰 이름 매핑
 const SUBTAB_VIEW = {
@@ -77,7 +77,7 @@ const loadTreelessSubTab = (subTabName) => {
     }
     else if (subTabName === 'intake') {   // 교환반품 입고 이력(2026-12-22)
         const panel = document.getElementById(SUB_PANELS.intake);
-        import('./ui-history-intake.js?v=80090ba1887b-4a9075bf').then(m => { clearPanelLoadError(panel); m.renderIntakeHistory(document.getElementById('intake-history-view-container')); })
+        import('./ui-history-intake.js?v=896d416856b4-c9fcf8c8').then(m => { clearPanelLoadError(panel); m.renderIntakeHistory(document.getElementById('intake-history-view-container')); })
             .catch(err => { console.error('intake module load failed:', err); showPanelLoadError(panel); });
         import('./ui-return-carrier.js?v=587ecd25b3d2-6868f3e9').then(m => m.renderReturnCarrier(document.getElementById('return-carrier-box')))   // 택배사 반품 목록(2026-12-23) — 못 받아도 입고 이력은 그대로
             .catch(err => console.error('return-carrier module load failed:', err && err.message));

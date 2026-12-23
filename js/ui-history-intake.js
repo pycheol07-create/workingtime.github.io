@@ -4,6 +4,7 @@
 //     끝일이 오늘이면 엑셀은 누를 때 다시 읽는다(화면을 연 뒤 저장한 건이 빠지지 않게). 서버 답이 없으면(이 기기 사본) 실패로 본다 — '기록 없음'으로 오해하지 않게.
 //   화면: 요약 카드 · 상품 줄 목록(최대 500줄, 머리글 정렬·필터·찾기). 기록한 사람은 내지 않는다. 사진은 2026-12-23 부터 저장하지 않는다.
 //   엑셀: SheetJS(history.html 이 불러 둔 것), 표는 js/lib/return-intake-stats.js periodSheet. 콘솔에는 오류 코드만.
+//     [박스별로 받기](2026-12-23): 날짜·박스마다 엑셀 하나씩을 zip 하나로(JSZip 은 누를 때 불러온다).
 //   권한: data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
@@ -14,7 +15,7 @@ import { fromOfRange } from './lib/return-defect-stats.js?v=5af54fa3fa2b-de75974
 import { parcelRowOf, wbPairText, EXPIRE_DAYS } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
 import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
-    cutPartialDay, periodSheet, periodFileName } from './lib/return-intake-stats.js?v=e341f70374e7-993e21c5';
+    cutPartialDay, periodSheet, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=f227551f29ba-742dde0e';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
@@ -25,6 +26,26 @@ const READ_MS = 30000;
 const canView = () => histCan('dash.defect') || histCan('dash.defectEdit');
 const uidNow = () => (State.auth && State.auth.currentUser && State.auth.currentUser.uid) || '';
 const n = (x) => Number(x || 0).toLocaleString();
+
+const JSZIP = { src: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js', sri: 'sha384-DdGlNq+wVXAn83gXqwyeFHB7iyXy6L0rLrNzgDmhKWPjiJLg9vj6qosYmZmkMfQ+' };   // js/ship.js 와 같은 파일
+let zipP = null;
+function loadZip() {
+    if (window.JSZip) return Promise.resolve(window.JSZip);
+    zipP = zipP || new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = JSZIP.src; s.integrity = JSZIP.sri; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer';
+        s.onload = () => (window.JSZip ? res(window.JSZip) : rej(new Error('JSZip 없음')));
+        s.onerror = () => { s.remove(); rej(new Error('JSZip 못 불러옴')); };
+        document.head.appendChild(s);
+    }).catch(e => { zipP = null; throw e; });   // 다음에 누르면 다시
+    return zipP;
+}
+function saveBlob(blob, name) {
+    const a = document.createElement('a'), url = URL.createObjectURL(blob);
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
 
 let range = DEFAULT_RANGE;     // 날짜 수 또는 0(직접 입력)
 let from = '', to = '';
@@ -131,6 +152,7 @@ function toolbar(p) {
         </span>
         <button id="rih-refresh" type="button" ${off} class="${BTN}">새로고침</button>
         <button id="rih-excel" type="button" ${xoff} class="${BTN}">엑셀 받기</button>
+        <button id="rih-boxes" type="button" ${xoff} class="${BTN}" title="박스마다 엑셀 파일을 따로 만들어 압축파일 하나로 받습니다">박스별로 받기</button>
         <span class="text-xs text-gray-500">기준: 입고한 날 ${esc(p.from)} ~ ${esc(p.to)}</span>
     </div>
     <div class="text-xs text-gray-500">엑셀에는 송장번호와 보내는분(가린 이름)이 있습니다. 회사 밖으로 보내지 마세요. <span id="rih-msg" class="font-bold text-gray-700" role="status" aria-live="polite">${esc(expMsg)}</span></div>`;
@@ -228,7 +250,7 @@ function resetAll(container) {
 
 // ───────── 엑셀 ─────────
 const setMsg = (s) => { expMsg = s; const el = document.getElementById('rih-msg'); if (el) el.textContent = s; };
-async function exportXlsx(container) {
+async function exportXlsx(container, byBox = false) {
     if (exporting || deleting || loading || !cache) return;
     if (typeof XLSX === 'undefined') { showToast('엑셀 도구를 아직 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
     const p = period(), uid = uidNow(), my = ++expSeq;
@@ -245,16 +267,21 @@ async function exportXlsx(container) {
             cache = data;
         }
         if (!data.parcels.length) { say('이 기간에 받을 기록이 없습니다.'); return; }
-        const sheet = periodSheet(data.parcels);
-        const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(sheet.aoa.map(r => r.map(v => (v === '' ? null : v))));
-        ws['!cols'] = sheet.widths.map(w => ({ wch: w }));
-        for (const c of sheet.textCols) for (let r = 1; r < sheet.aoa.length; r++) {   // 송장번호는 글자 칸 — 엑셀이 숫자·날짜로 바꾸지 않게
-            const cell = ws[XLSX.utils.encode_cell({ r, c })];
-            if (cell) cell.z = '@';
+        let got;
+        if (byBox) {
+            const Zip = await withTimeout(loadZip(), READ_MS, '압축 도구 불러오기');
+            const zip = new Zip(), files = boxSheets(data.parcels);
+            for (const f of files) zip.file(f.name, XLSX.write(bookOf(XLSX, f.sheet), { type: 'array', bookType: 'xlsx' }));
+            const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+            if (!alive()) return;   // 그 사이 계정이 바뀜
+            saveBlob(blob, boxZipName(data.from, data.to, data.partial));
+            got = `박스 파일 ${n(files.length)}개`;
+        } else {
+            const sheet = periodSheet(data.parcels);
+            XLSX.writeFile(bookOf(XLSX, sheet), periodFileName(data.from, data.to, data.partial));
+            got = `${n(sheet.aoa.length - 1)}줄`;
         }
-        XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-        XLSX.writeFile(wb, periodFileName(data.from, data.to, data.partial));
-        say(`${narrowed() ? '필터·찾기와 상관없이 기간 전체 ' : ''}${n(data.parcels.length)}건 · ${n(sheet.aoa.length - 1)}줄 받았습니다.`
+        say(`${narrowed() ? '필터·찾기와 상관없이 기간 전체 ' : ''}${n(data.parcels.length)}건 · ${got} 받았습니다.`
             + (data.partial ? ` 기록이 많아 앞 ${n(PARCEL_LIMIT)}건만 들어 있습니다(합계도 일부).` : ''));
     } catch (e) {
         if (!alive()) return;
@@ -366,5 +393,6 @@ function wire(container) {
         else if (at('#rih-del')) deletePicked(container);
         else if (at('#rih-refresh')) renderIntakeHistory(container, { force: true });
         else if (at('#rih-excel')) exportXlsx(container);
+        else if (at('#rih-boxes')) exportXlsx(container, true);
     });
 }
