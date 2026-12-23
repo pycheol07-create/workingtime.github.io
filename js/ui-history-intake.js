@@ -10,15 +10,15 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { kstDate, DATE_RE } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
-import { fromOfRange } from './lib/return-defect-stats.js?v=ab63254fa583-de759749';
-import { parcelRowOf, fmtWaybill, EXPIRE_DAYS } from './lib/return-intake.js?v=cc191c843f7e-4ba838e2';
+import { fromOfRange } from './lib/return-defect-stats.js?v=5af54fa3fa2b-de759749';
+import { parcelRowOf, wbPairText, EXPIRE_DAYS } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
 import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
-    cutPartialDay, periodSheet, periodFileName } from './lib/return-intake-stats.js?v=80ce0ef2fbb8-8a941ef8';
+    cutPartialDay, periodSheet, periodFileName } from './lib/return-intake-stats.js?v=e341f70374e7-993e21c5';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
-import { withTimeout } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
-import { deleteParcel } from './return-parcel-delete.js?v=3b1d46532f68-e9ecdecd';
+import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
+import { deleteParcel } from './return-parcel-delete.js?v=9818b4e99fa4-14e420fa';
 
 const LIST_MAX = 500;
 const READ_MS = 30000;
@@ -105,7 +105,7 @@ function listHtml(list) {
     const pickTh = adm ? `<th class="px-3 py-2"><input type="checkbox" id="rih-pick-all" class="w-4 h-4 align-middle" aria-label="보이는 건 모두 고르기" ${off} ${shown.length && shown.every(x => picked.has(x.pid)) ? 'checked' : ''}></th>` : '';
     const body = shown.map(x => `<tr class="border-t border-gray-100${adm && picked.has(x.pid) ? ' bg-red-50' : ''}">
         ${adm ? td(`<input type="checkbox" class="rih-pick w-4 h-4 align-middle" data-rih-pid="${esc(x.pid)}" aria-label="이 건 고르기" ${off} ${picked.has(x.pid) ? 'checked' : ''}>`) : ''}
-        ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'wb')), 'tabular-nums')}${td(esc(x.sender))}
+        ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'ret') || '-'), 'tabular-nums')}${td(esc(cellOf(x, 'orig') || '-'), 'tabular-nums')}${td(esc(x.sender))}
         ${td(esc(x.name || '-'), 'max-w-[18rem] truncate')}${td(esc(cellOf(x, 'option')))}${td(esc(x.code))}${td(n(x.qty), 'text-right font-bold')}
         ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}
     </tr>`).join('');
@@ -261,7 +261,7 @@ async function exportXlsx(container) {
         console.error('[교환반품 입고 이력] 엑셀 실패:', e && (e.code || e.message));
         say(e && e.code === 'permission-denied' ? '기록을 볼 권한이 없습니다.' : '받지 못했습니다 — 연결을 확인한 뒤 다시 눌러 주세요.');
     } finally {
-        if (exporting === my) { exporting = 0; draw(container); }
+        if (exporting === my) { exporting = 0; draw(container); refill(); }
     }
 }
 
@@ -273,7 +273,7 @@ async function deletePicked(container) {
     const todo = cache.parcels.filter(r => ids.has(r.id));
     if (!todo.length) return;
     const t = totalsOf(todo), bad = todo.reduce((a, r) => a + r.items.filter(it => it.g === 'd').length, 0);
-    const one = todo.length === 1 ? `${todo[0].date} · ${todo[0].box} 박스 · ${fmtWaybill(todo[0].wb)} 건` : `고른 ${n(todo.length)}건`;
+    const one = todo.length === 1 ? `${todo[0].date} · ${todo[0].box} 박스 · ${wbPairText(todo[0])} 건` : `고른 ${n(todo.length)}건`;
     const key = cache.key, uid = uidNow();
     const yes = await showConfirm(`${one}(상품 ${n(t.qty)}개)을 지웁니다. 송장 한 건에 든 상품은 모두 지워집니다.${bad ? ` 불량 ${n(bad)}줄도 지웁니다(교환반품 이력에서 빠짐).` : ''} 되돌릴 수 없습니다.`,
         { title: '교환반품 입고 기록을 삭제할까요?', okText: '삭제하기', danger: true });
@@ -307,11 +307,21 @@ async function deletePicked(container) {
         + (left ? ` ${n(left)}건은 지우지 못했습니다 — ${denied ? '지울 권한이 없습니다(관리자만).' : '연결을 확인한 뒤 다시 눌러 주세요.'}` : '')
         + (changed ? ` ${n(changed)}건은 목록을 연 뒤 새로 저장된 건이라 지우지 않았습니다 — [새로고침] 뒤 확인해 주세요.` : ''));
     draw(container);
+    refill();
 }
 
+let filled = false;   // 택배사 목록으로 빈칸이 채워졌다(js/ui-return-carrier.js) — 받아 둔 기록이 옛것이다
+/** 다시 읽기 — 엑셀을 만들거나 지우는 중이면 끝난 뒤, 화면이 가려져 있으면 다음에 열 때 */
+function refill() {
+    if (!filled || exporting || deleting || !wired) return;
+    filled = false;
+    if (wired.getClientRects().length && owner && owner === uidNow()) renderIntakeHistory(wired, { force: true });
+    else cache = null;
+}
 function wire(container) {
     if (wired === container) return;
     wired = container;
+    window.addEventListener('return-parcels-filled', () => { filled = true; refill(); });
     window.addEventListener('hashchange', () => { closeFloatingFilter(); });   // 다른 화면으로 옮김(뒤로 가기)
     try { State.auth.onAuthStateChanged((u) => { if (owner && (!u || u.uid !== owner)) resetAll(container); }); } catch (_) { /* 로그인 전이면 화면도 없다 */ }
     container.addEventListener('change', (e) => {

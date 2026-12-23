@@ -7,12 +7,12 @@
 //     (가림막 위로 띄움). 입고가 작성 중이면 새로고침 전에 묻는다(확인 = 새로고침, 취소 = 그대로)(2026-12-14 리뷰).
 //   바꿀 때: 지금 모드 leaveMode()(입고 = 카메라만 끔·인식은 계속 / 불량 = 수선 묻기 조용히 취소·카메라 끔) → 칸 바꾸기
 //     → 주소는 history.replaceState 로 ?mode= 만 바꿈(?emu=1 같은 다른 값·#은 그대로, 기록이 쌓이지 않음) → 기기에 기억 → enterMode() → 탭 제목.
-//   입고 칸 단추에 '작성 중'·'읽는 중' — 입고 모듈이 보내는 'return-scan:state' 이벤트(참거짓만, 송장·이름 없음).
+//   입고 칸 단추에 '작성 중'·'저장 중' — 입고 모듈이 보내는 'return-scan:state' 이벤트(참거짓만, 송장·이름 없음).
 //   박스번호는 입고·불량이 따로 기억한다(각 모듈 그대로). 권한·규칙은 두 화면과 같다(dash.defect · dash.defectEdit).
-import { MODES, MODE_KEY, modeFrom, searchWithMode, pageTitle, intakeBadge, isMode, failKind, failText, reloadAsk } from './lib/return-scan.js?v=4d698fd9f700-6bcdcea8';
+import { MODES, MODE_KEY, modeFrom, searchWithMode, pageTitle, intakeBadge, isMode, failKind, failText, reloadAsk } from './lib/return-scan.js?v=2406731ce249-a458d6d6';
 
 const LOADERS = {
-    intake: () => import('./return-intake.js?v=b2ddb4c8f3bc-6c3dbe36'),
+    intake: () => import('./return-intake.js?v=36d2a786c5d1-37b9b18c'),
     defect: () => import('./return-defect.js?v=b7fc7a125326-89d75cef'),
 };
 const $ = (id) => document.getElementById(id);

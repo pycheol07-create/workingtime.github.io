@@ -56,7 +56,7 @@ export const retryHistoryLoad = async () => {
         if (historyLoadFailed()) return;   // 또 실패 — 오류 화면은 그대로
         clearPanelLoadErrors();
         const { sectionIdFor } = await import('./history-sections.js?v=83410113b936-f784cb15');
-        const { showSection } = await import('./listeners-history-tabs.js?v=649884b28827-7b543148');
+        const { showSection } = await import('./listeners-history-tabs.js?v=ea0aaba47e87-7b543148');
         await showSection(sectionIdFor(prevMain, prevSub) || 'insight');
     } catch (e) {
         console.error('이력 다시 시도 실패:', e);
@@ -701,7 +701,7 @@ export const openHistoryQuantityModal = async (dateKey) => {
     const 이력값있음 = Object.keys(serverHist?.taskQuantities || {}).length > 0;
     if (isToday && !serverHist?.closedAt && !(원본비었음 && 이력값있음)) {
         // 마감 전 오늘 — 대시보드와 같은 '오늘의 처리량 입력' 창(칸 순서·미리 채우기·저장 모두 한 벌, 2026-12-22 사용자 결정)
-        const { openTodayQuantity } = await import('./listeners-main.js?v=649884b28827-38606e8d');
+        const { openTodayQuantity } = await import('./listeners-main.js?v=ea0aaba47e87-38606e8d');
         return openTodayQuantity({
             canSave: () => histEditOk('data.editRecords'),
             onSaved: () => redrawAfterQuantity(dateKey),

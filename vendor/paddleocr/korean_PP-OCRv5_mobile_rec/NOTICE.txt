@@ -1,8 +1,0 @@
-이 폴더의 파일은 아래 공개 모델을 고치지 않고 그대로 담은 것이다.
-
-- PaddleOCR korean_PP-OCRv5_mobile_rec (ONNX 판) — Apache License 2.0 (LICENSE-Apache-2.0.txt)
-  출처: Hugging Face 저장소 PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx (https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx)
-  원 프로젝트: PaddleOCR (https://github.com/PaddlePaddle/PaddleOCR) — Apache License 2.0
-  inference.onnx(글자 줄 인식 모델) · inference.yml(설정 — 글자 사전 character_dict 를 화면이 직접 읽는다)
-  LICENSE-Apache-2.0.txt 는 Apache License 2.0 전문(vendor/tesseract/LICENSE-tesseract.js.txt 와 같은 글)이다.
-- 쓰는 곳: 교환반품 입고 스캔 보내는분 이름 줄 인식(js/paddle-engine.js, 2026-12-14). 사진·글자는 폰 밖으로 보내지 않는다.

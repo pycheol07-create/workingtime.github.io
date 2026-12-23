@@ -39,10 +39,10 @@ export function legacyTarget(mode, search = '', hash = '') {
 /** 탭 제목 */
 export const pageTitle = (mode) => `${MODE_LABEL[isMode(mode) ? mode : DEFAULT_MODE]} — 교환반품 스캔`;
 
-/** 입고 칸 표시(작성 중·읽는 중) — 송장·이름 없이 참거짓만 받는다 */
+/** 입고 칸 표시(작성 중·저장 중) — 송장·이름 없이 참거짓만 받는다 */
 export function intakeBadge(state) {
     const s = state || {};
-    if (s.busy) return '읽는 중';
+    if (s.busy) return '저장 중';
     if (s.dirty) return '작성 중';
     return '';
 }

@@ -1,11 +1,11 @@
 // === js/lib/return-carrier.js — 택배사 반품 목록(2026-12-23) 순수 함수 ===
-// 데이터 관리에서 택배사 반품 엑셀을 올리면(js/ui-return-carrier.js) 네 칸만 남겨 저장하고, 교환반품 [입고]가 송장번호로 보내는분을 찾는다.
+// 데이터 관리에서 택배사 반품 엑셀을 올리면(js/ui-return-carrier.js) 네 칸만 남겨 저장하고, 교환반품 [입고]가 반품 송장번호로 원운송장번호와 보내는분을 찾는다.
 //   남기는 칸: 원운송장번호 · 반품 송장번호 · 가린 이름 · 배송 상태. 전화·주소·주문번호·품명·금액은 읽지도 않는다(readRows 는 찾은 4열만 본다).
 // 저장: ReturnCarrierList/{올린 날 YYYY-MM-DD} = { v, n, data, at, email, by, expireAt } — data = '원번호|반품번호|가린 이름|상태' 를 ';' 로 이은 글자.
 //   하루 한 문서(그날 또 올리면 합침, mergeDay). 10일(KEEP_DAYS)은 건마다 '마지막으로 파일에 있던 날'부터 — 같은 건은 최신 날짜가 이긴다(union).
 //   모양·한도는 firestore.rules 'ReturnCarrierList' 의 rcShapeOk 와 같은 글자다(tests/return-carrier.test.js 가 맞춰 본다) — 한쪽만 바꾸면 올리기가 거부된다.
 // ⚠️ 이 파일의 함수는 원래 이름을 돌려주거나 오류 글에 넣지 않는다.
-import { normWaybill, maskName } from './return-intake.js?v=cc191c843f7e-4ba838e2';
+import { normWaybill, maskName } from './return-intake.js?v=d879450a1ffa-15cf9e53';
 
 export const COL_CARRIER = 'ReturnCarrierList';
 export const KEEP_DAYS = 10;
@@ -144,22 +144,27 @@ export function indexOf(rows) {
     return { byO, byR, size: rows.length };
 }
 /**
- * 송장번호로 찾기 — 원운송장번호 먼저, 없으면 반품 송장번호. 없으면 null.
- * @returns {{by:'o'|'r', name:string, orig:string, pair:string, many:boolean}|null}
- *   name '' = 이름을 모르거나 같은 번호의 이름이 서로 다름 · orig = 반품번호로 찾았을 때 그 건의 원번호 · many = 그 원번호의 반품이 2건 이상 · pair = 같은 택배의 다른 번호(many 면 '')
+ * 송장번호로 찾기 — 반품 송장번호(라벨 바코드) 먼저, 없으면 원운송장번호. 없으면 null.
+ * @returns {{by:'r'|'o', name:string, ret:string, orig:string, many:boolean}|null}
+ *   name '' = 이름을 모르거나 같은 원번호의 이름이 서로 다름 · by 'o' 의 ret = 그 원번호의 반품이 한 건일 때 그 반품번호 · many = 반품이 2건 이상이라 어느 건인지 모름
  */
 export function lookup(idx, wb) {
     const n = normWaybill(wb);
     if (!idx || !n) return null;
-    const list = idx.byO.get(n);
-    if (list) {
-        const names = new Set(list.map(x => x.s).filter(Boolean));
-        return { by: 'o', name: names.size === 1 ? [...names][0] : '', orig: '', pair: list.length > 1 ? '' : list[0].r, many: list.length > 1 };
-    }
     const x = idx.byR.get(n);
-    if (!x) return null;
-    const many = !!x.o && (idx.byO.get(x.o) || []).length > 1;
-    return { by: 'r', name: x.s, orig: x.o, pair: many ? '' : x.o, many };
+    if (x) return { by: 'r', name: x.s, ret: n, orig: x.o, many: false };
+    const list = idx.byO.get(n);
+    if (!list) return null;
+    const names = new Set(list.map(y => y.s).filter(Boolean)), many = list.length > 1;
+    return { by: 'o', name: names.size === 1 ? [...names][0] : '', ret: many ? '' : list[0].r, orig: n, many };
+}
+/** 저장된 건의 빈칸에 넣을 값 — 반품 송장번호로 찾은 것만. 넣을 것이 없으면 null. row = parcelRowOf */
+export function fillOf(row, hit) {
+    if (!row || row.old || !hit || hit.by !== 'r') return null;
+    const p = {};
+    if (!row.orig && hit.orig) p.owb = hit.orig;
+    if (!row.sender && hit.name) p.sender = hit.name;
+    return Object.keys(p).length ? p : null;
 }
 
 /** 두 가린 이름의 첫 글자와 끝 글자가 모두 다른가 — 번호를 잘못 읽었을 수 있다는 신호. 어느 쪽이 비었으면 아님 */
@@ -168,28 +173,30 @@ export function namesDiffer(a, b) {
     return !!x.length && !!y.length && x[0] !== y[0] && x[x.length - 1] !== y[y.length - 1];
 }
 /**
- * 보내는분 칸을 바꿀까 — 사람(hand) > 목록(list) > 사진(ocr). 바꿀 것이 없으면 null.
- * @param {{src:''|'hand'|'list'|'ocr', value:string, wb:string, handWb:string, ocr:string, hit:object|null}} s
- *   wb = 지금 칸의 송장(12자리 아니면 '') · handWb = 사람이 이름을 고쳤을 때의 송장 · ocr = 이 건 사진에서 읽은 이름
+ * 보내는분 칸을 바꿀까 — 사람(hand) > 목록(list). 바꿀 것이 없으면 null.
+ * @param {{src:''|'hand'|'list', value:string, wb:string, handWb:string, hit:object|null}} s
+ *   wb = 지금 정해진 송장(없으면 '') · handWb = 사람이 이름을 고쳤을 때의 송장
  * @returns {{value:string, src:string}|null}
  */
 export function senderFill(s) {
     if (s.src === 'hand' && (s.value || s.handWb === s.wb)) return null;   // 넣은 값·일부러 비운 칸은 그대로
     const name = s.hit ? s.hit.name : '';
     if (name) return s.src === 'list' && s.value === name ? null : { value: name, src: 'list' };
-    if (s.src === 'list') return { value: s.ocr || '', src: s.ocr ? 'ocr' : '' };   // 앞 번호의 이름을 남기지 않는다
+    if (s.src === 'list') return { value: '', src: '' };   // 앞 번호의 이름을 남기지 않는다
     return null;
 }
 
 // ───────── 미입고 ─────────
 /**
- * 배송완료인데 입고 기록이 없는 건. got = 입고된 송장번호 Set(원번호·반품번호 섞임).
+ * 배송완료인데 입고 기록이 없는 건. got = 입고된 번호 Map(문서의 송장번호 → { loose }) — js/return-carrier-store.js receivedOf.
+ *   loose = 원운송장번호를 따로 모르는 건(옛 건이거나 owb 빈칸) — 적힌 번호가 원운송장번호일 수 있다. 원번호로는 loose 만 인정한다.
  *   원번호 하나에 반품이 2건 이상인데 원번호로만 입고됐으면 어느 건인지 알 수 없다 → check = true(확인 필요)
  */
 export function missing(rows, got) {
     const cnt = new Map();
     for (const x of rows) if (x.o) cnt.set(x.o, (cnt.get(x.o) || 0) + 1);
-    return rows.filter(x => x.t === DONE && !(x.r && got.has(x.r)) && !(x.o && got.has(x.o) && cnt.get(x.o) < 2))
-        .map(x => ({ ...x, check: !!(x.o && got.has(x.o)) }))
+    const byO = (x) => !!(x.o && got.has(x.o) && got.get(x.o).loose);
+    return rows.filter(x => x.t === DONE && !(x.r && got.has(x.r)) && !(byO(x) && cnt.get(x.o) < 2))
+        .map(x => ({ ...x, check: byO(x) }))
         .sort((a, b) => (a.first === b.first ? 0 : a.first < b.first ? -1 : 1));
 }

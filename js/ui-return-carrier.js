@@ -7,9 +7,9 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { histCan, histEditOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
-import { fmtWaybill, kstDate } from './lib/return-intake.js?v=cc191c843f7e-4ba838e2';
-import { MAX_FILE, KEEP_DAYS, DONE, findCols, readRows, union, missing } from './lib/return-carrier.js?v=f5641a295cc3-334206dc';
-import { readCarrier, saveCarrier, sweepExpired, receivedOf } from './return-carrier-store.js?v=7d03a456a5df-b1898ae7';
+import { fmtWaybill, kstDate } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
+import { MAX_FILE, KEEP_DAYS, DONE, findCols, readRows, union, missing } from './lib/return-carrier.js?v=38073fdd6c0b-4ff8e046';
+import { readCarrier, saveCarrier, sweepExpired, receivedOf, fillParcels } from './return-carrier-store.js?v=23f1c31967b9-a577d6ca';
 
 const LIST_MAX = 500;
 const canView = () => histCan('dash.defect') || histCan('dash.defectEdit');
@@ -27,6 +27,7 @@ let seq = 0;
 let miss = null;               // 미입고 목록(null = 안 봄)
 let search = '', dayPick = '';
 let swept = false;
+let unfilled = false;   // 입고 기록 빈칸을 덜 채웠다(연결 끊김 등) — 카드를 다시 열 때 또 채운다
 
 const WHY = {
     empty: '반품 줄이 하나도 없습니다.',
@@ -59,7 +60,7 @@ function draw() {
             <button id="rc-miss" type="button" class="${BTN}" ${busy || !docs || !docs.length ? 'disabled' : ''}>${busy === 'miss' ? '확인하는 중…' : miss ? '미입고 다시 확인' : '미입고 보기'}</button>
             ${miss ? `<button id="rc-miss-close" type="button" class="${BTN}">접기</button>` : ''}
         </div>
-        <div class="text-xs text-gray-500">[입고] 스캔에서 송장번호를 넣으면 보내는분이 채워집니다. 이름은 가려서(박*철) 저장하고 전화·주소는 저장하지 않습니다. 마지막으로 올린 날부터 ${KEEP_DAYS}일 뒤 지워집니다.</div>
+        <div class="text-xs text-gray-500">[입고] 스캔에서 운송장 바코드를 찍으면 원운송장번호와 보내는분이 채워집니다. 목록보다 먼저 저장한 입고 기록의 빈칸도 채웁니다. 이름은 가려서(박*철) 저장하고 전화·주소는 저장하지 않습니다. 마지막으로 올린 날부터 ${KEEP_DAYS}일 뒤 지워집니다.</div>
         <div id="rc-missbox"></div>
     </div>`;
     drawMiss();
@@ -129,6 +130,7 @@ async function upload(file) {
         showToast(`${n(got.rows.length)}건 저장 — 오늘 목록에 새로 ${n(m.added)}건, 상태 바뀜 ${n(m.changed)}건`);
         miss = null;
         await load(my);
+        if (my === seq) await fillBlanks(my);
     } catch (e) {
         console.warn('[택배사 목록] 저장 실패:', e && (e.code || e.message));
         if (my === seq) showToast(say(e), true);
@@ -146,7 +148,7 @@ async function showMissing() {
         docs = fresh;
         const rows = union(docs, Date.now()), done = rows.filter(x => x.t === DONE);
         const got = await receivedOf(State.db, [...new Set(done.map(x => x.o).filter(Boolean))]);
-        for (const w of await receivedOf(State.db, [...new Set(missing(rows, got).map(x => x.r).filter(Boolean))])) got.add(w);   // 반품 송장번호로 입고한 건
+        for (const [w, v] of await receivedOf(State.db, [...new Set(missing(rows, got).map(x => x.r).filter(Boolean))])) got.set(w, v);   // 반품 송장번호로 입고한 건
         if (my !== seq || uidNow() !== uid) return;
         miss = missing(rows, got);
         search = ''; dayPick = '';
@@ -157,12 +159,23 @@ async function showMissing() {
         if (my === seq) { busy = ''; draw(); }
     }
 }
+/** 빈칸 채우기 — 올린 직후와 이 카드를 열 때(앞에서 못 채운 건을 다시). 채운 것이 있으면 입고 이력이 다시 읽는다 */
+async function fillBlanks(my) {
+    if (!docs || !docs.length || !histCan('dash.defectEdit')) return;
+    try {
+        const { done, failed: bad } = await fillParcels(State.db, docs);
+        unfilled = !!bad;
+        if (done) window.dispatchEvent(new CustomEvent('return-parcels-filled'));
+        if (my !== seq || !(done || bad)) return;
+        showToast([done ? `입고 기록 ${n(done)}건에 원운송장번호·보내는분을 채웠습니다.` : '', bad ? `${n(bad)}건은 못 채웠습니다. 이 화면을 다시 열면 다시 채웁니다.` : ''].filter(Boolean).join(' '), !!bad);
+    } catch (e) { unfilled = true; console.warn('[택배사 목록] 입고 기록 채우기 실패:', e && (e.code || e.message)); }
+}
 async function load(my) {
     try { const d = await readCarrier(State.db); if (my !== seq) return; docs = d; failed = false; }
     catch (e) { if (my !== seq) return; docs = null; failed = true; console.warn('[택배사 목록] 읽기 실패:', e && (e.code || e.message)); }
 }
 function reset() {
-    seq++; docs = null; miss = null; busy = ''; failed = false; swept = false; owner = ''; search = ''; dayPick = '';
+    seq++; docs = null; miss = null; busy = ''; failed = false; swept = false; unfilled = false; owner = ''; search = ''; dayPick = '';
     if (view) view.innerHTML = '';
 }
 
@@ -193,5 +206,5 @@ export async function renderReturnCarrier(el) {
     await load(my);
     if (my !== seq) return;
     draw();
-    if (!swept && histCan('dash.defectEdit')) { swept = true; sweepExpired(State.db); }
+    if (docs && histCan('dash.defectEdit') && (!swept || unfilled)) { if (!swept) { swept = true; sweepExpired(State.db); } await fillBlanks(my); }
 }

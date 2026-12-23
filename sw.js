@@ -6,13 +6,10 @@
 //   그래서 받아 둔 것을 서버에 묻지 않고 바로 쓴다(예전엔 화면을 열 때마다 모듈 200여 개를 하나씩 서버에 확인했다).
 //   같은 파일의 옛 주소는 새 주소를 받을 때 지운다(캐시가 쌓이지 않게). 개발(localhost)은 ?v= 가 없어 그대로 network-first.
 // 주의: 크로스오리진(Firebase/구글 CDN/Apps Script) 요청에는 관여하지 않음(그대로 네트워크).
-// 예외(2026-12-14): 글자 인식 모델(vendor/paddleocr/ 전부 · vendor/onnxruntime/*.wasm, 약 28MB)에는 관여하지 않는다 —
-//   js/paddle-engine.js 가 sha256 을 맞춰 본 뒤 자기 저장소('ocr-models-' 로 시작)에 둔다. 여기서 받아 두면 work-app-v2 에 같은 사본이 또 생긴다.
-//   그 저장소는 activate 정리에서 지우지 않는다. .mjs 두 개(ort)는 작아서 다른 파일처럼 network-first.
+// 2026-12-23: 교환반품 라벨 글자 인식을 뺐다 — 폰에 남은 모델(저장소 'ocr-models-v1', 약 28MB)은 아래 activate 가 모르는 저장소로 보고 지우고, 옛 사본은 isGone 으로 치운다.
 const CACHE = 'work-app-v2';
 const ASSETS = 'work-assets-v1';
-const MODEL_CACHE_PREFIX = 'ocr-models-';
-const isModelFile = (url) => url.pathname.includes('/vendor/paddleocr/') || (url.pathname.includes('/vendor/onnxruntime/') && /\.wasm$/i.test(url.pathname));
+const isGone = (url) => /\/vendor\/(paddleocr|onnxruntime)\/|\/kor\.traineddata\.gz$/.test(url.pathname);
 
 self.addEventListener('install', () => {
     self.skipWaiting();
@@ -21,12 +18,11 @@ self.addEventListener('install', () => {
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys()
-            .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ASSETS && !k.startsWith(MODEL_CACHE_PREFIX)).map(k => caches.delete(k))))
+            .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ASSETS).map(k => caches.delete(k))))
             // 예전엔 ?v=빌드번호 파일도 CACHE 에 넣어 배포마다 쌓였다 — 그 사본은 치운다(이제는 ASSETS 에만 둔다)
             .then(() => caches.open(CACHE)).then(c => c.keys().then(ks => Promise.all(ks.map(k => {
                 let u; try { u = new URL(k.url); } catch (e) { return null; }
-                // 모델·wasm 사본도 지운다 — 이 sw 로 바뀌기 전 옛 sw 가 넣었을 수 있다(배포 순간, 12/14 리뷰)
-                return isVersionedAsset(u) || isModelFile(u) ? c.delete(k) : null;
+                return isVersionedAsset(u) || isGone(u) ? c.delete(k) : null;
             })))).catch(() => {})
             .then(() => self.clients.claim())
     );
@@ -59,7 +55,6 @@ self.addEventListener('fetch', (event) => {
     let url;
     try { url = new URL(req.url); } catch (e) { return; }
     if (url.origin !== self.location.origin) return; // 크로스오리진은 SW 미관여
-    if (isModelFile(url)) return;                     // 글자 인식 모델 — 화면이 직접 받아 자기 저장소에(위 설명)
 
     if (isVersionedAsset(url)) {
         // 저장 전에 본문이 주소의 내용값과 맞는지 본다 — 옛 탭이 옛 주소로 새 파일을 받는 경우(Pages 는 ?v 를 무시)·

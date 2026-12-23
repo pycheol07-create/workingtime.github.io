@@ -31,24 +31,18 @@ body { margin: 0; }
 .ri-box { font-size: 22px; font-weight: 700; text-align: center; letter-spacing: .02em; }
 .ri-box.empty { border-color: var(--c-warn); background: var(--c-warn-soft); }
 .ri-wb { font-size: 22px; font-weight: 700; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
-.ri-wb.check { border-color: var(--c-warn); background: var(--c-warn-soft); }
 
 .ri-shot-row { display: flex; }
 .ri-shot { flex: 1; min-height: 52px; font-size: 16px; }
-#ri-scan { min-height: 46px; flex: none; }
 #ri-scan[aria-pressed="true"] { background: var(--c-accent-soft); border-color: var(--c-accent); color: var(--c-accent-deep); font-weight: 600; }
-
-.ri-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.ri-chip { min-height: 44px; padding: 0 12px; border: 1px solid var(--c-accent); border-radius: var(--r-inner); background: var(--c-surface);
-    color: var(--c-accent-deep); font: inherit; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
-.ri-chip:active { background: var(--c-accent-soft); }
 
 .ri-alert { border-radius: var(--r-sm); padding: 10px 14px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .ri-alert.risk { background: var(--c-risk-soft); color: var(--c-risk-text); white-space: pre-line; }
 .ri-alert.warn { background: var(--c-warn-soft); color: var(--c-warn-text); font-weight: 600; }
 #ri-dup { margin-top: 8px; }
 
-.ri-reader-wrap { margin-top: 8px; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-card); padding: 10px; }
+.ri-reader-wrap { margin-top: 8px; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-card); padding: 10px 0; }   /* 좌우 여백 없음 — 긴 운송장 바코드는 카메라 칸이 넓을수록 잘 읽힌다 */
+.ri-reader-wrap .ri-small { padding: 0 10px; }
 .ri-reader { width: 100%; min-height: 200px; border-radius: var(--r-inner); overflow: hidden; }
 
 .ri-msg { margin: 8px 0 0; font-size: 13px; color: var(--c-warn-text); overflow-wrap: anywhere; }
@@ -90,23 +84,6 @@ body { margin: 0; }
 .ri-parcel-items { font-size: 13px; overflow-wrap: anywhere; }
 .ri-parcel-sub { font-size: 12px; color: var(--c-text-2); overflow-wrap: anywhere; }
 .ri-parcel .d-btn { flex: none; min-height: 36px; }
-/* 반품서 읽기(2026-12-11) — 반품서에서 읽은 줄 표시 */
-.ri-ocr-tag { color: var(--c-accent-deep); font-weight: 600; }
-.ri-alt { margin: 6px 0 8px; }
-
-/* 인식 진단(?diag=1) — 읽은 글자 모양 */
-.ri-diag { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--c-line); font-size: 13px; }
-.ri-diag summary { cursor: pointer; font-weight: 700; color: var(--c-text-2); }
-.ri-diag-old { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--c-warn-soft); color: var(--c-warn-text); }
-.ri-diag-text { box-sizing: border-box; width: 100%; margin: 8px 0; padding: 8px; font: 12px/1.45 ui-monospace, Consolas, monospace;
-    border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-surface-2); color: var(--c-text); resize: vertical; }
-
-/* 이름 자리 누르기(2026-12-14) — 라벨 사진 위를 눌러 그 자리만 다시 읽기 */
-.ri-peek-open { margin-top: 6px; }
-.ri-peek { margin-top: 8px; }
-.ri-peek-box { position: relative; border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); overflow: hidden; cursor: crosshair; touch-action: manipulation; }
-.ri-peek-cv { display: block; width: 100%; height: auto; }
-.ri-peek-mark { position: absolute; border: 2px solid var(--c-accent-deep); border-radius: 4px; pointer-events: none; box-sizing: border-box; }
 
 /* 오늘 기록 — 지난 날짜 보기 */
 #ri-list-today { flex: none; min-height: 40px; }
@@ -120,4 +97,7 @@ body { margin: 0; }
 .ri-fold:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--c-accent-soft); border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) { .ri-fold::before { transition: none; } }
 .ri-list-date[hidden], #ri-list-body[hidden] { display: none !important; }
-.ri-swap { margin-top: 8px; }
+/* 스캔 결과 한 줄 */
+.ri-scan-msg { margin: 8px 0 0; padding: 10px 12px; font-size: 14px; font-weight: 600; line-height: 1.45; border-radius: var(--r-inner); background: var(--c-surface-2); color: var(--c-text-2); overflow-wrap: anywhere; }
+.ri-scan-msg.ok { background: var(--c-ok-soft); color: var(--c-ok-text); }
+.ri-scan-msg.warn { background: var(--c-warn-soft); color: var(--c-warn-text); }
