@@ -25,18 +25,18 @@ import { buildWeekPlan } from './lib/plan-build.js?v=ca457b4c7ec1-de020015';
 import { nextWeekRange, planSettingsOf, addDaysStr, OVERTIME_LAW_NOTE } from './lib/plan-week.js?v=eba1828fe346-f2dd7a70';
 import { baselineOf, defaultTargets, targetsFor, gapRows, shortToTargetHours } from './lib/plan-targets.js?v=7af4f5052ce6-f20d5954';
 import { planDocId, confirmDocOf, planVsActual, monthErrsOf, monthConfirmYms, monthConfirmsOf } from './lib/plan-compare.js?v=9c7e0dde4a1c-67916867';
-import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx, precedingHolidayNameOf, getLoadedAccuracyHourErr } from './ui-history-prediction.js?v=47430f523e05-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=47430f523e05-a2851752';
+import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx, precedingHolidayNameOf, getLoadedAccuracyHourErr } from './ui-history-prediction.js?v=470fa4b1c054-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=470fa4b1c054-a2851752';
 import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { esc, n0, n1, pct0, fmtDay, card, kpi, fillText, actionsHtml, compareCardHtml, signed1, ok } from './ui-ops-plan-parts.js?v=b74ca3bdb449-895d8afe';
 import { targetsCardHtml, openTargetsEditor, closeTargetsEditor } from './ui-ops-plan-targets.js?v=798d32671a68-869fc4cc';
-import { computeMonthPlan, monthBodyHtml, lastMonthKeyOf } from './ui-ops-plan-month.js?v=7863be9814cb-c78c2e8b';
+import { computeMonthPlan, monthBodyHtml, lastMonthKeyOf } from './ui-ops-plan-month.js?v=482c08fadbac-c78c2e8b';
 import { loadPlanDoc, peekPlanDoc, confirmPlan, saveDone } from './ops-plan-store.js?v=38f487f8911c-f534c54e';
-import { computePeople, peopleHtml, peoplePrintHtml, assignCountsOf, busForPlan, namesOf, ignoreWordsOf } from './ui-ops-plan-people.js?v=b396702e5d49-808bebb0';
+import { computePeople, peopleHtml, peoplePrintHtml, assignCountsOf, busForPlan, namesOf, ignoreWordsOf } from './ui-ops-plan-people.js?v=efc181bad381-808bebb0';
 import { namesLeak } from './lib/plan-skills.js?v=a7320a75001a-166a535f';
 import { computeBudget, computeYearBudget, budgetHtml, yearBudgetHtml, openCostEditor, closeCostEditor, isAdminNow } from './ui-ops-plan-budget.js?v=e846eafbeb75-8f9b7088';
 import { budgetEntryOf, trimBudgetPlans, costSettingsOf, MONTH_DAYS } from './lib/plan-budget.js?v=daad9570cf5e-3bc5a6ac';
-import { computeYearPlan, yearBodyHtml } from './ui-ops-plan-year.js?v=0e2472a4a335-09ac854c';
+import { computeYearPlan, yearBodyHtml } from './ui-ops-plan-year.js?v=4eb0478961d1-09ac854c';
 import { buildRoadmap, attachMilestones, CAUSE_MS_TYPE } from './lib/plan-roadmap.js?v=04e5d3411712-6417d13c';
 import { simRowsOf } from './lib/plan-sim.js?v=0ba756e8f775-1d2c35d9';
 import { roadmapHtml, simHtml, simResultHtml } from './ui-ops-plan-extras.js?v=07b0d84636aa-604a8aa5';
@@ -57,7 +57,7 @@ import { listItems, createItem, updateItem, itemLog, claimOverdueNotice } from '
 import { makeButton, draftOf, itemsCardHtml, logHtml, openGoalsEditor, closeGoalsEditor } from './ui-ops-plan-items.js?v=a51e55876926-83063bf9';
 import { isOverdue, pickOverdueNotices, OVERDUE_MESSAGE } from './lib/plan-items.js?v=161798143213-5e89930a';
 import { actualsOf } from './lib/plan-cascade.js?v=98e198b4b02e-086366a5';
-import { sendNotification } from './app-notifications.js?v=95d879b7d82b-af702167';
+import { sendNotification } from './app-notifications.js?v=5554e07e3924-af702167';
 import { can } from './lib/perm.js?v=e6e152434d94-7ac181cd';   // 운영 계획 편집 권한(2026-11-30)
 
 const $ = (id) => document.getElementById(id);

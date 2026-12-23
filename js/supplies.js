@@ -24,7 +24,7 @@
 
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=c8375d47ba04-36c9f418';
+import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
 import { escapeHtml as esc, showConfirm, showAlert, showPrompt } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { onPerm, canFeature, guardClicks, denyNotice } from './feature-gate.js?v=4f86d5c8b729-cda21766';
 import { kstDateTime } from './lib/kst-time.js?v=1f1e277244a9-6fe98384';

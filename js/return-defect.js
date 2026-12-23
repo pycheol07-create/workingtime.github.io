@@ -13,7 +13,7 @@
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(규칙도 같은 기능). 사유 목록 저장·줄 지우기는 관리자.
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=c8375d47ba04-36c9f418';
+import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';

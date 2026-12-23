@@ -8,7 +8,7 @@ import { moreOf, moreKey, moreHasEz, pushPrev, expandRows, downloadOrder, fitZon
 import { codeOfRowB, pickRowB, checkUploadB, checkPermanent, newLocIds } from './lib/upload-check.js?v=818a8ddddd83-a4fba7cb';
 import { orderKeyMap } from './lib/order-hash.js?v=765c61cc4788-2bc9ba87';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=c8375d47ba04-36c9f418';
+import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
 import { menuConfigOf } from './lib/perm.js?v=e6e152434d94-7ac181cd';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';

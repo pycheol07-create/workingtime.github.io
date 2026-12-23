@@ -1,27 +1,24 @@
 // === js/ui-history-intake.js ===
-// 데이터 관리 '교환반품 입고 이력'(2026-12-22) — 교환반품 스캔이 저장한 입고 건(ReturnParcels)을 기간으로 모아 본다. 고치기는 스캔 화면(당일), 관리자는 여기서 건을 골라 지운다([선택 삭제] — 사진·불량 줄까지, js/return-parcel-delete.js).
+// 데이터 관리 '교환반품 입고 이력'(2026-12-22) — 교환반품 스캔이 저장한 입고 건(ReturnParcels)을 기간으로 모아 본다. 고치기는 스캔 화면(당일), 관리자는 여기서 건을 골라 지운다([선택 삭제] — 불량 줄까지, js/return-parcel-delete.js).
 //   읽기: where date 범위 + orderBy date(단일 칸 — 복합 색인 없음), 최대 PARCEL_LIMIT 건(넘치면 덜 읽힌 날은 통째로 뺌). 같은 기간은 [새로고침] 전까지 다시 읽지 않는다.
-//     그제까지가 든 기간의 엑셀은 누를 때 다시 읽는다(사진은 저장 뒤 36시간까지 더해진다 — 그 사이 올라온 사진이 빠지지 않게). 서버 답이 없으면(이 기기 사본) 실패로 본다 — '기록 없음'으로 오해하지 않게.
-//   화면: 요약 카드 · 상품 줄 목록(최대 500줄, 머리글 정렬·필터·찾기) · 사진 크게 보기(누를 때만 원본 한 장). 기록한 사람은 내지 않는다.
-//   엑셀: 사진 포함(한 파일 PIC_LIMIT 장까지, 하루치는 한도 없음) / 사진 없이. 만들기는 js/return-intake-xlsx.js, 계산은 js/lib/return-intake-stats.js.
-//   사진은 js/return-photos.js(getBlob — 규칙 적용)로만 받고 화면을 닫을 때·계정이 바뀔 때 비운다. 콘솔에는 오류 코드만.
+//     끝일이 오늘이면 엑셀은 누를 때 다시 읽는다(화면을 연 뒤 저장한 건이 빠지지 않게). 서버 답이 없으면(이 기기 사본) 실패로 본다 — '기록 없음'으로 오해하지 않게.
+//   화면: 요약 카드 · 상품 줄 목록(최대 500줄, 머리글 정렬·필터·찾기). 기록한 사람은 내지 않는다. 사진은 2026-12-23 부터 저장하지 않는다.
+//   엑셀: SheetJS(history.html 이 불러 둔 것), 표는 js/lib/return-intake-stats.js periodSheet. 콘솔에는 오류 코드만.
 //   권한: data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { kstDate, DATE_RE } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
-import { fromOfRange } from './lib/return-defect-stats.js?v=40cf809a5b1f-de759749';
-import { parcelRowOf, fmtWaybill, PHOTO_KINDS, EXPIRE_DAYS } from './lib/return-intake.js?v=2c043b1bbca2-6e8da6ac';
+import { fromOfRange } from './lib/return-defect-stats.js?v=ab63254fa583-de759749';
+import { parcelRowOf, fmtWaybill, EXPIRE_DAYS } from './lib/return-intake.js?v=cc191c843f7e-4ba838e2';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
-import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, PIC_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch, photoText,
-    cutPartialDay, periodSheet, overPicLimit, periodFileName } from './lib/return-intake-stats.js?v=fd33851ae829-82a96b67';
+import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
+    cutPartialDay, periodSheet, periodFileName } from './lib/return-intake-stats.js?v=80ce0ef2fbb8-8a941ef8';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 import { withTimeout } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
-import { fullUrl } from './return-photos.js?v=015fe03de627-4550aa86';
-import { downloadIntakeXlsx } from './return-intake-xlsx.js?v=786f5c0f099a-9acb4c94';
-import { deleteParcel } from './return-parcel-delete.js?v=c48e0a2ab6fc-4b0d3fa5';
+import { deleteParcel } from './return-parcel-delete.js?v=3b1d46532f68-e9ecdecd';
 
 const LIST_MAX = 500;
 const READ_MS = 30000;
@@ -111,8 +108,6 @@ function listHtml(list) {
         ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'wb')), 'tabular-nums')}${td(esc(x.sender))}
         ${td(esc(x.name || '-'), 'max-w-[18rem] truncate')}${td(esc(cellOf(x, 'option')))}${td(esc(x.code))}${td(n(x.qty), 'text-right font-bold')}
         ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}
-        ${td(x.photos.length ? `<button type="button" data-rih-photo="${esc(x.pid)}" class="text-xs bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-2 rounded min-h-[36px]">${esc(photoText(x.photos))}</button>`
-        : '<span class="text-gray-300">없음</span>')}
     </tr>`).join('');
     const empty = narrowed() ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 입고 기록이 없습니다.';
     return `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full">
@@ -135,18 +130,16 @@ function toolbar(p) {
             <input id="rih-to" type="date" value="${esc(p.to)}" min="2026-01-01" max="${esc(today)}" class="${FIELD}" aria-label="끝일" ${off}>
         </span>
         <button id="rih-refresh" type="button" ${off} class="${BTN}">새로고침</button>
-        <button id="rih-excel" type="button" ${xoff} class="${BTN}">엑셀 받기(사진 포함)</button>
-        <button id="rih-excel-plain" type="button" ${xoff} class="${BTN}">사진 없이 받기</button>
+        <button id="rih-excel" type="button" ${xoff} class="${BTN}">엑셀 받기</button>
         <span class="text-xs text-gray-500">기준: 입고한 날 ${esc(p.from)} ~ ${esc(p.to)}</span>
     </div>
-    <div class="text-xs text-gray-500">엑셀과 사진에는 고객 이름·주소·송장번호가 있습니다. 회사 밖으로 보내지 마세요. <span id="rih-msg" class="font-bold text-gray-700" role="status" aria-live="polite">${esc(expMsg)}</span></div>`;
+    <div class="text-xs text-gray-500">엑셀에는 송장번호와 보내는분(가린 이름)이 있습니다. 회사 밖으로 보내지 마세요. <span id="rih-msg" class="font-bold text-gray-700" role="status" aria-live="polite">${esc(expMsg)}</span></div>`;
 }
 function cardsHtml(t) {
     return card('입고 건수', `${n(t.parcels)}건`) + card('상품 수량', `${n(t.qty)}개`)
         + (cache.graded ? card('정상', `${n(t.ok)}개`, 'text-green-700') + card('불량', `${n(t.bad)}개`, 'text-red-600')
             + (t.none ? card(RESULT_NONE, `${n(t.none)}개`, 'text-gray-500', '불량을 따로 적은 기록') : '') : '')
-        + card('박스', `${n(t.boxes)}개`, 'text-gray-800', '날짜마다 따로 셈') + card('사진 없는 건', `${n(t.noPhoto)}건`, t.noPhoto ? 'text-amber-700' : 'text-gray-800', '아직 올리는 중일 수 있음')
-        + card('기록한 날', `${n(t.days)}일`);
+        + card('박스', `${n(t.boxes)}개`, 'text-gray-800', '날짜마다 따로 셈') + card('기록한 날', `${n(t.days)}일`);
 }
 
 /** 화면 그리기 — container = #intake-history-view-container */
@@ -180,7 +173,7 @@ export async function renderIntakeHistory(container, { force = false } = {}) {
 function noticeHtml() {
     const box = (t) => `<div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">${t}</div>`;
     return (cache.cutDay ? box(cache.partial ? `기록이 많아 ${esc(cache.cutDay)} 의 앞 ${n(PARCEL_LIMIT)}건만 보입니다. 이날 합계는 전체가 아닙니다.` : `기록이 많아 ${esc(cache.from)} 부터만 보입니다. 그 전은 기간을 직접 골라 주세요.`) : '')
-        + (period().from < fromOfRange(kstDate(), EXPIRE_DAYS) ? box(`입고한 지 ${EXPIRE_DAYS}일이 지난 기록과 사진은 지워졌을 수 있습니다.`) : '');
+        + (period().from < fromOfRange(kstDate(), EXPIRE_DAYS) ? box(`입고한 지 ${EXPIRE_DAYS}일이 지난 기록은 지워졌을 수 있습니다.`) : '');
 }
 /** 받아 둔 기록으로 그리기 — 이미 그려져 있으면 도구줄·카드·목록만 바꾼다(찾기 칸에 글자를 치는 중일 수 있음) */
 function draw(container) {
@@ -190,7 +183,7 @@ function draw(container) {
     <div class="flex flex-col gap-4 pb-6" id="intake-history">
         <div id="rih-tools" class="flex flex-col gap-4"></div>
         <div id="rih-notice" class="flex flex-col gap-2"></div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2" id="rih-cards"></div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2" id="rih-cards"></div>
         <div>
             <div class="flex flex-wrap items-center gap-2 mb-2">
                 <h4 class="text-sm font-bold text-gray-700">입고 기록 <span id="rih-count" class="text-xs font-normal text-gray-500"></span></h4>
@@ -225,105 +218,19 @@ function rerenderList() {
     const k = pickedShown(list).length;
     el('rih-delbox').innerHTML = histIsAdmin() ? `<button id="rih-del" type="button" ${k && !deleting && !exporting ? '' : 'disabled'} class="disabled:opacity-40 text-sm bg-white border border-red-300 hover:bg-red-50 text-red-600 font-bold px-3 rounded shadow-sm min-h-[40px]">${deleting ? '지우는 중…' : `선택 삭제${k ? ` (${n(k)}건)` : ''}`}</button>` : '';
 }
-/** 계정이 바뀜·로그아웃 — 기록·사진·찾던 글자까지 비운다(늦게 온 응답은 seq·exporting 번호로 버린다) */
+/** 계정이 바뀜·로그아웃 — 기록·찾던 글자까지 비운다(늦게 온 응답은 seq·exporting 번호로 버린다) */
 function resetAll(container) {
     seq++; exporting = 0; deleting = 0; picked.clear(); loading = false; owner = '';
     cache = null; search = ''; filters = {}; sort = null; expMsg = '';
-    closeBig(); closeFloatingFilter();
+    closeFloatingFilter();
     container.innerHTML = '<div class="text-center text-gray-500 py-10">계정이 바뀌어 화면을 비웠습니다. 메뉴에서 다시 열어 주세요.</div>';
-}
-
-// ───────── 사진 크게 보기 ─────────
-let bigSeq = 0, bigUrl = '', bigFrom = null;
-function bigBox() {
-    let el = document.getElementById('rih-big');
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = 'rih-big';
-    el.setAttribute('data-esc-modal', '');   // ESC 는 js/modal-esc.js 가 [닫기]를 누른다
-    el.hidden = true;
-    el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#111418;color:#E6E8EC;flex-direction:column;display:none';
-    el.innerHTML = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:#1A1E24">
-            <span id="rih-big-title" style="flex:1;min-width:10rem;font-size:14px;font-weight:700"></span>
-            <span id="rih-big-tabs" style="display:flex;flex-wrap:wrap;gap:6px"></span>
-            <button type="button" id="rih-big-close" data-esc-close style="min-width:64px;min-height:44px;border-radius:6px;background:#fff;color:#111418;font-weight:700">닫기</button>
-        </div>
-        <div id="rih-big-body" style="flex:1;min-height:0;display:flex;overflow:auto">
-            <p id="rih-big-msg" role="status" aria-live="polite" style="margin:auto;padding:20px;font-size:14px"></p>
-            <img id="rih-big-img" alt="입고 사진 — 누르면 맞춤·원래 크기" hidden style="margin:auto;cursor:zoom-in">
-        </div>`;
-    document.body.appendChild(el);
-    el.addEventListener('click', (e) => {
-        const tab = e.target.closest('[data-rih-shot]');
-        if (e.target.closest('#rih-big-close')) closeBig();
-        else if (tab) showShot(tab.dataset.rihId, tab.dataset.rihShot);
-        else if (e.target.id === 'rih-big-img') fitBig(e.target.dataset.full !== '1');
-    });
-    return el;
-}
-function fitBig(full) {
-    const img = document.getElementById('rih-big-img');
-    img.dataset.full = full ? '1' : '';
-    img.style.maxWidth = img.style.maxHeight = full ? 'none' : '100%';
-    img.style.flex = full ? 'none' : '';
-    img.style.cursor = full ? 'zoom-out' : 'zoom-in';
-}
-function dropBigUrl() { if (bigUrl) URL.revokeObjectURL(bigUrl); bigUrl = ''; }
-function closeBig() {
-    const el = document.getElementById('rih-big');
-    if (!el || el.hidden) return;
-    bigSeq++;
-    document.getElementById('rih-big-img').removeAttribute('src');
-    dropBigUrl();
-    el.hidden = true; el.style.display = 'none';
-    if (bigFrom && bigFrom.isConnected) bigFrom.focus({ preventScroll: true });
-    bigFrom = null;
-}
-function openBig(pid, fromEl) {
-    const r = cache && cache.parcels.find(x => x.id === pid);
-    if (!r || !r.photos.length) return;
-    const el = bigBox(), seen = {};
-    const names = [...r.photos].sort((a, b) => a[0].localeCompare(b[0]));   // 송장(l) 먼저, 반품서(s)
-    document.getElementById('rih-big-title').textContent = `${r.date} · ${r.box} 박스 · ${fmtWaybill(r.wb)}`;
-    document.getElementById('rih-big-tabs').innerHTML = names.map(name => {
-        const k = name[0]; seen[k] = (seen[k] || 0) + 1;
-        return `<button type="button" data-rih-id="${esc(pid)}" data-rih-shot="${esc(name)}" style="min-height:44px;padding:0 12px;border-radius:6px;border:1px solid #6B7280;color:inherit">${esc(PHOTO_KINDS[k] || '사진')}${names.filter(x => x[0] === k).length > 1 ? ` ${seen[k]}` : ''}</button>`;
-    }).join('');
-    bigFrom = fromEl;
-    el.hidden = false; el.style.display = 'flex';
-    document.getElementById('rih-big-close').focus({ preventScroll: true });
-    showShot(pid, names[0]);
-}
-async function showShot(pid, name) {
-    const my = ++bigSeq;
-    const img = document.getElementById('rih-big-img'), msg = document.getElementById('rih-big-msg');
-    document.querySelectorAll('#rih-big-tabs [data-rih-shot]').forEach(b => {
-        const on = b.dataset.rihShot === name;
-        b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        b.style.background = on ? '#2563EB' : 'transparent';
-    });
-    img.hidden = true; img.removeAttribute('src');
-    dropBigUrl();
-    fitBig(false);
-    msg.textContent = '사진 받는 중…'; msg.hidden = false;
-    try {
-        const url = await fullUrl(pid, name);
-        if (my !== bigSeq) { URL.revokeObjectURL(url); return; }   // 그 사이 닫았거나 다른 사진
-        bigUrl = url;
-        img.src = url;
-        img.hidden = false; msg.hidden = true;
-    } catch (e) {
-        console.warn('[교환반품 입고 이력] 사진 열기 실패:', e && (e.code || e.message));
-        if (my !== bigSeq) return;
-        const c = e && e.code;
-        msg.textContent = c === 'storage/unauthorized' ? '사진을 볼 권한이 없습니다.' : c === 'storage/object-not-found' ? '사진 파일이 없습니다(보관 기간이 지났을 수 있음).' : '사진을 열지 못했습니다 — 연결을 확인한 뒤 다시 눌러 주세요.';
-    }
 }
 
 // ───────── 엑셀 ─────────
 const setMsg = (s) => { expMsg = s; const el = document.getElementById('rih-msg'); if (el) el.textContent = s; };
-async function exportXlsx(container, photos) {
+async function exportXlsx(container) {
     if (exporting || deleting || loading || !cache) return;
+    if (typeof XLSX === 'undefined') { showToast('엑셀 도구를 아직 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
     const p = period(), uid = uidNow(), my = ++expSeq;
     const alive = () => exporting === my && !!uid && uid === uidNow();
     const say = (t) => { if (alive()) setMsg(t); };
@@ -332,24 +239,23 @@ async function exportXlsx(container, photos) {
     draw(container);
     try {
         let data = cache;
-        if (data.key !== keyOf(p) || p.to >= fromOfRange(kstDate(), 3)) {   // 그제까지는 사진이 더 올라올 수 있다(저장 뒤 36시간)
+        if (data.key !== keyOf(p) || p.to >= kstDate()) {   // 끝일이 오늘이면 그 사이 저장한 건이 있을 수 있다
             data = await fetchParcels(p, true);
             if (!alive()) return;
             cache = data;
         }
         if (!data.parcels.length) { say('이 기간에 받을 기록이 없습니다.'); return; }
-        const over = photos ? overPicLimit(data.parcels) : null;
-        if (over) {
-            say(`사진이 ${n(over.photos)}장이라 한 번에 받을 수 없습니다(한 파일 ${n(PIC_LIMIT)}장까지). 시작일을 ${over.from} 로 바꾸면 받을 수 있습니다. 나머지는 기간을 나눠 받거나 [사진 없이 받기]를 누르세요.`);
-            return;
+        const sheet = periodSheet(data.parcels);
+        const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(sheet.aoa.map(r => r.map(v => (v === '' ? null : v))));
+        ws['!cols'] = sheet.widths.map(w => ({ wch: w }));
+        for (const c of sheet.textCols) for (let r = 1; r < sheet.aoa.length; r++) {   // 송장번호는 글자 칸 — 엑셀이 숫자·날짜로 바꾸지 않게
+            const cell = ws[XLSX.utils.encode_cell({ r, c })];
+            if (cell) cell.z = '@';
         }
-        const sheet = periodSheet(data.parcels, { photos });
-        const r = await downloadIntakeXlsx(sheet, periodFileName(data.from, data.to, data.partial), { onMsg: say, alive });
-        if (!r) return;   // 그 사이 로그아웃·계정 바뀜 — 파일을 남기지 않는다
-        say(`${narrowed() ? '필터·찾기와 상관없이 기간 전체 ' : ''}${n(data.parcels.length)}건 · ${n(sheet.aoa.length - 1)}줄${photos ? ` · 사진 ${n(r.images)}장` : ' · 사진 없이'} 받았습니다.`
-            + (data.partial ? ` 기록이 많아 앞 ${n(PARCEL_LIMIT)}건만 들어 있습니다(합계도 일부).` : '')
-            + (r.stopped ? ' 연결이 불안정해 남은 사진은 받지 않았습니다.' : '')
-            + (r.fails ? ` 사진 ${n(r.fails)}장은 받지 못해 칸에 '사진 못 받음'으로 적었습니다.` : ''));
+        XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+        XLSX.writeFile(wb, periodFileName(data.from, data.to, data.partial));
+        say(`${narrowed() ? '필터·찾기와 상관없이 기간 전체 ' : ''}${n(data.parcels.length)}건 · ${n(sheet.aoa.length - 1)}줄 받았습니다.`
+            + (data.partial ? ` 기록이 많아 앞 ${n(PARCEL_LIMIT)}건만 들어 있습니다(합계도 일부).` : ''));
     } catch (e) {
         if (!alive()) return;
         console.error('[교환반품 입고 이력] 엑셀 실패:', e && (e.code || e.message));
@@ -360,7 +266,7 @@ async function exportXlsx(container, photos) {
 }
 
 // ───────── 지우기(관리자) ─────────
-/** 고른 건 지우기 — 건마다 사진 → 기록·불량 줄 차례로. 한 건이 안 돼도 다음 건을 계속하고, 이어서 3건이 안 되면 그만둔다(끊긴 연결) */
+/** 고른 건 지우기 — 건마다 기록·불량 줄을 같이. 한 건이 안 돼도 다음 건을 계속하고, 이어서 3건이 안 되면 그만둔다(끊긴 연결) */
 async function deletePicked(container) {
     if (deleting || exporting || loading || !cache || !histAdminOk()) return;
     const ids = new Set(pickedShown(shownLines()));
@@ -369,12 +275,12 @@ async function deletePicked(container) {
     const t = totalsOf(todo), bad = todo.reduce((a, r) => a + r.items.filter(it => it.g === 'd').length, 0);
     const one = todo.length === 1 ? `${todo[0].date} · ${todo[0].box} 박스 · ${fmtWaybill(todo[0].wb)} 건` : `고른 ${n(todo.length)}건`;
     const key = cache.key, uid = uidNow();
-    const yes = await showConfirm(`${one}(상품 ${n(t.qty)}개)을 지웁니다. 송장 한 건에 든 상품은 모두 지워집니다.${t.photos ? ` 사진 ${n(t.photos)}장도 같이 지웁니다.` : ''}${bad ? ` 불량 ${n(bad)}줄도 지웁니다(교환반품 이력에서 빠짐).` : ''} 되돌릴 수 없습니다.`,
+    const yes = await showConfirm(`${one}(상품 ${n(t.qty)}개)을 지웁니다. 송장 한 건에 든 상품은 모두 지워집니다.${bad ? ` 불량 ${n(bad)}줄도 지웁니다(교환반품 이력에서 빠짐).` : ''} 되돌릴 수 없습니다.`,
         { title: '교환반품 입고 기록을 삭제할까요?', okText: '삭제하기', danger: true });
     if (!yes || deleting || exporting || loading || !cache || cache.key !== key || uidNow() !== uid) return;
     const my = deleting = ++delSeq;
     const alive = () => deleting === my && uidNow() === uid;
-    let done = 0, kept = 0, half = 0, rest = 0, row = 0, changed = 0, denied = false;
+    let done = 0, kept = 0, row = 0, changed = 0, denied = false;
     draw(container);
     for (const r of todo) {
         if (!alive()) return;
@@ -383,31 +289,30 @@ async function deletePicked(container) {
         if (res.ok) window.dispatchEvent(new CustomEvent('return-parcels-deleted'));
         if (!alive()) return;
         if (res.ok) {
-            done++; row = 0; if (res.step === 'rest') rest++;
+            done++; row = 0;
             picked.delete(r.id);
             cache.parcels = cache.parcels.filter(x => x.id !== r.id);
             cache.lines = cache.lines.filter(x => x.pid !== r.id);
         } else if (res.step === 'changed') {   // 지우고 같은 송장을 새로 저장한 건 — 옛 목록으로 지우지 않는다
             kept++; changed++; picked.delete(r.id);
         } else {
-            kept++; row++; if (res.step === 'doc' && res.gone) half++;
-            denied = /permission-denied|unauthorized/.test(String((res.err && res.err.code) || ''));
+            kept++; row++;
+            denied = /permission-denied/.test(String((res.err && res.err.code) || ''));
             if (denied || row >= 3) break;
         }
     }
     deleting = 0;
     const left = todo.length - done - changed;
     setMsg(`입고 기록 ${n(done)}건을 지웠습니다.`
-        + (left ? ` ${n(left)}건은 지우지 못했습니다 — ${denied ? '지울 권한이 없습니다(관리자만).' : '연결을 확인한 뒤 다시 눌러 주세요.'}${half ? ` 그중 ${n(half)}건은 사진만 지워졌습니다.` : ''}` : '')
-        + (changed ? ` ${n(changed)}건은 목록을 연 뒤 새로 저장된 건이라 지우지 않았습니다 — [새로고침] 뒤 확인해 주세요.` : '')
-        + (rest ? ` ${n(rest)}건은 그 사이 올라온 사진이 남았는지 확인하지 못했습니다.` : ''));
+        + (left ? ` ${n(left)}건은 지우지 못했습니다 — ${denied ? '지울 권한이 없습니다(관리자만).' : '연결을 확인한 뒤 다시 눌러 주세요.'}` : '')
+        + (changed ? ` ${n(changed)}건은 목록을 연 뒤 새로 저장된 건이라 지우지 않았습니다 — [새로고침] 뒤 확인해 주세요.` : ''));
     draw(container);
 }
 
 function wire(container) {
     if (wired === container) return;
     wired = container;
-    window.addEventListener('hashchange', () => { closeBig(); closeFloatingFilter(); });   // 다른 화면으로 옮김(뒤로 가기)
+    window.addEventListener('hashchange', () => { closeFloatingFilter(); });   // 다른 화면으로 옮김(뒤로 가기)
     try { State.auth.onAuthStateChanged((u) => { if (owner && (!u || u.uid !== owner)) resetAll(container); }); } catch (_) { /* 로그인 전이면 화면도 없다 */ }
     container.addEventListener('change', (e) => {
         const t = e.target;
@@ -436,7 +341,7 @@ function wire(container) {
     container.addEventListener('input', (e) => { if (e.target.id === 'rih-search') { search = e.target.value; rerenderList(); } });
     container.addEventListener('click', (e) => {
         const at = (s) => e.target.closest(s);
-        const s = at('[data-rih-sort]'), f = at('[data-rih-filter]'), ph = at('[data-rih-photo]');
+        const s = at('[data-rih-sort]'), f = at('[data-rih-filter]');
         if (s) { sort = nextSort(sort, s.dataset.rihSort); closeFloatingFilter(); rerenderList(); }
         else if (f && cache) {
             const k = f.dataset.rihFilter, col = cols().find(c => c.k === k);
@@ -447,11 +352,9 @@ function wire(container) {
             openFloatingFilter(f, { key: 'rih|' + k, label: col.label, options, current: filters[k],
                 onChange: (v) => { if (v == null) delete filters[k]; else filters[k] = v; rerenderList(); } });
         }
-        else if (ph) openBig(ph.dataset.rihPhoto, ph);
         else if (at('#rih-fclear')) { filters = {}; sort = null; closeFloatingFilter(); rerenderList(); }
         else if (at('#rih-del')) deletePicked(container);
         else if (at('#rih-refresh')) renderIntakeHistory(container, { force: true });
-        else if (at('#rih-excel')) exportXlsx(container, true);
-        else if (at('#rih-excel-plain')) exportXlsx(container, false);
+        else if (at('#rih-excel')) exportXlsx(container);
     });
 }

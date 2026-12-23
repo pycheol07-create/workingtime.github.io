@@ -9,11 +9,11 @@
 //     → 주소는 history.replaceState 로 ?mode= 만 바꿈(?emu=1 같은 다른 값·#은 그대로, 기록이 쌓이지 않음) → 기기에 기억 → enterMode() → 탭 제목.
 //   입고 칸 단추에 '작성 중'·'읽는 중' — 입고 모듈이 보내는 'return-scan:state' 이벤트(참거짓만, 송장·이름 없음).
 //   박스번호는 입고·불량이 따로 기억한다(각 모듈 그대로). 권한·규칙은 두 화면과 같다(dash.defect · dash.defectEdit).
-import { MODES, MODE_KEY, modeFrom, searchWithMode, pageTitle, intakeBadge, isMode, failKind, failText, reloadAsk } from './lib/return-scan.js?v=41468e3c3249-10bd1e9b';
+import { MODES, MODE_KEY, modeFrom, searchWithMode, pageTitle, intakeBadge, isMode, failKind, failText, reloadAsk } from './lib/return-scan.js?v=4d698fd9f700-6bcdcea8';
 
 const LOADERS = {
-    intake: () => import('./return-intake.js?v=a10d67c8243a-0b49f889'),
-    defect: () => import('./return-defect.js?v=63d6e2e60ba4-89d75cef'),
+    intake: () => import('./return-intake.js?v=b2ddb4c8f3bc-6c3dbe36'),
+    defect: () => import('./return-defect.js?v=b7fc7a125326-89d75cef'),
 };
 const $ = (id) => document.getElementById(id);
 const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
@@ -24,7 +24,7 @@ const loading = {};    // 불러오는 중인 약속
 const fails = {};      // 모드별 불러오기 실패 횟수
 let mode = '';
 let firstMode = '';    // 이 화면을 열 때의 모드 — 이것이 실패하면 바로 새로고침 안내
-let intakeState = {};  // 입고 칸이 알려 준 {dirty, busy, up}(참거짓만)
+let intakeState = {};  // 입고 칸이 알려 준 {dirty, busy}(참거짓만)
 
 function load(m) {
     if (mods[m]) return Promise.resolve(mods[m]);
@@ -58,7 +58,6 @@ function setFail(m, kind) {
 function reloadPage() {
     const ask = reloadAsk(intakeState);
     if (ask && !window.confirm(ask)) return;   // 취소 = 그대로(입고 칸에서 먼저 저장)
-    if (ask) window.__appShellLeaveConfirmed = true;   // 방금 물었다 — 입고의 나가기 경고가 한 번 더 묻지 않게(app-shell-bridge leaveAlreadyConfirmed)
     location.reload();
 }
 
@@ -103,7 +102,7 @@ MODES.forEach((m) => {
 });
 window.addEventListener('return-scan:state', (e) => {
     const d = (e && e.detail) || {};
-    intakeState = { dirty: !!d.dirty, busy: !!d.busy, up: !!d.up };
+    intakeState = { dirty: !!d.dirty, busy: !!d.busy };
     const el = $('rs-intake-state');
     if (!el) return;
     const t = intakeBadge(e && e.detail);

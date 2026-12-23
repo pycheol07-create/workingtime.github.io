@@ -3,7 +3,7 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { doc, writeBatch, deleteDoc, collection, addDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { showToast, escapeHtml, getActiveTeamMembers, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { sortUnreadFirst, addDismissed, notiLink, notiLinkLabel } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
-import { sidebarLinkTarget } from './app-shell-data.js?v=c8375d47ba04-36c9f418';
+import { sidebarLinkTarget } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
 import { goTo } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 
 // 알림창에 지금 보이는 안 읽은 알림 id — 창을 닫을 때(×·배경·종·ESC) '닫은 것'으로 기억해

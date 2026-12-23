@@ -3,7 +3,7 @@ import { initializeFirebase, loadAppConfig, saveAppConfig, loadLeaveSchedule, up
 import { leaveKey, removeWhere } from './lib/leave-ops.js?v=00d03912bc0d-1176096f';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=c8375d47ba04-36c9f418';
+import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { menuConfigOf } from './lib/perm.js?v=e6e152434d94-7ac181cd';
@@ -38,13 +38,13 @@ import {
     refreshMemberLeaveSummary,
     updateLeaveMigrateBar,
     localToday
-} from './admin-ui.js?v=cadf902a7c54-5dbd31f2';
+} from './admin-ui.js?v=1b215debf87f-5dbd31f2';
 
 import {
     collectConfigFromDOM,
     validateConfig,
     detectEmailRenames
-} from './admin-logic.js?v=e81c877b8388-c614bb52';
+} from './admin-logic.js?v=3e34e5eba7e0-c614bb52';
 
 let db, auth;
 let appConfig = {};

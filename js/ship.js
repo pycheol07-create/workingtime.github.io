@@ -38,7 +38,7 @@ import { getStorage, ref as sRef, uploadBytes, getBlob, getMetadata } from "http
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=c8375d47ba04-36c9f418';
+import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
 import { friendlyFirebaseError, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { resolve, can } from './lib/perm.js?v=e6e152434d94-7ac181cd';
 import { readBook, headerColumns } from './lib/ship-read.js?v=9772641941be-c8ccce98';

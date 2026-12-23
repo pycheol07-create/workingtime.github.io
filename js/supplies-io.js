@@ -12,7 +12,7 @@
 
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=c8375d47ba04-36c9f418';
+import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
 import { escapeHtml as esc, showConfirm, showAlert } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { findByBarcode } from './lib/supplies-units.js?v=6f7b30092b9b-6e75c9a0';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';

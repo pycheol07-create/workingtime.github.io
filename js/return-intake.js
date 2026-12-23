@@ -6,29 +6,27 @@
 //   저장: ReturnParcels/{parcelIdOf(송장)}(js/lib/return-intake.js) — runTransaction 으로 '없을 때만 만들기'(같은 송장 두 번 못 넣음).
 //     연결이 없으면 transaction 이 안 되므로 '연결 필요'로 멈춘다(대기열에 쌓지 않음 — 중복 검사를 서버에서 해야 해서).
 //   송장을 넣으면 먼저 오늘 목록·서버 문서로 '이미 기록됨(날짜·박스)'을 알리고 멈춘다.
-//   사진: 파일 칸에서 받은 Blob → 원본 canvas(js/ocr-engine.js photoSource, 긴 변 3200 까지) → 저장용 JPEG(js/return-photos.js makeShot)
-//     → 판마다 영역 canvas(ocrView) → 인식 → canvas 비움·파일 칸 비움. 글자 인식은 폰 안에서만 한다.
-//   사진 저장(2026-12-16): 글자를 읽기 전에 저장용 사진을 먼저 만든다(못 읽거나 직접 입력해도 남게). [이 건 저장] 때 그 문서 id 로 대기열에 넘기고 바로 다음 건
-//     — 회사 저장소(Storage returnParcels/{문서 id}/)에 뒤에서 올린다. 사진이 안 돼도 글자 인식·기록 저장은 그대로 된다. 교환반품 권한이 있는 직원만 본다.
-//     저장 전 사진은 cur.shots(화면 메모리)에만 — [새 건]·로그아웃이면 버린다. 놓친 사진은 목록의 [+ 송장]·[+ 반품서](36시간 안)로 붙인다.
-//     버킷 수명주기 규칙(returnParcels/ 90일)을 콘솔에서 켜야 실제로 지워진다 — 2026-12-16 현재 안 켬(그래서 화면에 지우는 날을 적지 않는다).
+//   사진: 파일 칸에서 받은 Blob → 원본 canvas(js/ocr-engine.js photoSource, 긴 변 3200 까지) → 판마다 영역 canvas(ocrView) → 인식 → canvas 비움·파일 칸 비움.
+//     글자 인식은 폰 안에서만 하고 사진은 저장하지도 보내지도 않는다(2026-12-16 ~ 12-23 에는 회사 저장소에 올렸다, 2026-12-23 뺌).
+//     새 라벨의 송장번호가 바뀌었는데 앞서 반품서에서 읽은 상품이 남아 있으면 안내하고 저장 전에 한 번 묻는다(noteSwap — [새 건]을 안 누른 것일 수 있다).
 //     넣을 번호는 '원운송장번호'(2026-12-11 실사) — 최대 3판(readLabel 위 설명). 원운송장 라벨 글자를 못 찾으면 라벨 오른쪽에 두 번 찍힌 번호로 짐작(guessOrig, 꼭 확인 안내), 그것도 없으면 후보 단추만.
 //   상품: 1차 = [반품서 찍기](교환반품서 사진 → 상품코드·수량, readSlip) — 상품 DB 에 있는 코드만 s 'ocr' 줄로(자동 저장 없음, 줄마다 확인·±·빼기).
 //     반품서가 없거나 못 읽은 줄은 바코드 스캔·검색(대체 길). 같은 코드가 이미 있으면 더하지 않고 반품서 수량으로 덮는다(이중 입력 방지).
 //     사람이 ±·✕ 로 고친 줄은 반품서를 다시 찍어도 덮지 않는다. 반품서 줄에 같은 코드 바코드를 찍으면 수량은 그대로(확인만). 읽는 동안 저장 막음.
 //     인식 도구는 [라벨 찍기]를 처음 누를 때 받는다(화면을 열 때 미리 받지 않음).
-//   기기에 남기는 것은 박스번호뿐(localStorage 'returnIntake.box') — 송장·이름·사진은 남기지 않는다. 인식 글자는 콘솔에도 찍지 않는다.
-//   엑셀 받기는 2026-12-21 사용자 요청으로 이 화면에서 뺐다 — 데이터 관리 '교환반품 입고 이력'(2026-12-22, js/ui-history-intake.js)에서 받는다. 사진의 엑셀용 사본(_x)은 그 엑셀이 쓴다.
+//   기기에 남기는 것은 박스번호뿐(localStorage 'returnIntake.box') — 송장·이름은 남기지 않는다. 인식 글자는 콘솔에도 찍지 않는다.
+//   엑셀 받기는 2026-12-21 사용자 요청으로 이 화면에서 뺐다 — 데이터 관리 '교환반품 입고 이력'(2026-12-22, js/ui-history-intake.js)에서 받는다.
 //   2026-12-21 오후 ~ 12-22 에는 불량까지 이 화면에서 적었다(v 2 건) — 다시 [입고]/[불량] 두 칸으로 나눔(사용자 요청). v 2 건은 여기서 못 고친다(MERGED_TEXT).
 //   오늘 기록은 처음엔 접혀 있다(합계 한 줄만, 제목을 누르면 펼침 — setListOpen).
-//   오늘 목록: 오늘(한국 날짜) 문서를 onSnapshot, 박스별 묶음. 기록 권한이면 같은 날 건을 [수정](송장·날짜는 못 바꿈), 관리자는 [지우기](사진 → 문서).
+//   보내는분(2026-12-23): 데이터 관리에서 올린 택배사 반품 목록(ReturnCarrierList, 이름은 가려져 있음)에 송장번호가 있으면 그 이름으로 채운다.
+//     사람이 넣은 이름 > 목록 > 사진에서 읽은 이름(lib/return-carrier.js senderFill). 목록을 못 읽어도 저장은 된다. 목록은 메모리에만, 로그아웃하면 비운다.
+//   오늘 목록: 오늘(한국 날짜) 문서를 onSnapshot, 박스별 묶음. 기록 권한이면 같은 날 건을 [수정](송장·날짜는 못 바꿈), 관리자는 [지우기].
 //     날짜 칸으로 지난 날짜를 고르면 그날 문서를 한 번만 읽어 보여 준다(view). 오늘 구독은 중복 확인에 쓰므로 계속 둔다.
 //   상품 찾기: js/return-defect.js 와 같은 방식(상품 DB ProductCatalog — products-store loadCatalog + lib/insp-manual findCandidates·quickPick).
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(교환반품 불량 기록과 같은 기능, 규칙도 같음). 지우기는 관리자가 오늘 건만(지난 날짜는 데이터 관리 '교환반품 입고 이력' [선택 삭제], 2026-12-22).
-// 반품서 OCR(3차)은 아직 없다 — 그때 [반품서 찍기] 단추와 lib 의 상품 줄 후보 함수를 더한다(줄의 s = 'ocr').
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
-import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=c8375d47ba04-36c9f418';
+import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
+import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
@@ -36,13 +34,13 @@ import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-2
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, parseWaybill, mergeWaybill, guessOrig, pickWaybill, parseSender, parseSenderEx, SENDER_WEAK, normSender, typedSender, nameFromLine, nameFromTap, parseSlipLines, mergeSlip, applySlip,
-    parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs, EDIT_HOURS,
-    groupByBox, dayTotals, itemText, ITEMS_MAX,
-    PHOTO_KINDS, PHOTO_MAX, SHOT_SLIP_MAX, addShot, photosOf, photoAddable, photoTiles, wbSwapped
-} from './lib/return-intake.js?v=2c043b1bbca2-6e8da6ac';
+    parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
+    groupByBox, dayTotals, itemText, ITEMS_MAX, wbSwapped
+} from './lib/return-intake.js?v=cc191c843f7e-4ba838e2';
 import { boxGate } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
-import { makeShot, onQueue, enqueue, retryAll, queueState, pendingOf, clearLost, clearQueue, thumbUrl, thumbNow, clearThumbs, fullUrl } from './return-photos.js?v=015fe03de627-4550aa86';
-import { deleteParcel } from './return-parcel-delete.js?v=c48e0a2ab6fc-4b0d3fa5';
+import { deleteParcel } from './return-parcel-delete.js?v=3b1d46532f68-e9ecdecd';
+import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=f5641a295cc3-334206dc';
+import { watchCarrier, sweepExpired } from './return-carrier-store.js?v=7d03a456a5df-b1898ae7';
 import { recognize, photoSource, ocrView, measureSkew, releaseCanvas, stopOcr, ocrReady, withTimeout } from './ocr-engine.js?v=2b0a6caba7e6-83a247db';
 import { labelRoi, subArea, senderLines, lineScaleLong, wordLines, medianLineH, viewToArea, LINE_PAD, inkLines, lineRank } from './lib/ocr-layout.js?v=a92ed1a111bd-f3aecb3a';
 import { preloadRec, waitRec, recEnabled, recReady, readRecLine, stopRec, recStored, recDiag, recMB, REC_WAIT_MS, REC_LINE_WAIT_MS } from './paddle-engine.js?v=d35781916595-23ff6baa';
@@ -77,7 +75,7 @@ const canView = () => canFeature('dash.defect') || canFeature('dash.defectEdit')
 const canEdit = () => canFeature('dash.defectEdit');
 const isAdmin = () => !!(currentPerm() && currentPerm().isAdmin);
 const isOnline = () => navigator.onLine !== false;
-const uidNow = () => (auth.currentUser ? auth.currentUser.uid : '');   // 사진을 만들거나 저장하는 사이 계정이 바뀌었나
+const uidNow = () => (auth.currentUser ? auth.currentUser.uid : '');   // 저장 전에 묻는 사이 계정이 바뀌었나
 
 let me = { email: '', name: '' };
 let rows = [];             // 오늘 건(parcelRowOf)
@@ -89,11 +87,11 @@ let view = null;           // 지난 날짜 보기 { date, rows, msg } — null 
 const listRows = () => (view ? view.rows : rows);   // 지금 보이는 목록
 let unwatch = null;
 // 지금 만드는(또는 고치는) 건 — 송장·이름은 이 변수와 입력칸에만(기기 저장 없음)
-//   shots = 저장 때 같이 올릴 사진(js/return-photos.js makeShot 결과, 화면 메모리에만) · lastWb = 이 건에 마지막으로 들어 있던 12자리 송장번호
-//   wbAsk = 라벨을 새로 찍었는데 번호를 못 읽음(다음에 넣는 번호가 새 라벨 번호) · swap = 송장번호가 바뀌었다는 안내 { from, slips(그때 있던 앞 건일 수 있는 사진) }
-//   swapAll = 이미 기록된 번호를 손으로 지우고 다른 번호를 넣는 중 — 찍어 둔 송장 사진도 앞 건 것일 수 있어 함께 묻는다(라벨을 새로 찍으면 풀림)
-//   dupLate = '이미 기록됨' 답이 늦게 와서 그 사이 사진이 바뀜([붙이기] 전에 묻는다)
-const newParcel = () => ({ editing: null, items: [], dup: null, wbCands: [], shots: [], lastWb: '', wbAsk: false, swapAll: false, swap: null, dupLate: false });
+//   lastWb = 이 건에 마지막으로 들어 있던 12자리 송장번호 · wbAsk = 라벨을 새로 찍었는데 번호를 못 읽음(다음에 넣는 번호가 새 라벨 번호)
+//   senderSrc = 보내는분을 누가 넣었나(''|hand|list|ocr) · handWb = 사람이 이름을 고쳤을 때의 송장 · ocrSender = 이 건 사진에서 읽은 이름
+//   ocrOld = 새 라벨에서 이름을 못 읽었을 때 그 앞의 송장(번호가 바뀌면 앞 라벨 이름을 지운다) · pairDup = 같은 택배가 다른 번호(원운송장↔반품)로 이미 기록됨
+//   swap = 송장번호가 바뀌었다는 안내 { from(앞 번호), codes(그때 있던 반품서 상품 — 앞 건 것일 수 있다), late(그때 읽던 반품서의 상품도 넣을 것) } · slipRead = 반품서 읽는 중
+const newParcel = () => ({ editing: null, items: [], dup: null, wbCands: [], lastWb: '', wbAsk: false, swap: null, slipRead: false, senderSrc: '', handWb: '', ocrSender: '', ocrOld: '', pairDup: null });
 let cur = newParcel();
 let cands = [];            // 상품 옵션 고르기 후보
 let saving = false;
@@ -135,6 +133,8 @@ const hhmm = (ms) => { if (!ms) return ''; const d = new Date(ms + 9 * 3600 * 10
 const errText = (e) => (e && e.code === 'permission-denied'
     ? '권한이 없습니다 — 이 기기 시계(날짜·시각)가 맞는지 먼저 확인하고, 맞으면 관리자에게 교환반품 기록 권한을 요청하세요.'
     : '연결 필요 — 저장하지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.');
+
+const delErrText = (e) => (e && e.code === 'permission-denied' ? '지울 권한이 없습니다(관리자만).' : '연결 필요 — 지우지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.');
 
 function setFindMsg(text, ok = false) {
     const el = $('ri-find-msg');
@@ -216,33 +216,30 @@ function setWb(v, { check = false } = {}) {   // 라벨에서 읽은(또는 고�
     noteSwap();
     onWbChange();
 }
-/** 새 라벨의 번호가 이 건에 들어 있던 번호와 다르고 반품서 사진이 이미 있으면 안내 — 같은 번호·첫 번호·손으로 고친 것에는 안 뜬다 */
+/** 새 라벨의 번호가 이 건에 들어 있던 번호와 다르고 반품서에서 읽은 상품이 이미 있으면 안내 — 같은 번호·첫 번호·손으로 고친 것에는 안 뜬다 */
 function noteSwap() {
-    const wb = curWb(), slips = cur.shots.filter(s => cur.swapAll || s.kind === 's');
+    const wb = curWb(), codes = cur.items.filter(it => it.s === 'ocr').map(it => it.c);
     cur.wbAsk = false;
-    cur.swapAll = false;
-    // 앞 번호로 돌아왔으면 그때 사진은 맞고, 안내 뒤에 찍은 것만 다시 확인 대상
-    const back = cur.swap && cur.swap.from === wb ? cur.swap.slips : [];
-    const ask = slips.filter(s => !back.includes(s));
-    if (wbSwapped(cur.lastWb, wb, ask.length)) cur.swap = { from: cur.lastWb, slips: ask };
+    // 앞 번호로 돌아왔으면 그때 상품은 맞고, 안내 뒤에 읽은 것만 다시 확인 대상
+    const back = cur.swap && cur.swap.from === wb ? cur.swap.codes : [];
+    const ask = codes.filter(c => !back.includes(c)), late = cur.slipRead;
+    if (wbSwapped(cur.lastWb, wb, ask.length + (late ? 1 : 0))) cur.swap = { from: cur.lastWb, codes: ask, late };
     renderSwap();
 }
-/** 아직 확인할 것이 남았나 — 앞 번호로 돌아왔거나 그 반품서 사진을 뺐으면 아님 */
-const swapSlips = () => (cur.swap && curWb() !== cur.swap.from ? cur.shots.filter(s => cur.swap.slips.includes(s)) : []);
-/** 안내에 적을 이름 — 송장 사진까지 앞 건 것일 수 있으면 '찍은 사진'. 확인할 것이 없으면 '' */
-const swapWhat = () => { const l = swapSlips(); return !l.length ? '' : l.some(s => s.kind === 'l') ? '찍은 사진' : '반품서 사진'; };
+/** 반품서를 다 읽음 — 번호가 바뀌기 전에 찍은 반품서면 그 상품도 확인 대상, 바뀐 뒤에 찍은 것이면 그 상품은 이 건 것이다 */
+function noteSlip(codes) {
+    const s = cur.swap;
+    cur.slipRead = false;
+    if (s) cur.swap = { from: s.from, late: false, codes: s.late ? [...new Set([...s.codes, ...codes])] : s.codes.filter(c => !codes.includes(c)) };
+}
+/** 아직 확인할 반품서 상품 수 — 앞 번호로 돌아왔거나 그 줄을 모두 뺐으면 0 */
+const swapCount = () => (cur.swap && curWb() !== cur.swap.from ? cur.items.filter(it => it.s === 'ocr' && cur.swap.codes.includes(it.c)).length : 0);
 function renderSwap() {
     const el = $('ri-swap');
-    if (!el) return;   // 옛 화면 파일에는 없다
-    const what = swapWhat();
-    el.hidden = !what;
-    if (what && $('ri-swap-text')) { $('ri-swap-text').textContent = `송장번호가 바뀌었습니다 — ${what}·상품이 이 건 것인지 확인하세요.`; $('ri-swap-drop').textContent = `${what} 빼기`; }
-}
-function dropSwapSlips() {
-    const bad = swapSlips(), what = swapWhat();
-    if (!bad.length) return;
-    cur.swap = null;
-    setShots(cur.shots.filter(s => !bad.includes(s)), `${what} ${bad.length}장을 뺐습니다 — 상품 줄도 이 건 것인지 확인하세요.`);
+    if (!el) return;   // 옛 화면 파일
+    const k = swapCount();
+    el.hidden = !k;
+    el.textContent = k ? `송장번호가 바뀌었습니다 — 반품서에서 읽은 상품 ${k}줄이 이 건 것인지 확인하세요. 아니면 ✕ 로 빼 주세요.` : '';
 }
 function renderWbCands() {
     const list = cur.wbCands || [];
@@ -251,10 +248,12 @@ function renderWbCands() {
 }
 /** 송장이 바뀌면 — 오늘 목록 먼저, 없으면 서버 문서로 '이미 기록됨'을 본다(고치는 중에는 안 봄) */
 async function onWbChange() {
-    const wb = curWb(), shots0 = cur.shots;
+    const wb = curWb();
     cur.dup = null;
-    cur.dupLate = false;
+    cur.pairDup = null;
     if (wb && !cur.editing) cur.lastWb = wb;
+    if (wb && cur.ocrOld) dropOldOcr(wb);
+    applyCarrier();
     renderSwap();
     renderDup();
     renderSave();
@@ -267,7 +266,13 @@ async function onWbChange() {
         const s = await withTimeout(getDoc(doc(db, COL, parcelIdOf(wb))), 10000, '확인');
         if (seq !== dupSeq || curWb() !== wb) return;
         cur.dup = s.exists() ? (parcelRowOf(s.id, s.data()) || { date: '?', box: '?' }) : null;
-        cur.dupLate = ocrBusy || cur.shots !== shots0;
+        const hit = cur.dup ? null : carrierLookup(carIdx, wb);
+        if (hit && hit.pair) {   // 같은 택배의 다른 번호로 이미 기록됐나 — 막지는 않고 알리기만(목록으로 짐작한 것이라)
+            const p = await withTimeout(getDoc(doc(db, COL, parcelIdOf(hit.pair))), 10000, '확인');
+            if (seq !== dupSeq || curWb() !== wb) return;
+            cur.pairDup = p.exists() ? (parcelRowOf(p.id, p.data()) || { date: '?', box: '?' }) : null;
+            renderCarrierMsg();
+        }
     } catch (e) {
         if (seq !== dupSeq) return;
         console.warn('[교환반품 입고] 중복 확인 실패:', e && (e.code || e.message));
@@ -281,160 +286,96 @@ function renderDup() {
     $('ri-dup').hidden = !d;
     if (!d) { $('ri-dup').innerHTML = ''; return; }
     const fix = d.id && canEdit() && editableRow(d) ? ` <button type="button" class="d-btn d-btn-sm" data-dup-edit="${esc(d.id)}">그 건 고치기</button>` : '';
-    // 저장이 시간 초과로 보였지만 실제로는 저장된 건 — 찍어 둔 사진을 그 건에 붙일 수 있게(2026-12-16)
-    const add = cur.shots.length && canEdit() && !cur.editing && photoAddable(d, Date.now(), pendingOf(d.id).length)
-        ? ` <button type="button" class="d-btn d-btn-sm" data-dup-photo="${esc(d.id)}"${ocrBusy || saving ? ' disabled' : ''}>찍은 사진 ${cur.shots.length}장을 그 건에 붙이기</button>` : '';
-    $('ri-dup').innerHTML = `<b>이미 기록된 송장입니다</b> — ${esc(d.date)} · ${esc(d.box)} 박스. 같은 송장은 한 번만 저장합니다.${fix}${add}`;
+    $('ri-dup').innerHTML = `<b>이미 기록된 송장입니다</b> — ${esc(d.date)} · ${esc(d.box)} 박스. 같은 송장은 한 번만 저장합니다.${fix}`;
 }
 
-// ───────── 저장할 사진(2026-12-16) ─────────
-// 찍은 사진 줄 — 송장은 마지막 1장, 반품서는 3장까지(lib addShot). ✕ 로 뺄 수 있다. 미리보기는 작은 사본으로만
-let shotsNote = '';   // 사진을 못 만들었거나 반품서가 넘쳤을 때 안내
-function dropShotUrls(list) { for (const s of (list || [])) if (s && s.url) { URL.revokeObjectURL(s.url); s.url = ''; } }
-function setShots(next, note = '') {
-    dropShotUrls(cur.shots.filter(s => !next.includes(s)));
-    cur.shots = next;
-    shotsNote = note;
-    renderShots();
+// ───────── 택배사 반품 목록에서 보내는분 채우기(2026-12-23) ─────────
+let carDocs = [];          // 기한 안의 올린 목록(메모리에만)
+let carIdx = null;         // 송장번호로 찾기 표(null = 아직 없음)
+let carFail = '';          // 못 읽음 — 오류 코드
+let unCarrier = null;
+let carSwept = false;
+function indexCarrier() {
+    carIdx = carrierIndex(union(carDocs, Date.now()));
+    applyCarrier();
+    if (!cur.editing && !saving && curWb() && !cur.dup) onWbChange();   // 짝 번호로 이미 기록됐는지도 본다
 }
-function renderShots() {
-    if ($('ri-shots')) {   // 옛 화면 파일이 남은 기기에는 없다
-        $('ri-shots-list').innerHTML = cur.shots.map((s, i) => {
-            if (!s.url) s.url = URL.createObjectURL(s.thumb);
-            return `<div class="ri-shot-item"><img src="${esc(s.url)}" alt="찍은 ${PHOTO_KINDS[s.kind]} 사진"><span>${PHOTO_KINDS[s.kind]}</span>
-                <button type="button" class="d-btn d-btn-sm" data-shot-del="${i}" aria-label="${PHOTO_KINDS[s.kind]} 사진 빼기">✕</button></div>`;
-        }).join('');
-        $('ri-shots-msg').textContent = shotsNote;
-        $('ri-shots-msg').hidden = !shotsNote;
-        $('ri-shots').hidden = !cur.shots.length && !shotsNote;
+/** 새 라벨의 이름을 못 읽은 채 번호가 바뀜 — 앞 라벨에서 읽은 이름은 다른 사람 것이다. 같은 번호면 다시 찍은 것이라 그대로 */
+function dropOldOcr(wb) {
+    if (wb !== cur.ocrOld) {
+        cur.ocrSender = '';
+        if (cur.senderSrc === 'ocr') { $('ri-sender').value = ''; cur.senderSrc = ''; }
     }
-    renderSwap();
-    renderDup();   // [찍은 사진을 그 건에 붙이기]
-    emitState();
+    cur.ocrOld = '';
 }
-/** 이미 기록된 송장이 떠 있는데 [새 건] 없이 다음 사진을 고름 — 앞 건 사진·번호가 새 건에 섞이지 않게 먼저 비운다(박스는 그대로, 2026-12-16 리뷰) */
+/** 목록 지켜보기 — 기록 권한이 있고 [입고] 칸을 볼 때만 */
+function startCarrier() {
+    if (unCarrier || !auth.currentUser || !canEdit() || paneHidden()) return;
+    carFail = '';
+    unCarrier = watchCarrier(db, (docs) => { carDocs = docs; carFail = ''; indexCarrier(); }, (e) => {
+        console.warn('[교환반품 입고] 택배사 목록 읽기 실패:', e && e.code);
+        unCarrier = null;   // 오류가 나면 구독은 끝난다 — 1분 타이머·[입고]로 돌아올 때 다시
+        carFail = (e && e.code) || 'fail';
+        renderCarrierMsg();
+    });
+    if (!carSwept) { carSwept = true; sweepExpired(db); }
+}
+function stopCarrier() {
+    if (unCarrier) { try { unCarrier(); } catch (_) { /* 무시 */ } unCarrier = null; }
+    carDocs = []; carIdx = null; carFail = ''; carSwept = false;
+    renderCarrierMsg();
+}
+/** 지금 송장번호의 이름을 목록에서 — 번호가 바뀔 때와 목록이 도착할 때. 고치는 중·저장 중에는 건드리지 않는다 */
+function applyCarrier() {
+    if (cur.editing || saving) return;
+    const wb = curWb();
+    const f = senderFill({ src: cur.senderSrc, value: $('ri-sender').value.trim(), wb, handWb: cur.handWb, ocr: cur.ocrSender, hit: carrierLookup(carIdx, wb) });
+    if (f) { $('ri-sender').value = f.value; cur.senderSrc = f.src; emitState(); }
+    renderCarrierMsg();
+}
+function renderCarrierMsg() {
+    const el = $('ri-carrier-msg');
+    if (!el) return;   // 옛 화면 파일
+    const hit = cur.editing ? null : carrierLookup(carIdx, curWb());
+    let msg = '', warn = false, btn = '';
+    if (hit) {
+        if (cur.senderSrc === 'hand' && namesDiffer($('ri-sender').value.trim(), hit.name)) {
+            warn = true;
+            msg = `넣은 이름이 택배사 목록(${hit.name})과 다릅니다. 앞 건의 이름이 남은 것은 아닌지 확인하세요.`;
+        } else if (cur.senderSrc === 'list') {
+            warn = namesDiffer(cur.ocrSender, hit.name);
+            msg = warn ? '택배사 목록의 이름을 넣었습니다. 사진에서 읽은 이름과 다르니 송장번호가 라벨과 같은지 확인하세요.' : '택배사 목록에서 보내는분을 채웠습니다.';
+        }
+        if (hit.by === 'r') {
+            msg = `반품 송장번호입니다. ${msg}`;
+            if (hit.orig && !hit.many) btn = ' <button type="button" class="d-btn d-btn-sm" data-carrier-orig>원운송장번호로 바꾸기</button>';
+        }
+        if (cur.pairDup) {
+            warn = true;
+            msg = `같은 택배가 ${hit.by === 'r' ? '원운송장번호' : '반품 송장번호'}로 이미 기록되어 있습니다(${cur.pairDup.date} · ${cur.pairDup.box} 박스). 두 번 넣는 것이 아닌지 확인하세요. ${msg}`;
+        }
+    } else if (carFail && !cur.editing) msg = '택배사 목록을 못 읽었습니다. 보내는분은 사진에서 읽거나 직접 넣어 주세요.';
+    el.className = warn ? 'ri-alert warn' : 'ri-small t-2';
+    el.innerHTML = msg ? esc(msg) + btn : '';
+    el.hidden = !msg;
+}
+/** 같은 택배의 번호만 바꾸는 것 — '송장번호가 바뀌었습니다' 안내를 띄우지 않고, 라벨 번호를 못 읽었다는 표시(wbAsk)도 그대로 둔다 */
+function useOrig() {
+    const hit = carrierLookup(carIdx, curWb());
+    if (cur.editing || saving || ocrBusy || !hit || hit.by !== 'r' || !hit.orig || hit.many) return;
+    const ask = cur.wbAsk;
+    cur.lastWb = hit.orig;
+    if (cur.ocrOld) cur.ocrOld = hit.orig;
+    setWb(hit.orig);
+    cur.wbAsk = ask;
+}
+
+/** 이미 기록된 송장이 떠 있는데 [새 건] 없이 다음 사진을 고름 — 앞 건 상품·번호가 새 건에 섞이지 않게 먼저 비운다(박스는 그대로, 2026-12-16 리뷰) */
 function freshAfterDup() {
     if (!cur.dup || cur.editing) return;
-    const had = cur.items.length || cur.shots.length;
+    const had = cur.items.length;
     resetParcel();
-    if (had) showResult('bad', '이미 기록된 송장이라 새 건으로 비웠습니다 — 찍어 둔 사진·상품은 저장하지 않았습니다.');
-}
-/** 펼친 원본 → 저장할 사진 줄에 넣기. 글자 인식 전에 부른다 — 못 만들어도 안내만 하고 던지지 않는다(인식·기록은 계속) */
-async function keepShot(src, kind, mySeq, dh) {
-    const uid = uidNow();
-    try {
-        const shot = await makeShot(src, kind);
-        dh.push(`저장 사진 ${shot.w}x${shot.h} ${Math.round(shot.full.size / 1024)}KB · 목록용 ${Math.round(shot.thumb.size / 1024)}KB · 엑셀용 ${Math.round(shot.xlsx.size / 1024)}KB`);
-        if (mySeq !== parcelSeq || uid !== uidNow()) return;   // 만드는 사이 [새 건]·[수정]·계정 바뀜 — 다른 건에 끼우지 않고 버린다
-        const r = addShot(cur.shots, shot);
-        setShots(r.shots, r.dropped ? `반품서 사진은 ${SHOT_SLIP_MAX}장까지라 가장 먼저 찍은 ${r.dropped}장을 뺐습니다.` : '');
-    } catch (e) {
-        console.warn('[교환반품 입고] 저장할 사진 만들기 실패:', e && e.message);
-        dh.push(`저장 사진 만들기 실패: ${errKind(e)}`);
-        if (mySeq !== parcelSeq || uid !== uidNow()) return;
-        if (kind === 'l') setShots(cur.shots.filter(s => s.kind !== 'l'));   // 앞 라벨 사진이 새 번호에 붙지 않게
-        shotsNote = `${PHOTO_KINDS[kind]} 사진을 저장용으로 만들지 못했습니다 — 글자 인식·기록은 그대로 됩니다. 다시 찍거나, 저장한 뒤 목록에서 붙여 주세요.`;
-        renderShots();
-    }
-}
-/** '이미 기록된 송장' 의 그 건에 지금 찍은 사진 붙이기 — 읽는·저장하는 중에는 안 됨(그 사이 다른 건 사진이 들어온다) */
-async function attachShots(id) {
-    const d = cur.dup, shots = cur.shots, uid = uidNow();   // 누른 순간의 건과 사진
-    const same = () => cur.dup === d && cur.shots === shots && uid === uidNow() && !ocrBusy && !saving;
-    if (!d || d.id !== id || cur.editing || !shots.length || !same() || !editOk('dash.defectEdit')) return;
-    const swapped = swapWhat();
-    if (swapped || cur.wbAsk || cur.dupLate) {   // wbAsk = 마지막 라벨에서 번호를 못 읽음 — 칸의 번호는 앞 라벨 것일 수 있다
-        const yes = await showConfirm(swapped ? `송장번호가 바뀌었습니다 — ${swapped}도 이 송장 것이 맞나요?`
-            : `번호를 확인하는 사이 사진이 바뀌었습니다 — 찍은 사진이 모두 ${fmtWaybill(d.wb)} 것이 맞나요?`, { title: '사진 붙이기', okText: '맞음, 붙이기' });
-        if (!yes || !same()) return;
-    }
-    const row = rows.find(r => r.id === id) || d;
-    const wait = pendingOf(id).length;
-    if (!photoAddable(row, Date.now(), wait)) { showResult('bad', `그 건에는 사진을 더 붙일 수 없습니다(처음 저장 뒤 ${EDIT_HOURS}시간까지, ${PHOTO_MAX}장까지).`); return; }
-    const take = shots.slice(0, PHOTO_MAX - photosOf(row.photos).length - wait);
-    const left = shots.length - take.length;
-    enqueue(id, take, { box: d.box, wb: d.wb });
-    setShots([]);
-    showResult('ok', `<b>사진 ${take.length}장</b>을 ${esc(d.date)} · ${esc(d.box)} 박스 건에 붙입니다.${left ? ` 한 건 ${PHOTO_MAX}장까지라 ${left}장은 뺐습니다.` : ''}`);
-}
-// 올리기 상태 줄 — 기록은 이미 저장됐고 사진만 뒤에서 올라간다
-let addBusy = false;   // 목록의 [+ 송장]·[+ 반품서] 사진을 만드는 중
-let addNote = '';
-function renderUp() {
-    if (!$('ri-up')) return;
-    const q = queueState();
-    const parts = [];
-    if (addBusy) parts.push('사진 준비 중…');
-    if (addNote) parts.push(addNote);
-    if (q.left > q.failed) parts.push(`사진 올리는 중… 남은 ${q.left - q.failed}장 — 다 올라갈 때까지 이 화면을 닫지 마세요(다음 건은 계속해도 됩니다).`);
-    if (q.failed) parts.push(`사진 ${q.failed}장을 아직 못 올렸습니다 — 기록은 저장됐습니다. 연결되면 저절로 다시 올립니다.`);
-    $('ri-up-text').textContent = parts.join(' ');
-    $('ri-up').classList.toggle('warn', !!(q.failed || addNote));
-    $('ri-up-retry').hidden = !q.failed;
-    $('ri-up').hidden = !parts.length;
-    renderLost(q.lost);
-}
-/** 더는 올릴 수 없는 사진 — 어느 건인지 적고 사람이 ✕ 로 닫을 때까지 남긴다 */
-function renderLost(lost) {
-    if (!$('ri-lost')) return;
-    const by = new Map();
-    for (const w of lost) { const k = w ? `${w.box} 박스 ${fmtWaybill(w.wb)}` : '알 수 없는 건'; by.set(k, (by.get(k) || 0) + 1); }
-    $('ri-lost-text').textContent = lost.length ? `사진 ${lost.length}장은 올리지 못했습니다(${[...by].map(([k, n]) => `${k} ${n}장`).join(' · ')}) — 건이 지워졌거나, ${EDIT_HOURS}시간이 지났거나, 이미 ${PHOTO_MAX}장입니다.` : '';
-    $('ri-lost').hidden = !lost.length;
-}
-onQueue((done) => {
-    if (done && view) {   // 지난 날짜 목록은 구독이 아니라 — 방금 올라간 이름을 직접 더한다
-        const r = view.rows.find(x => x.id === done.id);
-        if (r) r.photos = photosOf([...r.photos, done.name]);
-    }
-    renderUp();
-    renderList();
-    emitState();
-});
-// 목록의 [+ 송장]·[+ 반품서] — 사진을 잃은 건에 다시 찍어 붙이기(글자 인식 없음). 누른 건의 id 를 들고 있다가 그 건에만 붙인다
-let addTo = null;   // { id, kind, uid, where }
-function onAddPhoto(id, kind) {
-    if (!editOk('dash.defectEdit') || !$('ri-add-file')) return;
-    const r = listRows().find(o => o.id === id);
-    addNote = ocrBusy || addBusy ? '사진을 읽는 중입니다 — 끝나면 다시 눌러 주세요.'
-        : !r || !PHOTO_KINDS[kind] || !photoAddable(r, Date.now(), pendingOf(id).length) ? `이 건에는 사진을 더 붙일 수 없습니다(처음 저장 뒤 ${EDIT_HOURS}시간까지, ${PHOTO_MAX}장까지).` : '';
-    renderUp();
-    if (addNote) return;
-    addTo = { id, kind, uid: uidNow(), where: { box: r.box, wb: r.wb } };
-    $('ri-add-file').value = '';
-    $('ri-add-file').click();
-}
-async function addPhoto(file) {
-    const to = addTo;
-    addTo = null;
-    if (!to || !file || addBusy) return;
-    addBusy = true;
-    renderUp();
-    let src = null, shot = null;
-    try {
-        src = await photoSource(file);
-        file = null;
-        shot = await makeShot(src, to.kind);
-    } catch (e) { console.warn('[교환반품 입고] 붙일 사진 만들기 실패:', e && e.message); }
-    finally {
-        releaseCanvas(src);
-        src = null;
-        $('ri-add-file').value = '';
-        addBusy = false;
-    }
-    if (to.uid !== uidNow()) { renderUp(); return; }   // 그 사이 로그아웃·계정 바뀜
-    addNote = shot ? '' : '사진을 만들지 못했습니다 — 다시 찍어 주세요.';
-    if (shot) enqueue(to.id, [shot], to.where); else renderUp();
-}
-/** 로그아웃·계정 바뀜 — 대기열·받아 둔 그림·크게 보기·지난 날짜 목록을 비운다(저장 전 사진은 resetParcel) */
-function dropPhotos() {
-    addTo = null;
-    addNote = '';
-    view = null;
-    viewSeq++;
-    closeBig();
-    clearThumbs();
-    clearQueue();   // 끝에 — 화면(상태 줄·목록)을 다시 그린다
+    if (had) showResult('bad', '이미 기록된 송장이라 새 건으로 비웠습니다 — 찍어 둔 상품은 저장하지 않았습니다.');
 }
 
 // ───────── 라벨 찍기(폰 안 글자 인식) ─────────
@@ -573,7 +514,7 @@ async function readInkLines(src, area, angle, mySeq, say, onProg, dh, { verify =
 // 라벨 읽기가 끝나면 원본에서 라벨 영역만(원본 해상도, 회전 없이) 새 canvas 로 옮겨 화면에 둔다 — 원본 전체 canvas(약 30MB)는 지금처럼 바로 비운다.
 //   사람이 이름 위를 누르면 그 둘레(라벨 폭 ±25%, 줄 높이 ×5)를 크게 잘라 psm 6 + 낱말 자리로 읽고, 누른 높이에 가장 가까운 줄에서 이름을 고른다
 //   (손가락 오차가 줄 하나보다 커서 한 줄 읽기(psm 7)는 엉뚱한 줄을 읽기 쉽다 — 12/14 계획 점검).
-//   이 누르기용 그림은 화면에만 — 저장·전송하지 않는다(이 파일에서는 그림을 파일·주소로 바꾸지 않는다. 건과 함께 저장하는 사진은 js/return-photos.js 가 따로 만든다). [사진 닫기]·[새 건]·저장·[수정]·다른 사진·화면 숨김·3분이면 비운다([불량] 칸으로 바꿔도 그대로 — 돌아와 이어서).
+//   이 누르기용 그림은 화면에만 — 저장·전송하지 않는다(이 파일에서는 그림을 파일·주소로 바꾸지 않는다). [사진 닫기]·[새 건]·저장·[수정]·다른 사진·화면 숨김·3분이면 비운다([불량] 칸으로 바꿔도 그대로 — 돌아와 이어서).
 const PEEK_MS = 3 * 60 * 1000;
 const PEEK_X = 0.25;    // 누른 자리 좌우로 라벨 폭의 몇
 const PEEK_LINES = 5;   // 위아래로 줄 높이 몇 개만큼
@@ -704,7 +645,9 @@ async function onPeekTap(e) {
     }
     if (mySeq !== parcelSeq || peek !== pk) return;   // 읽는 사이 [새 건]·[수정]·다른 사진 — 버린다
     if (name) {
+        cur.senderSrc = 'hand'; cur.handWb = curWb();   // 사람이 고른 자리 — 목록이 덮지 않는다
         $('ri-sender').value = normSender(name);   // 글자 인식 값 — 붙은 두 글자(가리지 않은 실명)는 가* (사람이 친 두 글자만 typedSender)
+        renderCarrierMsg();
         emitState();
         setPeekMsg('이름 읽음 — 라벨과 같은지 확인하세요. 다르면 다른 자리를 누르거나 직접 고쳐 주세요.');
         buzz();
@@ -735,7 +678,6 @@ async function readLabel(file) {
         dh.push(`사진 ${src.width}x${src.height}`);
         file = null;
         $('ri-file').value = '';   // 사진은 canvas 로 옮긴 뒤 바로 놓는다
-        await keepShot(src, 'l', mySeq, dh);   // 저장할 사진은 읽기 전에 — 못 읽어도 남는다(2026-12-16)
         const onProg = (m) => {
             if (mySeq === parcelSeq && m && typeof m.progress === 'number' && /load|init/i.test(m.status || '')) say(`글자 인식 도구 받는 중(처음 한 번)… ${Math.round(m.progress * 100)}%`);
         };
@@ -882,8 +824,11 @@ async function readLabel(file) {
     if (!failed) { const pk0 = pickWaybill(wbs); dh.push(`결과: 송장 ${pk0.auto ? (pk0.auto.guess ? '짐작 자동' : '자동') : (pk0.list.length ? `후보 ${pk0.list.length}개` : '없음')} · 이름 ${sender ? `읽음(${nameFrom || '?'})` : '없음'}`); }
     showDiag('label', dh, mySeq !== parcelSeq);
     if (mySeq !== parcelSeq) return;   // 인식하는 사이 [새 건]·[수정] — 다른 건에 끼우지 않고 버린다
-    if (sender && !$('ri-sender').value.trim()) { $('ri-sender').value = normSender(sender); emitState(); }
-    cur.swapAll = false;   // 송장 사진은 방금 찍은 것
+    if (sender) {   // 칸이 비었거나 앞 사진에서 읽은 이름이면 새로 읽은 이름으로(사람이 넣은 것·목록 이름은 그대로 — 번호가 들어가면 다시 본다)
+        cur.ocrSender = normSender(sender);
+        cur.ocrOld = '';
+        if (cur.senderSrc === 'ocr' || !$('ri-sender').value.trim()) { $('ri-sender').value = cur.ocrSender; cur.senderSrc = 'ocr'; emitState(); }
+    } else cur.ocrOld = curWb();
     cur.wbAsk = true;   // 아래에서 번호를 넣으면 풀린다 — 못 읽었으면 다음에 직접 넣는 번호가 이 라벨 번호다
     if (failed) return;
     // 원운송장번호가 하나 읽혔을 때만 칸에 넣는다. 메인 송장번호만 읽혔으면 1개라도 넣지 않고 단추로(사람이 라벨과 맞춰 누름)
@@ -920,7 +865,7 @@ function lookupCode(code) {
     const o = p && Array.isArray(p.o) ? p.o.find(x => x && x[0] === code) : null;
     return o ? { n: p.name || '', o: o[1] || '' } : null;
 }
-function setOcrButtons(dis) { $('ri-shot').disabled = dis; $('ri-slip').disabled = dis; renderSave(); renderDup(); }   // 읽는 동안 저장도 막는다
+function setOcrButtons(dis) { $('ri-shot').disabled = dis; $('ri-slip').disabled = dis; renderSave(); }   // 읽는 동안 저장도 막는다
 function onSlip() {
     if (!editOk('dash.defectEdit') || ocrBusy || cur.editing) return;
     $('ri-slip-file').value = '';
@@ -933,6 +878,7 @@ async function readSlip(file) {
     if (dupWb) { cur.lastWb = dupWb; cur.wbAsk = true; }   // 방금 그 송장의 반품서일 수도 있다 — 다음에 다른 번호가 오면(라벨이든 손 입력이든) 확인 안내
     dropPeek();
     ocrBusy = true;
+    cur.slipRead = true;
     const mySeq = parcelSeq;
     setOcrButtons(true);
     setSlipMsg(ocrReady('kor+eng') ? '반품서 읽는 중…' : '글자 인식 도구를 처음 한 번 받습니다(약 9MB, 이 기기에 저장 — 다음부터는 빠름)…');
@@ -944,7 +890,6 @@ async function readSlip(file) {
         dh.push(`사진 ${src.width}x${src.height}`);
         file = null;
         $('ri-slip-file').value = '';
-        await keepShot(src, 's', mySeq, dh);   // 상품 DB 보다 먼저 — DB 를 못 읽어도 사진은 남는다(2026-12-16)
         try { await ensureCatalog(); } catch (e) { failed = 'catalog'; throw e; }
         dh.push(`상품 DB: 상품 ${PS.products.size} · 옵션코드 ${PS.owner ? PS.owner.size : 0}`);
         const onProg = (m) => {
@@ -976,7 +921,9 @@ async function readSlip(file) {
     if (res) dh.push(`결과: 상품 DB 맞음 ${res.found}줄(상품 ${res.items.length}개) · 코드 모양인데 못 맞춤 ${res.unread}줄 · 코드 모양 전체 ${(res.rows || []).length}`);
     showDiag('slip', dh, mySeq !== parcelSeq);
     if (mySeq !== parcelSeq) return;   // 읽는 사이 [새 건]·[수정] — 다른 건에 끼우지 않는다
+    noteSlip(res ? res.items.map(it => it.c) : []);
     if (failed) {
+        renderSwap();
         setSlipMsg(failed === 'catalog' ? '상품 DB 를 읽지 못해 반품서 줄을 맞출 수 없습니다 — 바코드로 찍거나 검색해 주세요.'
             : (isOnline() ? '반품서를 읽지 못했습니다 — 다시 찍거나 바코드로 찍어 주세요.'
                 : '연결 필요 — 글자 인식 도구를 처음 받을 때는 인터넷이 필요합니다. 바코드로 찍어도 됩니다.'));
@@ -1090,6 +1037,7 @@ function renderItems() {
         <button type="button" class="d-btn" data-inc="${i}" aria-label="1개 더하기">+</button>
         <button type="button" class="d-btn" data-del="${i}" aria-label="이 줄 빼기">✕</button>
     </li>`).join('') : `<li class="ri-empty">반품서를 찍거나, 상품 바코드를 찍거나 검색해서 넣어 주세요(${ITEMS_MAX}줄까지).</li>`;
+    renderSwap();   // 줄을 빼면 안내도 줄어든다
     renderSave();
 }
 
@@ -1112,10 +1060,10 @@ function renderSave() {
     $('ri-offline').hidden = isOnline();
     emitState();
 }
-/** 모드 단추(교환반품 스캔)에 '작성 중'·'읽는 중'·'사진 올리는 중' 알리기 — 참거짓만(송장·이름은 넣지 않는다) */
+/** 모드 단추(교환반품 스캔)에 '작성 중'·'읽는 중' 알리기 — 참거짓만(송장·이름은 넣지 않는다) */
 function emitState() {
-    const dirty = !!(cur.editing || cur.items.length || cur.shots.length || $('ri-wb').value.trim() || $('ri-sender').value.trim());
-    try { window.dispatchEvent(new CustomEvent('return-scan:state', { detail: { dirty, busy: !!(ocrBusy || saving), up: queueState().left > 0 } })); } catch (_) { /* 표시만 */ }
+    const dirty = !!(cur.editing || cur.items.length || $('ri-wb').value.trim() || $('ri-sender').value.trim());
+    try { window.dispatchEvent(new CustomEvent('return-scan:state', { detail: { dirty, busy: !!(ocrBusy || saving) } })); } catch (_) { /* 표시만 */ }
 }
 async function save() {
     if (saving || ocrBusy || !editOk('dash.defectEdit')) return;
@@ -1130,14 +1078,14 @@ async function save() {
         }
         if (saving || ocrBusy || cur.editing || curBox() !== box0) return;   // 묻는 사이 바뀜 — 다시 누르게
     }
-    // 앞 건 사진이 이 건에 붙기 전에 한 번 묻는다 — '송장번호가 바뀌었습니다' 안내를 그냥 지나쳤거나, 마지막 라벨에서 번호를 못 읽었는데 칸에 앞 번호가 남아 있음
-    const swapped = editing ? '' : swapWhat();
-    if (swapped || (!editing && cur.wbAsk && cur.shots.some(s => s.kind === 'l'))) {
-        const seq = parcelSeq, shots0 = cur.shots, wb0 = curWb(), uid0 = uidNow();
-        const yes = await showConfirm(swapped ? `송장번호가 바뀌었습니다(지금 ${fmtWaybill(wb0)}) — ${swapped}이 이 송장 것이 맞습니까?`
+    // 앞 건 상품이 이 건에 섞이기 전에 한 번 묻는다 — '송장번호가 바뀌었습니다' 안내를 그냥 지나쳤거나, 마지막 라벨에서 번호를 못 읽었는데 칸에 앞 번호가 남아 있음
+    const swapped = editing ? 0 : swapCount();
+    if (swapped || (!editing && cur.wbAsk)) {
+        const seq = parcelSeq, items0 = cur.items, wb0 = curWb(), uid0 = uidNow();
+        const yes = await showConfirm(swapped ? `송장번호가 바뀌었습니다(지금 ${fmtWaybill(wb0)}) — 반품서에서 읽은 상품 ${swapped}줄이 이 송장 것이 맞습니까?`
             : `마지막에 찍은 라벨에서 송장번호를 못 읽었습니다 — 그 라벨의 번호가 ${fmtWaybill(wb0)} 이 맞습니까?`, { title: '이 건 저장', okText: '맞음 — 저장' });
         if (!yes) return;
-        if (seq !== parcelSeq || cur.shots !== shots0 || curWb() !== wb0 || uid0 !== uidNow() || saving || ocrBusy) {
+        if (seq !== parcelSeq || cur.items !== items0 || curWb() !== wb0 || uid0 !== uidNow() || saving || ocrBusy) {
             showResult('bad', '확인하는 사이 내용이 바뀌어 저장하지 않았습니다 — 다시 눌러 주세요.');
             return;
         }
@@ -1155,10 +1103,8 @@ async function save() {
     if (!editing && x.date !== watchDate) startWatch();   // 자정을 넘김 — 새 날짜로 구독
     const ref = doc(db, COL, editing ? editing.id : parcelIdOf(d.wb));
     const what = `${esc(d.box)} 박스 · ${esc(fmtWaybill(d.wb))} · ${d.nItems}줄 ${d.qty}개`;
-    const shots = editing ? [] : cur.shots, uid = uidNow();   // 지금 누른 건의 사진 — 저장하는 사이 화면이 바뀌어도 이것만 이 문서에 붙인다
     saving = true;
     renderSave();
-    renderDup();
     try {
         const r = await withTimeout(runTransaction(db, async (tx) => {
             const s = await tx.get(ref);
@@ -1185,7 +1131,6 @@ async function save() {
         showResult('ok', `<b>${editing ? '고쳤습니다' : '저장됨'}</b> — ${what}`);
         speak(editing ? '수정 저장' : `저장. ${d.qty}개`);
         buzz([40, 60, 40]);
-        if (uid && uid === uidNow()) enqueue(ref.id, shots, { box: d.box, wb: d.wb });   // 문서 id 로 대기열에 — 올라가기를 기다리지 않고 다음 건
         resetKeepScan({ keepResult: true });
     } catch (e) {
         console.warn('[교환반품 입고] 저장 실패:', e && (e.code || e.message));
@@ -1195,8 +1140,8 @@ async function save() {
         if (scanWhileSaving && $('ri-search').value.trim()) setFindMsg(SAVED_PENDING);   // 저장이 안 됐어도 같은 안내(칸 글자 그대로)
         else if (missedWhileSaving) setFindMsg(SAVED_MISSED);
         scanWhileSaving = missedWhileSaving = false;
+        applyCarrier();   // 저장하는 사이 번호를 바꿨거나 목록이 온 경우
         renderSave();
-        renderDup();
     }
 }
 /** 저장 뒤 비우기 — 저장하는 사이 상품 칸에 찍은 글자는 지킨다(안내는 save 의 finally). 자동으로 다시 찾지 않는다(두 번 넣지 않게) */
@@ -1207,8 +1152,6 @@ function resetKeepScan(opts) {
 }
 function resetParcel({ keepResult = false } = {}) {
     dropPeek();
-    dropShotUrls(cur.shots);
-    shotsNote = '';
     cur = newParcel();
     dupSeq++;
     parcelSeq++;
@@ -1232,7 +1175,8 @@ function resetParcel({ keepResult = false } = {}) {
     markDiagOld();
     if (!keepResult) showResult('', '');
     renderWbCands();
-    renderShots();   // renderDup 도 여기서
+    renderCarrierMsg();
+    renderDup();
     renderItems();
 }
 function startEdit(id) {
@@ -1245,6 +1189,7 @@ function startEdit(id) {
     $('ri-wb').value = fmtWaybill(r.wb);
     $('ri-wb').readOnly = true;
     $('ri-sender').value = r.sender;
+    renderCarrierMsg();
     $('ri-edit-tag').textContent = `${r.box} 박스 건 수정 중`;
     $('ri-edit-tag').hidden = false;
     $('ri-shot').hidden = true;
@@ -1258,11 +1203,10 @@ async function removeParcel(id) {
     const r = rows.find(o => o.id === id);
     if (!r) return;
     const nBad = r.items.filter(it => it.g === 'd').length;
-    const yes = await showConfirm(`${r.box} 박스 · ${fmtWaybill(r.wb)} 건을 지울까요?${r.photos.length ? ` 사진 ${r.photos.length}장도 같이 지웁니다.` : ''}${nBad ? ` 불량 ${nBad}줄도 지웁니다(교환반품 이력에서 빠짐).` : ''} 되돌릴 수 없습니다.`, { title: '건 지우기', okText: '지우기', danger: true });
+    const yes = await showConfirm(`${r.box} 박스 · ${fmtWaybill(r.wb)} 건을 지울까요?${nBad ? ` 불량 ${nBad}줄도 지웁니다(교환반품 이력에서 빠짐).` : ''} 되돌릴 수 없습니다.`, { title: '건 지우기', okText: '지우기', danger: true });
     if (!yes) return;
-    const { step, gone, err } = await deleteParcel(db, r);   // 사진 → 문서 → 그 사이 올라온 사진(js/return-parcel-delete.js)
-    if (step) showResult('bad', step === 'changed' ? '그 사이 새로 저장된 건이라 지우지 않았습니다 — 목록을 다시 확인해 주세요.' : step === 'photo' ? '사진을 지우지 못해 건을 그대로 두었습니다 — 연결을 확인한 뒤 다시 눌러 주세요.'
-        : step === 'doc' ? (gone ? '사진은 지웠고 기록은 남았습니다 — 다시 지워 주세요.' : esc(errText(err))) : `${esc(r.box)} 박스 건은 지웠습니다. 다만 그 사이 올라온 사진이 남았는지 확인하지 못했습니다.`);
+    const { step, err } = await deleteParcel(db, r);
+    if (step) showResult('bad', step === 'changed' ? '그 사이 새로 저장된 건이라 지우지 않았습니다 — 목록을 다시 확인해 주세요.' : esc(delErrText(err)));
 }
 
 // ───────── 오늘 목록(날짜 칸으로 지난 날짜) ─────────
@@ -1301,7 +1245,6 @@ async function setViewDate(date) {
     renderList();
 }
 // 오늘 기록 접기(2026-12-21 사용자 요청) — 화면을 열 때마다 접힘(기기에 기억하지 않음). 접혀 있어도 합계 한 줄(ri-sum)은 보인다.
-//   접힌 동안 목록 안 작은 사진은 화면에 안 보이므로 받지 않는다(watchThumbs). 펼칠 때 다시 그린다.
 let listOpen = false;
 function setListOpen(on) {
     listOpen = !!on;
@@ -1319,83 +1262,6 @@ function renderListHead() {
     el.max = kstDate();
     if (document.activeElement !== el) el.value = view ? view.date : kstDate();   // 날짜를 고르는 중에는 건드리지 않는다
 }
-/** 사진 칸(송장·반품서) — 작은 사진은 화면에 보일 때만 받는다(watchThumbs) */
-function photoHtml(r, edit) {
-    const wait = pendingOf(r.id);
-    return photoTiles(r, edit && photoAddable(r, Date.now(), wait.length), wait).map(t => `<div class="ri-ph"><span class="ri-ph-label">${t.label}</span>${
-        t.names.map(n => `<button type="button" class="ri-ph-btn" data-photo="${esc(n)}" data-photo-id="${esc(r.id)}" aria-label="${t.label} 사진 크게 보기"><img data-thumb alt=""></button>`).join('')}${
-        t.up ? `<span class="ri-ph-note">${t.up === 'fail' ? '아직 못 올림' : '올리는 중'}</span>` : ''}${
-        t.more ? `<button type="button" class="d-btn ri-ph-more" data-photo-add="${t.kind}" data-photo-id="${esc(r.id)}" aria-label="${t.label} 사진 더 붙이기">+</button>` : ''}${
-        t.state === 'add' ? `<button type="button" class="d-btn d-btn-sm" data-photo-add="${t.kind}" data-photo-id="${esc(r.id)}">+ ${t.label}</button>` : ''}${
-        t.state === 'none' ? '<span class="ri-ph-note">없음</span>' : ''}</div>`).join('');
-}
-// 작은 사진 — 받은 주소는 메모리에 두어 목록을 다시 그려도 새로 받지 않는다(js/return-photos.js)
-let thumbWatch = null;
-async function loadThumb(b) {
-    const img = b.querySelector('[data-thumb]');
-    try { img.src = await thumbUrl(b.dataset.photoId, b.dataset.photo); b.classList.remove('bad'); }
-    catch (e) { console.warn('[교환반품 입고] 작은 사진 받기 실패:', e && (e.code || e.message)); b.classList.add('bad'); }   // 눌러서 크게 보기는 된다
-}
-function watchThumbs() {
-    if (thumbWatch) thumbWatch.disconnect();
-    thumbWatch = null;
-    const wait = [];
-    $('ri-list').querySelectorAll('[data-photo]').forEach((b) => {
-        const u = thumbNow(b.dataset.photoId, b.dataset.photo);
-        if (u) b.querySelector('[data-thumb]').src = u; else wait.push(b);
-    });
-    if (!wait.length) return;
-    if (!('IntersectionObserver' in window)) { wait.forEach(loadThumb); return; }
-    const w = thumbWatch = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { w.unobserve(e.target); loadThumb(e.target); } }), { rootMargin: '200px 0px' });
-    wait.forEach(b => w.observe(b));
-}
-// 크게 보기 — 열 때 원본을 받고 닫을 때 주소를 해제한다. 사진을 누르면 맞춤 ↔ 원래 크기
-let bigSeq = 0, bigUrl = '', bigFrom = null;
-function closeBig() {
-    bigSeq++;
-    if (bigUrl) URL.revokeObjectURL(bigUrl);
-    bigUrl = '';
-    const box = $('ri-big');
-    if (!box || box.hidden) return;
-    $('ri-big-img').removeAttribute('src');
-    box.hidden = true;
-    if (bigFrom && bigFrom.isConnected) bigFrom.focus({ preventScroll: true });
-    bigFrom = null;
-}
-async function openBig(id, name, from) {
-    const r = listRows().find(o => o.id === id);
-    if (!r || !$('ri-big')) return;
-    closeBig();
-    const seq = ++bigSeq;
-    const img = $('ri-big-img'), msg = $('ri-big-msg');
-    bigFrom = from;
-    $('ri-big-title').textContent = `${PHOTO_KINDS[name[0]] || ''} 사진 · ${r.box} 박스`;
-    $('ri-big-body').classList.remove('is-full');
-    img.hidden = true;
-    msg.textContent = '사진 받는 중…';
-    msg.hidden = false;
-    $('ri-big').hidden = false;
-    $('ri-big-close').focus({ preventScroll: true });
-    try {
-        const url = await fullUrl(id, name);
-        if (seq !== bigSeq) { URL.revokeObjectURL(url); return; }   // 그 사이 닫았거나 다른 사진
-        bigUrl = url;
-        img.src = url;
-        img.hidden = false;
-        msg.hidden = true;
-    } catch (e) {
-        console.warn('[교환반품 입고] 사진 열기 실패:', e && (e.code || e.message));
-        if (seq === bigSeq) msg.textContent = e && e.code === 'storage/unauthorized' ? '사진을 볼 권한이 없습니다.' : '사진을 열지 못했습니다 — 연결을 확인한 뒤 다시 눌러 주세요.';
-    }
-}
-function onBigTap(e) {
-    const body = $('ri-big-body'), img = $('ri-big-img');
-    const rc = img.getBoundingClientRect();
-    const fx = (e.clientX - rc.left) / Math.max(1, rc.width), fy = (e.clientY - rc.top) / Math.max(1, rc.height);
-    if (!body.classList.toggle('is-full')) return;
-    body.scrollLeft = img.offsetWidth * fx - body.clientWidth / 2;   // 누른 자리가 가운데로
-    body.scrollTop = img.offsetHeight * fy - body.clientHeight / 2;
-}
 function renderList() {
     const list = listRows();
     const t = dayTotals(list);
@@ -1411,13 +1277,11 @@ function renderList() {
                 <div class="ri-parcel-wb">${esc(fmtWaybill(r.wb))} <span class="t-2">${esc(r.sender || '-')}</span></div>
                 <div class="ri-parcel-items">${r.items.map(it => esc(itemText(it))).join(' · ')}</div>
                 <div class="ri-parcel-sub">${esc(r.by || '-')}${r.createdMs ? ' · ' + hhmm(r.createdMs) : ''}${edit && !view && r.v >= 2 ? ' · 합친 화면에서 저장(고치려면 관리자가 지우고 새로)' : ''}</div>
-                <div class="ri-phs">${photoHtml(r, edit)}</div>
             </div>
             ${edit && editableRow(r) ? `<button type="button" class="d-btn d-btn-sm" data-edit="${esc(r.id)}">수정</button>` : ''}
             ${admin && !view ? `<button type="button" class="d-btn d-btn-sm d-btn-risk" data-remove="${esc(r.id)}">지우기</button>` : ''}
         </div>`).join('')}
     </div>`).join('');
-    watchThumbs();
 }
 
 // ───────── 카메라 바코드 스캔(html5-qrcode — js/return-defect.js 와 같은 판·SRI, 누를 때 받음) ─────────
@@ -1522,18 +1386,18 @@ function wire() {
         const f = fmtWaybillTyping(pos);
         if (f !== pos) $('ri-wb').value = f;
         $('ri-wb').classList.remove('check');
-        if (cur.dup) { cur.wbAsk = true; cur.swapAll = true; }   // 이미 기록된 송장 번호를 지우고 다음 번호를 넣는 중 — 찍어 둔 사진은 앞 건 것일 수 있다
+        if (cur.dup) cur.wbAsk = true;   // 이미 기록된 송장 번호를 지우고 다음 번호를 넣는 중 — 반품서에서 읽은 상품은 앞 건 것일 수 있다
         if (cur.wbAsk && curWb()) noteSwap();
         onWbChange();
     });
     $('ri-wb').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('ri-sender').focus(); } });
     // 직접 넣은 두 글자(홍동)는 가운데 *(홍*동) — typedSender. 칸을 벗어날 때(Enter·저장 단추 누름 포함) 바로 보이게
     $('ri-sender').addEventListener('change', () => { const v = $('ri-sender').value; if (v.trim()) $('ri-sender').value = typedSender(v); });
-    $('ri-sender').addEventListener('input', emitState);
+    $('ri-sender').addEventListener('input', () => { cur.senderSrc = 'hand'; cur.handWb = curWb(); renderCarrierMsg(); emitState(); });
+    $('ri-carrier-msg')?.addEventListener('click', (e) => { if (e.target.closest('[data-carrier-orig]')) useOrig(); });
     $('ri-sender').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('ri-search').focus(); } });
     $('ri-dup').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-dup-edit]'); if (b) { startEdit(b.dataset.dupEdit); return; }
-        const p = e.target.closest('[data-dup-photo]'); if (p) attachShots(p.dataset.dupPhoto);
+        const b = e.target.closest('[data-dup-edit]'); if (b) startEdit(b.dataset.dupEdit);
     });
     $('ri-scan').addEventListener('click', () => (scanCam.wanted() ? stopScan() : startScan()));
     $('ri-search').addEventListener('keydown', (e) => {
@@ -1563,35 +1427,13 @@ function wire() {
     $('ri-reset').addEventListener('click', () => resetParcel());
     $('ri-list').addEventListener('click', (e) => {
         const ed = e.target.closest('[data-edit]'); if (ed) { startEdit(ed.dataset.edit); return; }
-        const rm = e.target.closest('[data-remove]'); if (rm) { removeParcel(rm.dataset.remove); return; }
-        const ph = e.target.closest('[data-photo]'); if (ph) { openBig(ph.dataset.photoId, ph.dataset.photo, ph); return; }
-        const pa = e.target.closest('[data-photo-add]'); if (pa) onAddPhoto(pa.dataset.photoId, pa.dataset.photoAdd);
+        const rm = e.target.closest('[data-remove]'); if (rm) removeParcel(rm.dataset.remove);
     });
-    // 사진(2026-12-16) — 옛 화면 파일이 남은 기기에는 칸이 없어 ?.
-    $('ri-shots-list')?.addEventListener('click', (e) => { const b = e.target.closest('[data-shot-del]'); if (b) setShots(cur.shots.filter((_, i) => i !== Number(b.dataset.shotDel))); });
-    $('ri-add-file')?.addEventListener('change', () => {
-        const f = $('ri-add-file').files && $('ri-add-file').files[0];
-        if (f) addPhoto(f);
-    });
-    $('ri-up-retry')?.addEventListener('click', retryAll);
-    $('ri-lost-close')?.addEventListener('click', clearLost);
-    $('ri-swap-drop')?.addEventListener('click', dropSwapSlips);
     $('ri-list-date')?.addEventListener('change', () => setViewDate($('ri-list-date').value));
     $('ri-list-today')?.addEventListener('click', () => { $('ri-list-date').value = kstDate(); setViewDate(''); });   // 날짜 칸에 커서가 있어도 오늘로
-    $('ri-big-close')?.addEventListener('click', closeBig);
-    $('ri-big-img')?.addEventListener('click', onBigTap);
     $('ri-list-fold')?.addEventListener('click', () => setListOpen(!listOpen));
     window.addEventListener('online', renderSave);
     window.addEventListener('offline', renderSave);
-    window.addEventListener('online', retryAll);   // 못 올린 사진 다시 — 화면으로 돌아왔을 때도
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) retryAll(); });
-    // 올릴 사진이 남았으면 나가기 전에 묻는다 — 화면을 닫으면 그 사진은 없어진다(기록은 저장돼 있다)
-    window.addEventListener('beforeunload', (e) => {
-        if (!queueState().left || leaveAlreadyConfirmed()) return;
-        e.preventDefault();
-        e.returnValue = '';
-    });
-    onBeforeLeave(() => !queueState().left || confirm(`사진 ${queueState().left}장이 아직 안 올라갔습니다. 지금 나가면 그 사진은 저장되지 않습니다(기록은 저장됨).\n나갈까요?`));
     window.addEventListener('pagehide', () => { dropPeek(); if (scanCam.wanted()) stopScan(); stopOcr(); stopRec(); });   // 이름 인식 세션도(다음엔 저장분에서)
     // 화면을 숨기면 남긴 라벨 사진을 비운다(아이폰은 숨은 탭이 큰 그림을 쥐고 있으면 다시 불러온다)
     document.addEventListener('visibilitychange', () => { if (document.hidden) dropPeek(); });
@@ -1600,6 +1442,8 @@ function wire() {
     $('ri-peek-open')?.addEventListener('click', openPeek);
     // 자정이 지나면 오늘 목록을 새 날짜로(1분마다 날짜만 본다 — 읽기 없음). 고치는 중인 어제 건은 그대로 저장할 수 있다(36시간)
     setInterval(() => {
+        if (carDocs.some(d => d.exp <= Date.now())) { carDocs = carDocs.filter(d => d.exp > Date.now()); indexCarrier(); }   // 10일이 지난 목록은 화면이 켜져 있어도 안 쓴다
+        if (!unCarrier && carFail && carFail !== 'permission-denied') startCarrier();
         if (!unwatch || kstDate() === watchDate) return;
         startWatch();
         renderListHead();
@@ -1622,13 +1466,15 @@ renderItems();
 onPerm(() => {
     if (!auth.currentUser) return;
     if (canView() && !unwatch) startWatch();
-    if (!canView()) { stopWatch(); rows = []; view = null; viewSeq++; closeBig(); clearThumbs(); }
+    if (!canView()) { stopWatch(); rows = []; view = null; viewSeq++; }
+    if (canEdit()) startCarrier(); else stopCarrier();
     renderPerm();
 });
 let lastUid = '';
 onAuthStateChanged(auth, async (user) => {
     const uid = user ? user.uid : '';
-    if (lastUid && lastUid !== uid) { dropPhotos(); if (uid) resetParcel(); }   // 로그아웃·다른 계정 — 앞 사람이 찍은 사진·받아 둔 그림을 남기지 않는다
+    if (lastUid !== uid) stopCarrier();
+    if (lastUid && lastUid !== uid) { view = null; viewSeq++; if (uid) resetParcel(); renderList(); }   // 로그아웃·다른 계정 — 앞 사람이 보던 지난 날짜 목록·적던 건을 남기지 않는다
     lastUid = uid;
     shellCtx(user ? { signedIn: true, uid: user.uid } : { signedIn: false });
     $('ri-loading').hidden = true;
@@ -1636,7 +1482,7 @@ onAuthStateChanged(auth, async (user) => {
         stopWatch();
         rows = [];
         resetParcel();
-        renderList();   // 가려진 목록에도 앞 사람 기록·사진을 남기지 않는다
+        renderList();   // 가려진 목록에도 앞 사람 기록을 남기지 않는다
         $('ri-gate').hidden = false;
         $('ri-main').hidden = true;
         if (scanCam.wanted()) stopScan();
@@ -1647,6 +1493,7 @@ onAuthStateChanged(auth, async (user) => {
     $('ri-gate').hidden = true;
     $('ri-main').hidden = false;
     if (canView() && !unwatch) startWatch();
+    startCarrier();
     renderPerm();
     ensureCatalog().catch(() => { /* 찾을 때 다시 시도 */ });   // 첫 스캔 전에 미리 받아 둔다
     focusStart();
@@ -1667,6 +1514,7 @@ export function leaveMode() {
 }
 /** [입고]로 돌아올 때 — 저장 단추 다시 판정(그 사이 연결·인식 끝남), PC 는 입력칸에 커서 */
 export function enterMode() {
+    startCarrier();
     renderSave();
     focusStart();
 }

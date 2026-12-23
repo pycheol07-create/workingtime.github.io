@@ -11,8 +11,8 @@
 // 색·모양은 css/dash-d.css(#quick-menu-*) — 토큰을 쓰므로 다크 모드는 html.dark 토큰을 따른다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { can } from './lib/perm.js?v=e6e152434d94-7ac181cd';
-import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=4d4526401460-5325a933';
-import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=6bc752cbb393-50f7cb12';
+import { refillAllowed, openRefillFromDash } from './refill-dash.js?v=776eedf08cf7-5325a933';
+import { locRecAllowed, openLocRecFromDash } from './locrec-dash.js?v=0dae41218ea6-50f7cb12';
 
 const BTN_ID = 'quick-menu-btn';
 const SHEET_ID = 'quick-menu-sheet';

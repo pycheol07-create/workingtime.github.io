@@ -1,12 +1,10 @@
 // === js/lib/return-intake.js — 교환반품 입고 스캔(return-intake.html, 2026-12-11 1차) 순수 함수 ===
 // 반품 박스를 열 때 건(택배 한 개)마다 라벨을 찍어 송장번호·보내는분을 읽고, 든 상품을 바코드로 찍어 한 건으로 저장한다.
 // 저장: ReturnParcels/{parcelIdOf(송장)} — 문서 이름에 송장번호를 넣지 않는다(16자리 hex). 한 건 = 송장 하나(같은 송장은 두 번 못 넣음).
-//   칸 13개(PARCEL_KEYS) + 선택 칸 photos(2026-12-16) — firestore.rules 'ReturnParcels' 의 rpShapeOk 와 같은 목록·모양(tests/return-intake.test.js · 규칙테스트.js).
+//   칸 13개(PARCEL_KEYS) + 옛 건에만 있는 photos(PARCEL_OPT_KEYS) — firestore.rules 'ReturnParcels' 의 rpShapeOk 와 같은 목록·모양(tests/return-intake.test.js · 규칙테스트.js).
 //   보내는분은 가린 이름(maskName)만, 숫자는 넣지 않는다(전화번호가 섞이지 않게 — 규칙도 숫자를 막는다). 공급처·원가 칸은 없다.
 //   expireAt(90일 뒤)는 TTL 정책용 — 콘솔에서 TTL 을 켜야 실제로 지워진다.
-// 사진(2026-12-16): photos = 다 올라간 사진의 파일 이름 목록(['l_…jpg', 's_…jpg'], 앞 글자 l 송장 · s 반품서). 파일은 Storage returnParcels/{문서 id}/ 에
-//   원본(긴 변 3200 까지)과 작은 사본(이름 끝 _t) — 이름·경로에 송장번호·보내는분을 넣지 않는다. 올리기·받기는 js/return-photos.js.
-//   파일은 저절로 지워지지 않는다 — 버킷 수명주기 규칙(returnParcels/ 90일)을 콘솔에서 켜야 실제로 지워진다(2026-12-16 현재 안 켬).
+// 사진은 글자만 읽고 저장하지 않는다(2026-12-23 — 2026-12-16 ~ 12-23 에는 송장·반품서 사진을 저장했다. 그때 건에 남은 photos 칸은 읽지 않는다).
 // 반품서(교환반품서) 사진 글자 → 상품 줄(parseSlipLines, 2026-12-11). 그 줄의 s = 'ocr'. 상품 DB 에 있는 코드만, 이름·옵션은 DB 값.
 // 입고·불량을 합쳐 쓴 때(2026-12-21 오후 ~ 12-22, 앱 2026.12.21c~12.22)의 건은 v 2 — 줄마다 g 'n'(정상)|'d'(불량) + 불량 줄은 r 사유 id · rl 사유 이름 · m 메모 · rp 수선 · cl 분류.
 //   2026-12-22 사용자 요청으로 다시 [입고]/[불량] 두 칸으로 나눴다 — 새 건은 v 1(g 없음). v 2 건은 읽기·지우기만 한다(입고 이력, 지울 때 불량 줄 defectPlan).
@@ -27,7 +25,7 @@ export const EDIT_HOURS = 36;         // 처음 저장 뒤 고칠 수 있는 시
 export const EXPIRE_DAYS = 90;        // expireAt = 처음 저장 + 90일
 export const SOURCES = Object.freeze(['scan', 'manual', 'ocr']);   // 줄을 어떻게 넣었나 — 카메라 바코드 / 입력·검색 / 반품서 글자(3차)
 export const PARCEL_KEYS = Object.freeze(['v', 'date', 'box', 'wb', 'sender', 'items', 'nItems', 'qty', 'createdAt', 'at', 'email', 'by', 'expireAt']);
-export const PARCEL_OPT_KEYS = Object.freeze(['photos']);   // 있어도 되고 없어도 되는 칸 — 만들 때는 넣지 않고 사진이 다 올라간 뒤 화면이 이름을 더한다
+export const PARCEL_OPT_KEYS = Object.freeze(['photos']);   // 옛 건(2026-12-16 ~ 12-23)에만 있는 사진 이름 칸 — 규칙이 새로 넣기·바꾸기를 막고, 화면은 읽지 않는다
 export const ITEM_KEYS = Object.freeze(['c', 'n', 'o', 'q', 's']);
 // 글자 인식 둘째 판(송장을 못 찾았을 때) — 숫자·하이픈·공백만
 export const WB_WHITELIST = '0123456789- ';
@@ -591,59 +589,7 @@ export function applySlip(items, slipItems, { keep = null } = {}) {
     return { items: list, added, replaced, kept, full };
 }
 
-// ───────── 사진(2026-12-16) ─────────
-export const PHOTO_DIR = 'returnParcels';
-export const PHOTO_MAX = 6;                          // 한 건 사진 수(규칙과 같은 값)
-export const SHOT_SLIP_MAX = 3;                      // 저장 전에 들고 있는 반품서 장수(송장은 마지막 1장)
-export const PHOTO_BYTES_MAX = 5 * 1024 * 1024;      // 파일 하나 크기(storage.rules 와 같은 값)
-export const PHOTO_NAME_RE = /^[ls]_[0-9]{13}_[a-z0-9]{8}[.]jpg$/;   // firestore.rules rpPhotosOk·storage.rules 와 같은 모양
-export const PHOTO_KINDS = Object.freeze({ l: '송장', s: '반품서' });
-
-/** 파일 이름 — '{l|s}_{13자리 시각}_{8자리 hex}.jpg'. 모양이 틀리면 Error */
-export function photoName(kind, ms, rand) {
-    const n = `${str(kind)}_${str(Math.trunc(Number(ms)))}_${str(rand)}.jpg`;
-    if (!PHOTO_NAME_RE.test(n)) throw new Error('사진 이름 모양이 이상합니다.');
-    return n;
-}
-/** 작은 사본 이름(끝에 _t) */
-export const thumbName = (name) => str(name).replace(/[.]jpg$/, '_t.jpg');
-/** 엑셀에 넣는 사본 이름(문서에는 적지 않는다) */
-export const xlsxCopyName = (name) => str(name).replace(/[.]jpg$/, '_x.jpg');
-/** Storage 경로 — 문서 id(송장 해시)와 파일 이름만 */
-export const photoPath = (id, name) => `${PHOTO_DIR}/${str(id)}/${str(name)}`;
-/** 문서의 photos 칸 → 이름 목록(모양이 틀린 것·겹친 것은 버림, 칸이 없는 옛 문서는 []) */
-export function photosOf(v) {
-    return [...new Set((Array.isArray(v) ? v : []).filter(x => typeof x === 'string' && PHOTO_NAME_RE.test(x)))].slice(0, PHOTO_MAX);
-}
-/** 찍은 사진 넣기 → { shots(송장 먼저), dropped(빠진 반품서 수) }. 송장은 바꾸고(대개 앞 사진이 흐려 다시 찍음), 반품서는 여러 쪽일 수 있어 SHOT_SLIP_MAX 장까지 */
-export function addShot(shots, shot) {
-    const list = (Array.isArray(shots) ? shots : []).filter(Boolean);
-    if (!shot || !PHOTO_KINDS[shot.kind]) return { shots: list, dropped: 0 };
-    const label = shot.kind === 'l' ? [shot] : list.filter(x => x.kind === 'l');
-    const slips = list.filter(x => x.kind === 's').concat(shot.kind === 's' ? [shot] : []);
-    const dropped = Math.max(0, slips.length - SHOT_SLIP_MAX);
-    return { shots: [...label, ...slips.slice(dropped)], dropped };
-}
-/** 사진을 더 붙일 수 있는 건인가 — 처음 저장 뒤 36시간 안 + 6장 미만(올리는 중인 장수 포함). 저장 시각을 아직 모르면 같은 날짜만 */
-export function photoAddable(row, nowMs = Date.now(), pending = 0) {
-    if (!row || !row.id) return false;
-    if (photosOf(row.photos).length + (Number(pending) || 0) >= PHOTO_MAX) return false;
-    return row.createdMs ? nowMs - row.createdMs < EDIT_HOURS * 3600000 : row.date === kstDate(nowMs);
-}
-/** 목록의 사진 칸 모양 [송장, 반품서] — { kind, label, names(다 올라간 것), up(올리는 중 ''|'up'|'fail'), state 'photo'|'up'|'add'|'none', more(사진이 있는데 더 붙일 수 있음) }
- *  pending = 아직 안 올라간 사진 [{kind, failed}](js/return-photos.js pendingOf) */
-export function photoTiles(row, canAdd = false, pending = []) {
-    const names = photosOf(row && row.photos);
-    const wait = Array.isArray(pending) ? pending : [];
-    return Object.keys(PHOTO_KINDS).map(kind => {
-        const mine = names.filter(n => n[0] === kind);
-        const w = wait.filter(x => x && x.kind === kind);
-        const up = w.length ? (w.every(x => x.failed) ? 'fail' : 'up') : '';
-        return { kind, label: PHOTO_KINDS[kind], names: mine, up, state: mine.length ? 'photo' : up ? 'up' : canAdd ? 'add' : 'none', more: !!(canAdd && mine.length && !up) };
-    });
-}
-
-/** 새 라벨의 송장번호가 이 건에 들어 있던 번호와 다르고 반품서 사진이 이미 있나 — 앞 건에서 [새 건]을 안 누른 것일 수 있다 */
+/** 새 라벨의 송장번호가 이 건에 들어 있던 번호와 다르고 반품서에서 읽은 상품 줄(slips = 줄 수)이 이미 있나 — 앞 건에서 [새 건]을 안 누른 것일 수 있다 */
 export function wbSwapped(prev, next, slips) {
     const a = normWaybill(prev), b = normWaybill(next);
     return !!(a && b && a !== b && Number(slips) > 0);
@@ -736,7 +682,6 @@ export function parcelRowOf(id, d) {
         items, nItems: items.length, qty: itemsQty(items),
         email: str(d.email), by: str(d.by),
         createdMs: tsMs(d.createdAt), atMs: tsMs(d.at),
-        photos: photosOf(d.photos),
     };
 }
 /** 고칠 수 있는 줄인가 — 같은 한국 날짜 + 처음 저장 뒤 36시간 안(저장 시각을 아직 모르면 같은 날짜만) */
@@ -777,63 +722,4 @@ export function itemText(it) {
     const name = str(it && it.n) || str(it && it.c);
     const o = str(it && it.o);
     return `${name}${o ? ` [${o}]` : ''} ×${Number(it && it.q) || 0}`;
-}
-
-// 엑셀 사진 칸(2026-12-16) — 표·사진 자리는 js/lib/return-intake-stats.js periodSheet(2026-12-22 데이터 관리 입고 이력으로 옮김). 보이는 크기는 200x150 안(늘리면 1200 사본이라 글자가 읽힌다)
-export const PIC_MAX_W = 200, PIC_MAX_H = 150, PIC_PAD = 4;   // px
-export const PIC_COL_WIDTH = 30;                              // 사진 열 폭(글자 수) ≈ 215px
-export const PIC_FAIL_TEXT = '사진 못 받음';
-/** 비율 그대로 칸 안에 들어가는 크기(px) — 작은 그림은 키우지 않는다 */
-export function fitPic(w, h, maxW = PIC_MAX_W, maxH = PIC_MAX_H) {
-    const k = Math.min(1, maxW / w, maxH / h);
-    return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
-}
-/** 받은 그림 크기(sizes[i] = {w,h} 또는 null = 못 받음) → { images: [{ i, row, col, w, h }], fails: [{ row, col }], heights: [[row, 높이 pt]] } */
-export function placePhotos(pics, sizes) {
-    const images = [], fails = [], px = new Map();
-    pics.forEach((p, i) => {
-        const s = sizes[i];
-        if (!s || !(s.w > 0) || !(s.h > 0)) { fails.push({ row: p.row, col: p.col }); return; }
-        const f = fitPic(s.w, s.h);
-        images.push({ i, row: p.row, col: p.col, ...f });
-        px.set(p.row, Math.max(px.get(p.row) || 0, f.h));
-    });
-    return { images, fails, heights: [...px].map(([row, h]) => [row, (h + PIC_PAD * 2) * 0.75]) };
-}
-export const PIC_LANES = 4;        // 사진을 동시에 받는 수
-export const PIC_STOP_AFTER = 4;   // 연달아 이만큼 실패하면 나머지는 받지 않는다(끊긴 연결에서 끝없이 기다리지 않게)
-/**
- * 여러 장 받기 → { out: [값 | null(못 받음)], stopped(연달아 실패해 그만둠) } — list 순서 그대로, 한 장이 안 돼도 계속.
- * get(x) 실패 중 skipErr(e) 가 참인 것(없는 파일)은 연달아 실패로 세지 않는다. alive() 가 거짓이면 그만둔다(로그아웃).
- */
-export async function fetchAll(list, get, { lanes = PIC_LANES, stopAfter = PIC_STOP_AFTER, skipErr = () => false, alive = () => true, onProg = () => {} } = {}) {
-    const out = list.map(() => null);
-    let next = 0, done = 0, streak = 0, stopped = false;
-    const lane = async () => {
-        while (next < list.length && !stopped && alive()) {
-            const i = next++;
-            try { out[i] = await get(list[i]); streak = 0; }
-            catch (e) { if (!skipErr(e) && ++streak >= stopAfter) stopped = true; }
-            onProg(++done);
-        }
-    };
-    await Promise.all(Array.from({ length: lanes }, lane));
-    return { out, stopped: stopped && next < list.length };
-}
-/** JPEG 바이트 → { w, h }(JPEG 이 아니거나 크기를 못 찾으면 null) */
-export function jpegSize(bytes) {
-    const b = bytes;
-    if (!b || b.length < 4 || b[0] !== 0xFF || b[1] !== 0xD8) return null;
-    for (let i = 2; i + 8 < b.length;) {
-        if (b[i] !== 0xFF) return null;
-        const m = b[i + 1];
-        if (m === 0xFF) { i++; continue; }   // 채움 바이트
-        if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) {
-            const h = b[i + 5] * 256 + b[i + 6], w = b[i + 7] * 256 + b[i + 8];
-            return w && h ? { w, h } : null;
-        }
-        if (m === 0xDA || m === 0xD9) return null;
-        i += 2 + b[i + 2] * 256 + b[i + 3];
-    }
-    return null;
 }
