@@ -8,8 +8,8 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { histCan, histEditOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 import { fmtWaybill, kstDate } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
-import { MAX_FILE, KEEP_DAYS, DONE, findCols, readRows, union, missing } from './lib/return-carrier.js?v=38073fdd6c0b-4ff8e046';
-import { readCarrier, saveCarrier, sweepExpired, receivedOf, fillParcels } from './return-carrier-store.js?v=23f1c31967b9-a577d6ca';
+import { MAX_FILE, KEEP_DAYS, DONE, readBook, union, missing } from './lib/return-carrier.js?v=1c839c7b48a8-eb415d81';
+import { readCarrier, saveCarrier, sweepExpired, receivedOf, fillParcels } from './return-carrier-store.js?v=7ee929bd7ebd-a577d6ca';
 
 const LIST_MAX = 500;
 const canView = () => histCan('dash.defect') || histCan('dash.defectEdit');
@@ -97,18 +97,8 @@ async function parse(file) {
     const XLSX = window.XLSX;   // history.html 이 싣는 SheetJS
     if (!XLSX) return { ok: false, text: '엑셀 도구를 불러오지 못했습니다. 새로고침한 뒤 다시 올려 주세요.' };
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellFormula: false, cellHTML: false, cellStyles: false });
-    let miss1 = null;
-    for (const name of wb.SheetNames) {
-        const ws = wb.Sheets[name];
-        if (!ws || !ws['!ref']) continue;
-        const g = XLSX.utils.decode_range(ws['!ref']);
-        const range = { r0: g.s.r, r1: g.e.r, c0: g.s.c, c1: g.e.c };
-        const cell = (r, c) => { const x = ws[XLSX.utils.encode_cell({ r, c })]; return x ? (x.t === 'n' ? String(x.v) : x.v) : ''; };
-        const cols = findCols(cell, range, ws['!merges'] || []);
-        if (!cols.ok) { if (!miss1 || cols.missing.length < miss1.length) miss1 = cols.missing; continue; }
-        return readRows(cell, range, cols);
-    }
-    return { ok: false, text: miss1 ? `「${miss1.join('」·「')}」 열을 찾지 못했습니다. 택배사 반품 상세 파일이 맞는지 확인해 주세요.` : WHY.empty };
+    const got = readBook(XLSX, wb);
+    return got.why === 'head' ? { ok: false, text: `「${got.missing.join('」·「')}」 열을 찾지 못했습니다. 택배사 반품 상세 파일이 맞는지 확인해 주세요.` } : got;
 }
 async function upload(file) {
     if (busy || !file || !histEditOk('dash.defectEdit')) return;

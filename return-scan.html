@@ -14,7 +14,7 @@
          권한 dash.defect(보기·받기) · dash.defectEdit(기록) — 두 모드 같은 기능. -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/return-intake.css?v=c8fcabc453d0-905fc2ed">
+    <link rel="stylesheet" href="css/return-intake.css?v=f06faac6ba28-4fc44741">
     <link rel="stylesheet" href="css/return-defect.css?v=ec3a6b668542-5225ad34">
     <link rel="stylesheet" href="css/return-scan.css?v=99b8943acba6-a7a78434">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
@@ -57,6 +57,17 @@
                 </div>
                 <p id="ri-head-msg" class="ri-small t-2"></p>
             </section>
+
+            <!-- 휴대폰 단계 화면(2026-12-23 사용자 요청) — #ri-main[data-view]: start(박스번호·스캔 시작) → scan(카메라) ↔ #ri-check(결과 확인) · form(아래 전체 입력 — PC·직접 입력) -->
+            <div id="ri-start" class="ri-start">
+                <button type="button" id="ri-start-btn" class="d-btn d-btn-primary ri-start-btn">스캔 시작</button>
+                <button type="button" id="ri-to-form" class="ri-link">직접 입력 · 오늘 기록 보기</button>
+            </div>
+            <div id="ri-step" class="ri-step">
+                <div id="ri-step-title" class="ri-step-title"></div>
+                <div id="ri-step-sub" class="ri-small t-2"></div>
+            </div>
+            <button type="button" id="ri-to-scan" class="d-btn ri-to-scan">스캔 화면으로</button>
 
             <!-- 한 건(택배 하나) -->
             <section id="ri-parcel" class="d-card ri-pad" aria-labelledby="ri-parcel-title">
@@ -106,6 +117,13 @@
                 <p id="ri-save-msg" class="ri-small t-2"></p>
             </section>
 
+            <div id="ri-step-acts" class="ri-step-acts">
+                <button type="button" id="ri-step-items" class="d-btn d-btn-primary" hidden></button>
+                <button type="button" id="ri-step-redo" class="d-btn">운송장 다시</button>
+                <button type="button" id="ri-step-form" class="d-btn">직접 입력</button>
+                <button type="button" id="ri-step-end" class="d-btn">끝내기</button>
+            </div>
+
             <div id="ri-result" class="ri-result" role="status" aria-live="polite" hidden></div>
 
             <!-- 오늘 기록 — 같은 날짜 실시간(다른 사람 기록 포함), 박스별. 날짜를 고르면 지난 기록(한 번 읽기).
@@ -124,6 +142,12 @@
             </section>
 
         </main>
+
+        <!-- 스캔 결과 확인 — 화면 전체를 덮는다(카메라는 뒤에서 켜진 채, 읽은 것은 받지 않음). 내용은 js/return-intake.js renderCheck -->
+        <div id="ri-check" class="ri-check" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="ri-check-title" hidden>
+            <div id="ri-check-body" class="ri-check-body"></div>
+            <div id="ri-check-acts" class="ri-check-acts"></div>
+        </div>
     </div>
 
     <!-- 불량(옛 return-defect.html 본문) -->
@@ -231,7 +255,7 @@
 
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/return-scan.js?v=2eeafb806243-032b051e"></script>
+    <script type="module" src="js/return-scan.js?v=36d74c94ae81-032b051e"></script>
     <script type="module" src="js/page-gate.js?v=4be42d344091-61542127" data-perm-page="dash.defect"></script>
     <script type="module" src="js/app-shell.js?v=d4cc1d105a19-ea848efb"></script>
 </body>

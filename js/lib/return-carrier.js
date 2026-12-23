@@ -89,6 +89,26 @@ export function readRows(cell, range, cols) {
     return { ok: true, rows, skipped, noName };
 }
 
+/**
+ * 통합문서 → 네 칸. 머리글이 맞는 첫 시트만 읽는다. 쓰는 곳: 올리기 카드(js/ui-return-carrier.js)·매일 자동 받기(앱\택배사반품자동화\목록실행.mjs — 배포 전이라도 이 파일을 바로 쓴다).
+ * @param {object} XLSX  SheetJS · wb XLSX.read 결과
+ * @returns readRows 결과 | {ok:false, why:'head', missing:string[]}(열을 못 찾음 — 가장 가까운 시트 기준) | {ok:false, why:'empty'}(내용 있는 시트가 없음)
+ */
+export function readBook(XLSX, wb) {
+    let miss = null;
+    for (const name of wb.SheetNames) {
+        const ws = wb.Sheets[name];
+        if (!ws || !ws['!ref']) continue;
+        const g = XLSX.utils.decode_range(ws['!ref']);
+        const range = { r0: g.s.r, r1: g.e.r, c0: g.s.c, c1: g.e.c };
+        const cell = (r, c) => { const x = ws[XLSX.utils.encode_cell({ r, c })]; return x ? (x.t === 'n' ? String(x.v) : x.v) : ''; };
+        const cols = findCols(cell, range, ws['!merges'] || []);
+        if (cols.ok) return readRows(cell, range, cols);
+        if (!miss || cols.missing.length < miss.length) miss = cols.missing;
+    }
+    return miss ? { ok: false, why: 'head', missing: miss } : { ok: false, why: 'empty' };
+}
+
 // ───────── 저장 모양 ─────────
 const keyOf = (x) => (x.r ? x.r : 'o:' + x.o);
 export const encode = (rows) => rows.map(x => `${x.o}|${x.r}|${x.s}|${x.t}`).join(';');

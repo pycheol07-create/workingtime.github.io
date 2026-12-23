@@ -12,7 +12,7 @@
 import { MODES, MODE_KEY, modeFrom, searchWithMode, pageTitle, intakeBadge, isMode, failKind, failText, reloadAsk } from './lib/return-scan.js?v=2406731ce249-a458d6d6';
 
 const LOADERS = {
-    intake: () => import('./return-intake.js?v=36d2a786c5d1-37b9b18c'),
+    intake: () => import('./return-intake.js?v=7575213a9996-5ec42214'),
     defect: () => import('./return-defect.js?v=b7fc7a125326-89d75cef'),
 };
 const $ = (id) => document.getElementById(id);

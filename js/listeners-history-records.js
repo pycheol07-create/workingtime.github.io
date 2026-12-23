@@ -9,7 +9,7 @@ import {
     deleteHistoryWorkRecord,
     addHistoryWorkRecord
 } from './history-data-manager.js?v=470fa4b1c054-a2851752';
-import { renderHistoryDetail } from './app-history-logic.js?v=ea0aaba47e87-ef63fd43';
+import { renderHistoryDetail } from './app-history-logic.js?v=e57a45cd564c-ef63fd43';
 import { renderHistoryRecordsTable, openHistoryRecordManager, countDirtyRecordRows, isRecordRowDirty } from './history-record-table.js?v=c0ade57cafa4-96740f43';
 import { generateId } from './app-data.js?v=f41d65f1efc2-c4996a74';
 import { checkStartAfterClockIn, clampStartToClockIn } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
