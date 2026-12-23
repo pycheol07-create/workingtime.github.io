@@ -6,7 +6,7 @@ import { waitForPendingWrites } from "https://www.gstatic.com/firebasejs/10.12.2
 import { initializeFirebase, loadAppConfig, loadLeaveSchedule, loadPrivateConfig, applyPrivateConfig } from './config.js?v=f37aaf429f84-7da08469';
 import { displayCurrentDate, showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { renderDashboardLayout, renderRealtimeStatus, renderCompletedWorkLog, updateSummary, renderTaskAnalysis, renderTaskSelectionModal, applyDynamicSidebar } from './ui.js?v=470fa4b1c054-a84d3554';
-import { initializeAppListeners } from './app-listeners.js?v=9b61e5542395-8e07038c';
+import { initializeAppListeners } from './app-listeners.js?v=d7c9e420a332-8e07038c';
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { renderLongRunWarning } from './long-run-warn.js?v=215dfb63fed3-1d9ce55a';
@@ -14,7 +14,7 @@ import { autoPauseForLunch, autoResumeFromLunch } from './app-logic.js?v=987e382
 import { subscribeNotices, unsubscribeNotices } from './notice-logic.js?v=c0311f0a6854-c08a5845';
 
 // ✅ 분리된 모듈 가져오기
-import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=9b61e5542395-be3588c4';
+import { updateElapsedTimes, autoSaveProgress, markDataAsDirty } from './app-lifecycle.js?v=d7c9e420a332-be3588c4';
 import { setupNotificationListeners } from './app-notifications.js?v=5554e07e3924-af702167';
 import { setupFirebaseListeners, stopFirebaseListeners, whenTodayLoaded } from './app-sync.js?v=470fa4b1c054-2b6d8a03';
 import { healYesterdayOnStartup } from './history-data-manager.js?v=470fa4b1c054-a2851752';
@@ -211,8 +211,8 @@ async function openDashTarget(what) {
             const btn = pick(DOM.openQuantityModalTodayBtn, DOM.openQuantityModalTodayBtnMobile);
             if (btn) btn.click();
         } else {
-            const { redrawTodayIfShown } = await import('./history-list-controller.js?v=9b61e5542395-81b2dbb2');
-            (await import('./listeners-main.js?v=9b61e5542395-38606e8d')).openTodayQuantity({ onSaved: redrawTodayIfShown });
+            const { redrawTodayIfShown } = await import('./history-list-controller.js?v=d7c9e420a332-81b2dbb2');
+            (await import('./listeners-main.js?v=d7c9e420a332-38606e8d')).openTodayQuantity({ onSaved: redrawTodayIfShown });
         }
     } else if (what === 'leave') {
         if (IS_DASHBOARD) {
@@ -220,7 +220,7 @@ async function openDashTarget(what) {
             if (btn) btn.click();
         } else {
             if (!can(State.appState.perm, 'dash.leave')) { showToast('「내 연차·근태관리」 권한이 필요합니다 — 관리자에게 요청하세요.', true); return true; }
-            (await import('./listeners-main.js?v=9b61e5542395-38606e8d')).openMyLeave();
+            (await import('./listeners-main.js?v=d7c9e420a332-38606e8d')).openMyLeave();
         }
     } else if (what === 'noti') {
         if (!IS_DASHBOARD) return false;

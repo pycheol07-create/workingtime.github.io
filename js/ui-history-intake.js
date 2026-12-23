@@ -5,6 +5,7 @@
 //   화면: 요약 카드 · 상품 줄 목록(최대 500줄, 머리글 정렬·필터·찾기). 기록한 사람은 내지 않는다. 사진은 2026-12-23 부터 저장하지 않는다.
 //   엑셀: SheetJS(history.html 이 불러 둔 것), 표는 js/lib/return-intake-stats.js periodSheet. 콘솔에는 오류 코드만.
 //     [박스별로 받기](2026-12-23): 날짜·박스마다 엑셀 하나씩을 zip 하나로(JSZip 은 누를 때 불러온다).
+//     [바코드 출력](2026-12-23): 고른 건의 상품을 이지어드민 라벨 양식대로 인쇄(js/product-label-print.js, 누를 때 불러온다).
 //   권한: data.records 그리고 dash.defect|dash.defectEdit(js/history-sections.js SECTION_NEEDS) — 여기서도 한 번 더 본다.
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
@@ -20,6 +21,7 @@ import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-fi
 import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=6dc39103cbde-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { deleteParcel } from './return-parcel-delete.js?v=9818b4e99fa4-14e420fa';
+import { groupByCode } from './lib/product-label.js?v=9401103adfca-f19613f7';
 
 const LIST_MAX = 500;
 const READ_MS = 30000;
@@ -59,7 +61,9 @@ let owner = '';                // 이 화면을 연 계정 — 바뀌면 전부 
 let expMsg = '';
 let deleting = 0;              // 지우는 회차(0 = 안 지움)
 let delSeq = 0;
-const picked = new Set();      // 지울 건 id(관리자) — 보이는 줄의 건만 지운다
+const picked = new Set();      // 고른 건 id — [바코드 출력](모두)·[선택 삭제](관리자). 보이는 줄의 건만 쓴다
+let label = null;              // 바코드 출력 창 모듈(처음 누를 때 불러온다)
+let labelBusy = false;
 let wired = null;
 let filters = {};              // 열 k → 없음(전체) | 보이는 글자 배열
 let sort = null;               // {k, dir}
@@ -122,10 +126,10 @@ const filterOn = () => cols().some(c => filterOnCol(filters, c.k));
 const narrowed = () => !!search.trim() || filterOn();
 const shownLines = () => (cache ? tableRows(cache.lines, { filters, sort }).filter(x => matchSearch(x, search)) : []);
 function listHtml(list) {
-    const adm = histIsAdmin(), shown = list.slice(0, LIST_MAX), off = deleting ? 'disabled' : '';
-    const pickTh = adm ? `<th class="px-3 py-2"><input type="checkbox" id="rih-pick-all" class="w-4 h-4 align-middle" aria-label="보이는 건 모두 고르기" ${off} ${shown.length && shown.every(x => picked.has(x.pid)) ? 'checked' : ''}></th>` : '';
-    const body = shown.map(x => `<tr class="border-t border-gray-100${adm && picked.has(x.pid) ? ' bg-red-50' : ''}">
-        ${adm ? td(`<input type="checkbox" class="rih-pick w-4 h-4 align-middle" data-rih-pid="${esc(x.pid)}" aria-label="이 건 고르기" ${off} ${picked.has(x.pid) ? 'checked' : ''}>`) : ''}
+    const shown = list.slice(0, LIST_MAX), off = deleting ? 'disabled' : '';
+    const pickTh = `<th class="px-3 py-2"><input type="checkbox" id="rih-pick-all" class="w-4 h-4 align-middle" aria-label="보이는 건 모두 고르기" ${off} ${shown.length && shown.every(x => picked.has(x.pid)) ? 'checked' : ''}></th>`;
+    const body = shown.map(x => `<tr class="border-t border-gray-100${picked.has(x.pid) ? ' bg-blue-50' : ''}">
+        ${td(`<input type="checkbox" class="rih-pick w-4 h-4 align-middle" data-rih-pid="${esc(x.pid)}" aria-label="이 건 고르기" ${off} ${picked.has(x.pid) ? 'checked' : ''}>`)}
         ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'ret') || '-'), 'tabular-nums')}${td(esc(cellOf(x, 'orig') || '-'), 'tabular-nums')}${td(esc(x.sender))}
         ${td(esc(x.name || '-'), 'max-w-[18rem] truncate')}${td(esc(cellOf(x, 'option')))}${td(esc(x.code))}${td(n(x.qty), 'text-right font-bold')}
         ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}
@@ -133,7 +137,7 @@ function listHtml(list) {
     const empty = narrowed() ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 입고 기록이 없습니다.';
     return `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full">
         <thead class="bg-gray-50"><tr>${pickTh}${cols().map(headTh).join('')}</tr></thead>
-        <tbody>${body || `<tr><td colspan="${cols().length + (adm ? 1 : 0)}" class="text-center text-gray-400 py-6 text-sm">${empty}</td></tr>`}</tbody></table></div>`
+        <tbody>${body || `<tr><td colspan="${cols().length + 1}" class="text-center text-gray-400 py-6 text-sm">${empty}</td></tr>`}</tbody></table></div>`
         + (list.length > LIST_MAX ? `<div class="text-xs text-gray-500 mt-1">앞 ${n(LIST_MAX)}줄만 보입니다(전체 ${n(list.length)}줄${narrowed() ? '' : '은 엑셀로 받으세요'}).</div>` : '');
 }
 const countText = (list) => `${n(new Set(list.map(x => x.pid)).size)}건 · ${n(list.length)}줄`;
@@ -210,6 +214,7 @@ function draw(container) {
             <div class="flex flex-wrap items-center gap-2 mb-2">
                 <h4 class="text-sm font-bold text-gray-700">입고 기록 <span id="rih-count" class="text-xs font-normal text-gray-500"></span></h4>
                 <button id="rih-fclear" type="button" hidden class="text-xs bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-2 rounded min-h-[36px]">필터·정렬 지우기</button>
+                <span id="rih-labelbox"></span>
                 <span id="rih-delbox"></span>
                 <input id="rih-search" type="search" value="${esc(search)}" placeholder="송장번호·보내는분·상품·박스" autocomplete="off"
                        class="text-sm border border-gray-300 rounded px-2 min-h-[40px] bg-white flex-1 min-w-[12rem] md:max-w-sm" aria-label="입고 기록 찾기">
@@ -238,6 +243,7 @@ function rerenderList() {
     el('rih-fclear').hidden = !(filterOn() || sort);
     el('rih-fnote').hidden = !narrowed();
     const k = pickedShown(list).length;
+    el('rih-labelbox').innerHTML = `<button id="rih-label" type="button" ${k && !deleting && !exporting && !labelBusy ? '' : 'disabled'} title="왼쪽 칸에서 건을 고르면 그 상품의 바코드 라벨을 인쇄합니다" class="disabled:opacity-40 text-sm bg-white border border-blue-300 hover:bg-blue-50 text-blue-700 font-bold px-3 rounded shadow-sm min-h-[40px]">바코드 출력${k ? ` (${n(k)}건)` : ''}</button>`;
     el('rih-delbox').innerHTML = histIsAdmin() ? `<button id="rih-del" type="button" ${k && !deleting && !exporting ? '' : 'disabled'} class="disabled:opacity-40 text-sm bg-white border border-red-300 hover:bg-red-50 text-red-600 font-bold px-3 rounded shadow-sm min-h-[40px]">${deleting ? '지우는 중…' : `선택 삭제${k ? ` (${n(k)}건)` : ''}`}</button>` : '';
 }
 /** 계정이 바뀜·로그아웃 — 기록·찾던 글자까지 비운다(늦게 온 응답은 seq·exporting 번호로 버린다) */
@@ -245,6 +251,7 @@ function resetAll(container) {
     seq++; exporting = 0; deleting = 0; picked.clear(); loading = false; owner = '';
     cache = null; search = ''; filters = {}; sort = null; expMsg = '';
     closeFloatingFilter();
+    if (label) label.closeLabelPrint(true);
     container.innerHTML = '<div class="text-center text-gray-500 py-10">계정이 바뀌어 화면을 비웠습니다. 메뉴에서 다시 열어 주세요.</div>';
 }
 
@@ -289,6 +296,29 @@ async function exportXlsx(container, byBox = false) {
         say(e && e.code === 'permission-denied' ? '기록을 볼 권한이 없습니다.' : '받지 못했습니다 — 연결을 확인한 뒤 다시 눌러 주세요.');
     } finally {
         if (exporting === my) { exporting = 0; draw(container); refill(); }
+    }
+}
+
+// ───────── 바코드 출력 ─────────
+/** 고른 건(보이는 줄)의 상품을 코드마다 모아 출력 창으로. 인쇄했으면 고른 것을 푼다 — 이어서 [선택 삭제]에 남지 않게 */
+async function printLabels() {
+    if (labelBusy || deleting || exporting || loading || !cache) return;
+    const list = shownLines(), ids = new Set(pickedShown(list)), uid = uidNow();
+    const items = groupByCode(list.slice(0, LIST_MAX).filter(x => ids.has(x.pid)).map(x => ({ ...x, option: cellOf(x, 'option') })));
+    if (!items.length) { showToast('고른 건에 바코드로 만들 상품코드가 없습니다.', true); return; }
+    labelBusy = true;
+    rerenderList();
+    try {
+        label = label || await import('./product-label-print.js?v=5f21352d7993-a5aaa0ff');
+        if (uidNow() !== uid || deleting || !wired.getClientRects().length) return;   // 불러오는 사이 계정·화면이 바뀜
+        const done = await label.openLabelPrint({ items, db: State.db, uid: uidNow });
+        if (done) ids.forEach(id => picked.delete(id));
+    } catch (e) {
+        console.error('[교환반품 입고 이력] 바코드 출력 실패:', e && (e.code || e.message));
+        showToast('바코드 출력 창을 열지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.', true);
+    } finally {
+        labelBusy = false;
+        rerenderList();
     }
 }
 
@@ -349,7 +379,7 @@ function wire(container) {
     if (wired === container) return;
     wired = container;
     window.addEventListener('return-parcels-filled', () => { filled = true; refill(); });
-    window.addEventListener('hashchange', () => { closeFloatingFilter(); });   // 다른 화면으로 옮김(뒤로 가기)
+    window.addEventListener('hashchange', () => { closeFloatingFilter(); if (label) label.closeLabelPrint(); });   // 다른 화면으로 옮김(뒤로 가기)
     try { State.auth.onAuthStateChanged((u) => { if (owner && (!u || u.uid !== owner)) resetAll(container); }); } catch (_) { /* 로그인 전이면 화면도 없다 */ }
     container.addEventListener('change', (e) => {
         const t = e.target;
@@ -390,6 +420,7 @@ function wire(container) {
                 onChange: (v) => { if (v == null) delete filters[k]; else filters[k] = v; rerenderList(); } });
         }
         else if (at('#rih-fclear')) { filters = {}; sort = null; closeFloatingFilter(); rerenderList(); }
+        else if (at('#rih-label')) printLabels();
         else if (at('#rih-del')) deletePicked(container);
         else if (at('#rih-refresh')) renderIntakeHistory(container, { force: true });
         else if (at('#rih-excel')) exportXlsx(container);
