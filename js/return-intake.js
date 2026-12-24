@@ -19,7 +19,9 @@
 //     날짜 칸으로 지난 날짜를 고르면 그날 문서를 한 번만 읽어 보여 준다(view). 오늘 구독은 중복 확인에 쓰므로 계속 둔다.
 //   상품 찾기: js/return-defect.js 와 같은 방식(상품 DB ProductCatalog — products-store loadCatalog + lib/insp-manual findCandidates·quickPick).
 //   휴대폰 단계 화면(2026-12-23 사용자 요청 — 찍힌 줄 모르겠다): start(박스번호·[스캔 시작]) → scan(카메라) → 결과 확인(#ri-check, 화면 전체) → [확인] → 상품 카메라 → 결과 확인 → [확인] = 저장 → 운송장 카메라.
-//     보이는 것만 다르고 건(cur)·저장·중복 확인은 같다. 카메라는 결과 화면 뒤에서 켜진 채이고 그동안 읽은 것은 받지 않는다. PC·[직접 입력]은 form(전체 입력 화면).
+//     보이는 것만 다르고 건(cur)·저장·중복 확인은 같다. 카메라는 결과 화면 뒤에서 켜진 채이고 그동안 읽은 것은 받지 않는다. [직접 입력]은 form(전체 입력 화면).
+//   PC 도 같은 단계 화면(2026-12-24 사용자 요청) — 카메라 대신 스캐너로 찍는 칸(#ri-gun, 커서가 늘 여기로 돌아온다). [카메라로 찍기]를 누르면 카메라도 같이.
+//     USB 스캐너의 Enter 가 결과 화면의 [확인]을 누르지 않게 가른다(onPcKey · lib/waybill-scan.js makeGunKeys). 사람이 누른 Enter 는 [확인]이다.
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(교환반품 불량 기록과 같은 기능, 규칙도 같음). 지우기는 관리자가 오늘 건만(지난 날짜는 데이터 관리 '교환반품 입고 이력' [선택 삭제], 2026-12-22).
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
@@ -34,7 +36,9 @@ import {
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
     groupByBox, dayTotals, itemText, wbPairText, ITEMS_MAX
 } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
-import { codeShape, makeSeen, makeTwice, scanAction, fieldWaybill } from './lib/waybill-scan.js?v=4ad0751e0a7b-e20bf869';
+import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill } from './lib/waybill-scan.js?v=c0936d48853e-5a3d2193';
+import { hangulBarcodeHint } from './lib/supplies-io.js?v=bc94a259a987-f29708e5';
+import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { boxGate } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
 import { deleteParcel } from './return-parcel-delete.js?v=9818b4e99fa4-14e420fa';
 import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=1c839c7b48a8-eb415d81';
@@ -173,7 +177,7 @@ function commitBox(ask = false) {
     const raw = $('ri-box').value;
     const b = boxOf(raw);
     if (b) { $('ri-box').value = b; lsSet(BOX_KEY, b); }
-    if (normWaybill(raw)) { $('ri-box').value = ''; boxWarn = '운송장 번호입니다 — 박스번호를 먼저 적고 운송장은 아래 송장 칸에 찍어 주세요.'; }
+    if (normWaybill(raw)) { $('ri-box').value = ''; boxWarn = `운송장 번호입니다 — 박스번호를 먼저 적고 운송장은 ${stage === 'start' ? '[스캔 시작]을 누른 뒤' : '아래 송장 칸에'} 찍어 주세요.`; }
     renderHead(boxWarn || (raw && !b ? '박스번호는 영문·숫자·하이픈 20자까지입니다(예: 10-4).' : ''));
     renderSave();
     if (ask && b && canEdit()) checkBox(b);
@@ -212,7 +216,7 @@ function setWb(wb, keep = false) {   // keep = 같은 택배의 번호만 고침
     $('ri-wb').value = fmtWaybill(wb);
     onWbChange();
 }
-/** 읽은 숫자 12자리 처리. by = 'cam' 카메라 · 'field' 송장 칸 · 'search' 상품 칸. → 상품으로 넘길 것이면 'product' */
+/** 읽은 숫자 12자리 처리. by = 'cam' 카메라 · 'gun' PC 스캐너 칸 · 'field' 송장 칸 · 'search' 상품 칸. → 상품으로 넘길 것이면 'product' */
 async function onWaybill(wb, by) {
     const cam = by === 'cam';
     const hit = carrierLookup(carIdx, wb), now = carrierLookup(carIdx, cur.wb);
@@ -221,7 +225,7 @@ async function onWaybill(wb, by) {
         ret: cur.wb, orig: curOrig(), items: cur.items.length, last: lastSaved });
     if (act === 'product') return act;
     if (by === 'field' && act !== 'take' && act !== 'ask') $('ri-wb').value = fmtWaybill(cur.wb);
-    if (act === 'same') { if (!cam) focusSearch(); return act; }
+    if (act === 'same') { if (!cam) focusSearch(); if (by === 'gun') setScanMsg('같은 운송장입니다. 이제 상품을 찍어 주세요.'); return act; }
     const redo = stage === 'scan' ? '[운송장 다시]를' : '[새 건]을';
     const no = (text, say) => { setScanMsg(text, 'warn'); buzz([80, 60, 80]); if (say) speak(say); };
     if (act === 'saving') { missedWhileSaving = true; setFindMsg(SAVING_PICK); }
@@ -417,11 +421,11 @@ function renderCarrierMsg() {
 const ensureCatalog = () => ensureSharedCatalog(db);
 /** 상품코드·바코드와 정확히 같은가(상품 DB 를 받은 뒤에만 안다) */
 const exactProduct = (t) => PS.products.size > 0 && findCandidates(PS.products, t, { limit: 1 }).items.some(c => c.match !== 'name');
-/** 카메라로 읽은 글자 */
-async function onCam(text) {
+/** 카메라로 읽은 글자. gun = PC 스캐너 칸(찍은 만큼 넣고, 글자면 상품 이름으로도 찾는다) */
+async function onCam(text, gun = false) {
     const t = String(text || '').trim(), wb = normWaybill(t);
     if (wb) {
-        const act = await onWaybill(wb, 'cam');
+        const act = await onWaybill(wb, gun ? 'gun' : 'cam');
         if (['saveFirst', 'newFirst', 'edit'].includes(act) || (act === 'ask' && cur.wb !== wb)) refused.add(text);
         if (act !== 'product') return;
     }
@@ -429,19 +433,21 @@ async function onCam(text) {
     if (!PS.meta || !PS.products.size) setScanMsg('상품 DB 불러오는 중…');
     try { await ensureCatalog(); } catch (_) { /* handleCode 가 알린다 */ }
     if (seq !== parcelSeq) return;
-    if (was !== cur.wb || check || asking || saving) { if (saving && !check) missedWhileSaving = true; seen.drop(text); return; }   // 기다리는 사이 운송장을 찍었거나 다른 화면이 떴다 — 늦게 끼어들지 않는다(비추고 있으면 다시 읽힌다)
+    if (was !== cur.wb || check || asking || saving) { if (saving && !check) missedWhileSaving = true; seen.drop(text); if (gun && !check) setScanMsg(GUN_AGAIN, 'warn'); return; }   // 기다리는 사이 운송장을 찍었거나 다른 화면이 떴다 — 늦게 끼어들지 않는다(비추고 있으면 다시 읽힌다)
     const code = normCode(t);
-    if (!exactProduct(t) && !(code && UNKNOWN_CODE_RE.test(code))) {   // 카메라는 이름으로 찾지 않는다 — 라벨의 다른 바코드(분류코드 등)
-        setScanMsg(`${cur.wb ? '상품' : '운송장'} 바코드가 아닙니다(${codeShape(t)}).`, 'warn');
+    const named = gun && cur.wb && !/^[\d\s-]+$/.test(t) && !hangulBarcodeHint(t);   // PC 에서 친 상품 이름
+    if (!named && !exactProduct(t) && !(code && UNKNOWN_CODE_RE.test(code))) {   // 카메라는 이름으로 찾지 않는다 — 라벨의 다른 바코드(분류코드 등)
+        if (gun && hangulBarcodeHint(t)) setScanMsg('바코드가 한글로 들어왔습니다. 한/영 키를 영문으로 바꾼 뒤 다시 찍어 주세요.', 'warn');
+        else setScanMsg(`${cur.wb ? '상품' : '운송장'} 바코드가 아닙니다(${codeShape(t)}).`, 'warn');
         return;
     }
-    if (!cur.wb && stage === 'scan' && Date.now() < lastTextsTill && lastTexts.has(t)) return;   // 방금 저장한 건의 상품을 아직 비추는 중
+    if (!gun && !cur.wb && stage === 'scan' && Date.now() < lastTextsTill && lastTexts.has(t)) return;   // 방금 저장한 건의 상품을 아직 비추는 중
     if (!cur.wb) { setScanMsg('운송장을 먼저 찍어 주세요.', 'warn'); buzz([80, 60, 80]); speak('운송장 먼저'); return; }
     if (cur.dup) { setScanMsg('이미 기록된 송장이라 상품을 넣지 않았습니다. [다음 운송장]을 눌러 주세요.', 'warn'); return; }
     setScanMsg('');
-    camTexts.add(t);
+    if (!gun) camTexts.add(t);
     lastText = t;
-    handleCode(t, 'scan');
+    await handleCode(t, gun ? 'manual' : 'scan');
 }
 async function handleCode(term, src) {
     const t = String(term || '').trim();
@@ -514,6 +520,7 @@ function pick(x) {
 const SAVING_PICK = '저장 중 — 끝난 뒤 찍어 주세요.';
 const SAVING_TAP = '저장 중 — 끝난 뒤 다시 눌러 주세요.';   // 줄 ±·✕ — 저장이 끝나면 화면을 비우므로 고친 것이 사라진다
 const SAVED_PENDING = '저장 중에 찍은 코드가 칸에 있습니다 — Enter 를 눌러 주세요.';
+const GUN_AGAIN = '방금 찍은 것은 넣지 않았습니다 — 다시 찍어 주세요.';
 const SAVED_MISSED = '저장 중에 찍은 것은 넣지 않았습니다 — 다시 찍어 주세요.';
 const MERGED_TEXT = '입고·불량을 합친 화면에서 저장한 건이라 여기서 고칠 수 없습니다 — 고치려면 관리자가 지운 뒤 입고와 불량을 새로 넣어 주세요.';
 let missedWhileSaving = false; // 저장하는 사이 카메라로 찍었거나 고른 상품(칸에 글자가 없음)
@@ -703,6 +710,7 @@ function resetParcel({ keepResult = false } = {}) {
     renderCarrierMsg();
     renderDup();
     renderItems();
+    focusGun();
 }
 function startEdit(id) {
     if (!editOk('dash.defectEdit')) return;
@@ -876,13 +884,14 @@ const scanCam = cameraSession({
     },
     onOff: (why, err) => {
         setScanUi(false);
-        const steps = stage === 'scan';
-        if (steps) goStart();
+        const pc = stage === 'scan' && !isTouch(), steps = stage === 'scan' && !pc;   // PC 는 카메라가 꺼져도 스캐너 칸으로 계속한다
+        if (steps) goStart(); else if (pc) { renderStep(); focusGun(); }
         if (why === 'gone' || why === 'denied') return;
         console.warn('[교환반품 입고] 카메라 꺼짐:', why, err && (err.name || err.message || err));
         showAlert(why === 'lib' ? '스캐너 도구를 불러오지 못했습니다. 네트워크를 확인한 뒤 다시 눌러 주세요.'
-            : why === 'lost' ? (steps ? LOST_TEXT.replace('[스캔]', `[${$('ri-start-btn').textContent}]`) : LOST_TEXT)
+            : why === 'lost' ? (steps ? LOST_TEXT.replace('[스캔]', `[${$('ri-start-btn').textContent}]`) : pc ? LOST_TEXT.replace('[스캔]', '[카메라로 찍기]') : LOST_TEXT)
             : steps ? '카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. 카메라 없이 넣으려면 [직접 입력]을 누르세요.'
+            : pc ? '카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너로는 그대로 찍을 수 있습니다.'
             : '카메라를 시작할 수 없습니다 — 카메라 권한을 확인해 주세요. USB 스캐너는 송장 칸이나 상품 칸에 바로 찍으면 됩니다.', { title: paneHidden() ? '입고 스캔' : '스캔', isError: true });
     }
 });
@@ -897,12 +906,12 @@ function stopScan() {
     setScanUi(false);
 }
 
-// ───────── 휴대폰 단계 화면(2026-12-23) ─────────
+// ───────── 단계 화면(휴대폰 2026-12-23 · PC 2026-12-24) ─────────
 const DROP_MS = 1500;
 function setStage(v) {
     stage = v;
     $('ri-main').dataset.view = v;
-    $('ri-main').toggleAttribute('data-touch', isTouch() && canEdit());
+    $('ri-main').toggleAttribute('data-steps', canEdit());
     renderStep();
     window.scrollTo(0, 0);
 }
@@ -914,6 +923,7 @@ function goStart(msg = '') {
     setScanMsg('');
     renderHead(msg);
     renderCheck();
+    focusStart();
 }
 /** 전체 입력 화면으로(직접 입력·오늘 기록·수정) */
 function toForm() {
@@ -935,15 +945,17 @@ async function startFlow() {
     if (cur.wb && !fieldWaybill($('ri-wb').value, cur.wb)) { $('ri-wb').value = fmtWaybill(cur.wb); renderSave(); }   // 덜 친 송장 칸 — 스캔 화면에는 칸이 없어 [확인]이 잠긴 채가 된다
     showResult('', '');
     setStage('scan');
-    startScan();
+    if (isTouch()) startScan(); else focusGun();
     if (!(await askBox(b))) { goStart('다른 사람이 쓰는 박스입니다 — 박스번호를 바꿔 주세요.'); focusBox(); return; }
     if (stage !== 'scan') return;
-    if (cur.dup) openCheck('dup'); else if (cur.wb && cur.items.length) openItems();   // 운송장이 아직 없으면 운송장부터 찍는다
+    if (cur.dup) openCheck('dup'); else if (cur.wb && cur.items.length) openItems(); else focusGun();   // 운송장이 아직 없으면 운송장부터 찍는다
 }
 function renderStep() {
     $('ri-start-btn').textContent = cur.wb || cur.items.length ? '이어서 스캔' : '스캔 시작';
     $('ri-step-title').textContent = cur.wb ? '상품을 찍어 주세요' : '운송장을 찍어 주세요';
     $('ri-step-sub').textContent = `${curBox() || '-'} 박스${cur.wb ? ` · 반품 ${fmtWaybill(cur.wb)}` : cur.items.length ? ` · 담은 상품 ${itemsQty(cur.items)}개` : ''}`;
+    $('ri-gun-row').hidden = isTouch();
+    $('ri-step-cam').textContent = $('ri-scan').getAttribute('aria-pressed') === 'true' ? '카메라 끄기' : '카메라로 찍기';
     $('ri-step-redo').hidden = !cur.wb;
     $('ri-step-items').hidden = !cur.wb || !cur.items.length;
     $('ri-step-items').textContent = `담은 상품 ${itemsQty(cur.items)}개 — 확인하고 저장`;
@@ -952,6 +964,9 @@ function renderStep() {
 function openCheck(kind) {
     if (stage !== 'scan') return;
     check = kind;
+    checkNote = busyNote;
+    busyNote = '';
+    $('ri-gun').value = '';   // 찍는 도중 열림 — 앞부분이 남아 다음 바코드에 붙지 않게
     showResult('', '');   // 앞 결과를 지우고 다시 그린다(renderCheck)
     $('ri-check-body').scrollTop = 0;
     try { $('ri-check').focus({ preventScroll: true }); } catch (_) { /* 표시만 */ }   // 단추에 두면 블루투스 스캐너의 Enter 가 [확인]을 누른다
@@ -962,8 +977,8 @@ function openItems() { lastCode = ''; openCheck('item'); }
 async function redoWb() {
     if (saving) return;
     const seq = parcelSeq, wb = cur.wb;
-    if (cur.items.length && !(await ask(`담은 상품 ${itemsQty(cur.items)}개를 저장하지 않고 운송장부터 다시 찍을까요?`, { title: '운송장 다시', okText: '저장 안 함', enterOk: false }))) return;
-    if (seq !== parcelSeq || saving) return;
+    if (cur.items.length && !(await ask(`담은 상품 ${itemsQty(cur.items)}개를 저장하지 않고 운송장부터 다시 찍을까요?`, { title: '운송장 다시', okText: '저장 안 함', enterOk: false }))) { focusGun(); return; }
+    if (seq !== parcelSeq || saving) { focusGun(); return; }
     forget(wb);
     resetParcel();
 }
@@ -976,6 +991,62 @@ function closeCheck() {
     check = '';
     setScanMsg('');
     renderCheck();
+    focusGun();
+}
+// ── PC 스캐너 칸 ──
+const gunKeys = makeGunKeys();
+let gunBusy = false;       // 앞에 찍은 것을 처리하는 중(상품 DB 를 받는 동안 등)
+let checkNote = '';        // 결과 화면이 떠 있을 때 찍었다는 안내
+let busyNote = '';         // 앞에 찍은 것을 처리하는 사이 또 찍음 — 곧 열릴 결과 화면에 보인다
+/** 이 화면 위에 다른 창(확인창·알림 팝업·메뉴)이 떠 있나 — 그 창에 누른 Enter 가 뒤에 가린 [확인]을 누르지 않게 */
+const covered = () => !!findOpenModal(document, { except: ['ri-check'] });
+/** 커서를 스캐너 칸으로 — 결과 화면이 떠 있으면 그 화면으로(단추에 두면 스캐너의 Enter 가 누른다) */
+function focusGun() {
+    if (isTouch() || paneHidden() || stage !== 'scan' || asking || covered()) return;
+    try { $(check ? 'ri-check' : 'ri-gun').focus({ preventScroll: true }); } catch (_) { /* 표시만 */ }
+}
+async function onGun() {
+    const t = $('ri-gun').value.trim();
+    $('ri-gun').value = '';
+    if (stage !== 'scan' || check || asking) return;
+    const cut = gunKeys.cut(Date.now());   // 글자는 결과 화면에서 다 받고 Enter 만 온 것(빈칸)도 알린다
+    if (!t && !cut) return;
+    if (cut || gunBusy || saving || covered()) { if (gunBusy) busyNote = GUN_AGAIN; setScanMsg(GUN_AGAIN, 'warn'); speak('다시 찍어 주세요'); return; }
+    gunBusy = true;
+    try { await onCam(t, true); } finally { gunBusy = false; busyNote = ''; }
+}
+/** 단계 화면의 키 — 어디에 커서가 있든 스캐너 글자는 칸으로, 결과 화면에서는 받지 않고 알린다. 사람이 누른 Enter = [확인] */
+function onPcKey(e) {
+    if (isTouch() || stage === 'form' || paneHidden() || e.ctrlKey || e.altKey || e.metaKey) return;
+    const el = e.target, box = el && el.closest ? el : document.body;
+    const kind = gunKeys.key(e.key, Date.now(), !!check);   // 막아 둔 동안에도 센다 — 이어 온 Enter 를 사람이 누른 것으로 보지 않게
+    if (asking) return;
+    if (covered()) { if (box.id === 'ri-gun' && kind === 'char') e.preventDefault(); return; }   // 다른 창에 가려진 칸에 글자가 쌓이지 않게
+    if (stage === 'start') {   // 처음 화면에서 바로 찍음 — [스캔 시작]만 눌리고 바코드가 사라지지 않게
+        if (kind !== 'tail' || box.closest('input, textarea, select')) return;
+        e.preventDefault();
+        renderHead('방금 찍은 것은 넣지 않았습니다. 박스번호를 확인하고 [스캔 시작]을 누른 뒤 찍어 주세요.');
+        speak('스캔 시작을 눌러 주세요');
+        return;
+    }
+    if (box.id !== 'ri-gun' && box.closest('input, textarea, select, [contenteditable="true"]')) return;   // 다른 칸(퀵메뉴 찾기 등)에 치는 중
+    if (!check) {
+        if (kind === 'char' && e.key !== ' ' && box.id !== 'ri-gun') focusGun();   // 이 글자부터 칸에 들어간다
+        else if (kind === 'tail' && box.id !== 'ri-gun') e.preventDefault();
+        return;
+    }
+    if (kind !== 'enter' && kind !== 'stray' && kind !== 'tail') return;
+    if (kind === 'enter' && !e.repeat && box.closest('button, a')) return;   // Tab 으로 고른 단추는 그대로
+    e.preventDefault();
+    if (kind === 'stray') {
+        if (saving) { missedWhileSaving = true; return; }
+        checkNote = check === 'cands' ? '방금 찍은 것은 넣지 않았습니다. 옵션을 먼저 골라 주세요.' : `방금 찍은 것은 넣지 않았습니다. ${check === 'dup' ? '[다음 운송장 스캔]' : check === 'item' ? '[확인]이나 [상품 더 스캔]' : '[확인]'}을 먼저 눌러 주세요.`;
+        renderCheck();
+        speak('확인 먼저');
+    } else if (kind === 'enter' && !e.repeat) {
+        const b = $('ri-check-acts').querySelector('.ri-check-ok');
+        if (b && !b.disabled) b.click();
+    }
 }
 const setHtml = (el, html) => { if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; } };   // 같은 내용이면 그대로 — 누르는 사이 단추가 바뀌지 않게
 function renderCheck() {
@@ -983,7 +1054,7 @@ function renderCheck() {
     if (!check) { setHtml($('ri-check-body'), ''); setHtml($('ri-check-acts'), ''); return; }
     const top = (cls, mark, title) => `<div class="ri-check-top ${cls}"><span class="ri-check-mark" aria-hidden="true">${mark}</span><h2 id="ri-check-title">${title}</h2></div>`;
     const btn = (act, text, cls = '', off = false) => `<button type="button" class="d-btn ${cls}" data-go="${act}"${off ? ' disabled' : ''}>${text}</button>`;
-    const okCls = 'd-btn-primary ri-check-ok';
+    const okCls = 'd-btn-primary ri-check-ok', key = isTouch() ? '' : ' (Enter)';
     let body = '', acts = '';
     if (check === 'wb') {
         const m = $('ri-carrier-msg');
@@ -991,7 +1062,7 @@ function renderCheck() {
             <div class="ri-check-big">${esc(fmtWaybill(cur.wb))}</div><div class="ri-check-sub">반품 송장번호</div>
             <dl class="ri-check-dl"><dt>보내는분</dt><dd>${esc($('ri-sender').value.trim() || '모름')}</dd><dt>원운송장번호</dt><dd>${esc(fmtWaybill(curOrig()) || '모름')}</dd><dt>박스</dt><dd>${esc(curBox())}</dd></dl>
             ${m.hidden ? '' : `<div class="${m.classList.contains('warn') ? 'ri-alert warn' : 'ri-small t-2'}">${esc(m.textContent)}</div>`}</div>`;
-        acts = btn('ok', '확인<small>상품 스캔으로</small>', okCls) + btn('again', '다시 스캔');
+        acts = btn('ok', '확인<small>상품 스캔으로' + key + '</small>', okCls) + btn('again', '다시 스캔');
     } else if (check === 'dup') {
         const d = cur.dup || {};
         body = `${top('bad', '!', '이미 기록된 송장입니다')}<div class="ri-check-in">
@@ -1009,10 +1080,10 @@ function renderCheck() {
             <div class="ri-small t-2">${esc(curBox())} 박스 · 반품 ${esc(fmtWaybill(cur.wb))} · ${esc($('ri-sender').value.trim() || '보내는분 모름')}</div>
             ${bad.hidden ? '' : `<div class="${esc(bad.className)}" role="alert">${bad.innerHTML}</div>`}
             ${why ? `<div class="ri-alert warn">${esc(why)}</div>` : ''}</div>`;
-        acts = btn('ok', saving ? '저장 중…' : '확인<small>저장하고 다음 운송장으로</small>', okCls, saving || $('ri-save').disabled) + (it ? btn('undo', '다시 스캔', '', saving) : '') + btn('more', '상품 더 스캔', '', saving);
+        acts = btn('ok', saving ? '저장 중…' : `확인<small>저장하고 다음 운송장으로${key}</small>`, okCls, saving || $('ri-save').disabled) + (it ? btn('undo', '다시 스캔', '', saving) : '') + btn('more', '상품 더 스캔', '', saving);
     }
     setHtml($('ri-check-body'), body);
-    setHtml($('ri-check-acts'), acts);
+    setHtml($('ri-check-acts'), (checkNote ? `<div class="ri-alert warn ri-check-note" role="alert">${esc(checkNote)}</div>` : '') + acts);
 }
 async function onCheckTap(e) {
     const c = e.target.closest('[data-cand]');
@@ -1043,7 +1114,7 @@ async function onCheckTap(e) {
 function renderPerm() {
     $('ri-parcel').hidden = !canEdit();
     if (!canEdit()) { if (stage !== 'form') toForm(); }   // 보기만 — 오늘 기록
-    else if (!viewReady) { viewReady = true; setStage(isTouch() ? 'start' : 'form'); }
+    else if (!viewReady) { viewReady = true; setStage('start'); focusStart(); }
     renderHead();
     renderSave();
     renderList();
@@ -1051,10 +1122,10 @@ function renderPerm() {
 
 // ───────── 이벤트 ─────────
 function wire() {
-    setStage(isTouch() ? 'start' : 'form');   // 권한이 나오면 renderPerm 이 다시 정한다
+    setStage('start');   // 권한이 나오면 renderPerm 이 다시 정한다
     $('ri-box').value = boxOf(lsGet(BOX_KEY));
     $('ri-box').addEventListener('change', () => commitBox());
-    $('ri-box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitBox(true); $('ri-box').blur(); } });
+    $('ri-box').addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); if (stage === 'start' && !isTouch()) { startFlow(); return; } commitBox(true); $('ri-box').blur(); });
     $('ri-box').addEventListener('input', () => { boxWarn = ''; renderHead(); renderSave(); });
     $('ri-wb').addEventListener('input', () => {
         if (cur.editing) return;
@@ -1106,12 +1177,14 @@ function wire() {
     window.addEventListener('pagehide', () => { if (stage === 'scan') goStart(); else if (scanCam.wanted()) stopScan(); });
     $('ri-start-btn').addEventListener('click', startFlow);
     $('ri-to-scan').addEventListener('click', startFlow);
-    $('ri-to-form').addEventListener('click', toForm);
-    $('ri-step-form').addEventListener('click', toForm);
+    ['ri-to-form', 'ri-step-form'].forEach(id => $(id).addEventListener('click', () => { toForm(); focusStart(); }));
     $('ri-step-end').addEventListener('click', () => goStart());
     $('ri-step-redo').addEventListener('click', redoWb);
     $('ri-step-items').addEventListener('click', openItems);
     $('ri-check').addEventListener('click', onCheckTap);
+    $('ri-gun').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onGun(); } });
+    $('ri-step-cam').addEventListener('click', () => { if (scanCam.wanted()) stopScan(); else startScan(); renderStep(); focusGun(); });
+    document.addEventListener('keydown', onPcKey, true);
     // 자정이 지나면 오늘 목록을 새 날짜로(1분마다 날짜만 본다 — 읽기 없음). 고치는 중인 어제 건은 그대로 저장할 수 있다(36시간)
     setInterval(() => {
         if (carDocs.some(d => d.exp <= Date.now())) { carDocs = carDocs.filter(d => d.exp > Date.now()); indexCarrier(); }   // 10일이 지난 목록은 화면이 켜져 있어도 안 쓴다
@@ -1175,14 +1248,18 @@ onAuthStateChanged(auth, async (user) => {
 // ───────── 교환반품 스캔 모드(js/return-scan.js 가 부른다) ─────────
 function focusStart() {
     if (paneHidden() || isTouch() || !canEdit() || $('ri-main').hidden) return;
+    if (stage === 'scan') { focusGun(); return; }
+    if (stage === 'start') { $(curBox() ? 'ri-start-btn' : 'ri-box').focus(); return; }
     if (!$('ri-box').value) $('ri-box').focus(); else if (cur.wb) $('ri-search').focus(); else $('ri-wb').focus();
 }
 /** 누른 단추가 사라지거나 다시 그려지면 커서가 바탕으로 떨어져 USB 스캐너의 다음 바코드가 사라진다 — PC 는 상품 칸으로 */
 function focusSearch() {
+    if (stage === 'scan') { focusGun(); return; }
     if (!paneHidden() && !isTouch() && !scanCam.wanted()) $('ri-search').focus();
 }
 /** PC — 다음 운송장을 찍을 수 있게 송장 칸으로 */
 function focusWb() {
+    if (stage === 'scan') { focusGun(); return; }
     if (!paneHidden() && !isTouch() && !scanCam.wanted()) $('ri-wb').focus();
 }
 /** [불량]으로 바꿀 때 — 카메라만 끈다. 작성 중인 건·저장은 그대로(돌아오면 이어서) */

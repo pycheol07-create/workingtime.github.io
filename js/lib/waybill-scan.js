@@ -60,6 +60,32 @@ export function scanAction(s) {
     return s.cam ? 'newFirst' : 'take';                  // 한 라벨에 12자리가 둘이면 번호가 계속 뒤바뀐다 — 카메라는 덮지 않는다
 }
 
+/**
+ * PC 단계 화면의 키 흐름 — USB 스캐너는 글자를 빠르게 치고 Enter 를 누르는 키보드다. 사람이 누른 Enter 와 갈라야 결과 화면의 [확인]이 바코드로 눌리지 않는다.
+ *   key(글자, 지금, 결과 화면인가) → 'char' 글자 · 'stray' 결과 화면에서 찍은 바코드의 끝(받지 않음) · 'tail' 스캐너가 붙인 Enter(두 번째 Enter 포함) · 'enter' 사람이 누른 Enter · '' 그 밖
+ *   cut(지금) → 지금 끝난 글자가 결과 화면에서 시작된 것인가(닫히는 사이 앞부분이 잘림) — 참이면 버린다
+ */
+export const BURST_MS = 400;
+export function makeGunKeys(gap = BURST_MS) {
+    let at = -Infinity, n = 0, stray = -Infinity;
+    return {
+        key(key, now, inCheck) {
+            const near = now - at < gap;
+            if (key !== 'Enter' && key.length !== 1) return '';
+            at = now;
+            if (key !== 'Enter') {
+                n = near ? n + 1 : 1;
+                if (inCheck || (near && now - stray < gap)) stray = now;
+                return 'char';
+            }
+            const had = near && n > 0;
+            n = 0;
+            return had && inCheck ? 'stray' : near ? 'tail' : 'enter';
+        },
+        cut: (now) => now - stray < gap,
+    };
+}
+
 /** 송장 칸 글자 → 12자리. 번호가 든 칸에 스캐너로 이어 찍어 24자리가 됐으면 뒤 12자리(앞이 지금 번호일 때만) */
 export function fieldWaybill(text, ret) {
     const n = normWaybill(text);

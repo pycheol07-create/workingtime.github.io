@@ -14,7 +14,7 @@
          권한 dash.defect(보기·받기) · dash.defectEdit(기록) — 두 모드 같은 기능. -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/return-intake.css?v=f06faac6ba28-4fc44741">
+    <link rel="stylesheet" href="css/return-intake.css?v=488692eca7d3-81cb157f">
     <link rel="stylesheet" href="css/return-defect.css?v=ec3a6b668542-5225ad34">
     <link rel="stylesheet" href="css/return-scan.css?v=99b8943acba6-a7a78434">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
@@ -58,7 +58,7 @@
                 <p id="ri-head-msg" class="ri-small t-2"></p>
             </section>
 
-            <!-- 휴대폰 단계 화면(2026-12-23 사용자 요청) — #ri-main[data-view]: start(박스번호·스캔 시작) → scan(카메라) ↔ #ri-check(결과 확인) · form(아래 전체 입력 — PC·직접 입력) -->
+            <!-- 단계 화면(2026-12-23 휴대폰 · 12-24 PC, 사용자 요청) — #ri-main[data-view]: start(박스번호·스캔 시작) → scan(휴대폰 카메라 · PC 스캐너 칸) ↔ #ri-check(결과 확인) · form(아래 전체 입력 — 직접 입력) -->
             <div id="ri-start" class="ri-start">
                 <button type="button" id="ri-start-btn" class="d-btn d-btn-primary ri-start-btn">스캔 시작</button>
                 <button type="button" id="ri-to-form" class="ri-link">직접 입력 · 오늘 기록 보기</button>
@@ -66,6 +66,12 @@
             <div id="ri-step" class="ri-step">
                 <div id="ri-step-title" class="ri-step-title"></div>
                 <div id="ri-step-sub" class="ri-small t-2"></div>
+                <!-- PC — USB 스캐너가 글자를 치는 칸(손으로 쳐도 됨) -->
+                <div id="ri-gun-row" class="ri-gun-row" hidden>
+                    <input id="ri-gun" class="ri-input ri-gun" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="100"
+                           placeholder="스캐너로 찍거나 입력 후 Enter" aria-labelledby="ri-step-title">
+                    <button type="button" id="ri-step-cam" class="d-btn">카메라로 찍기</button>
+                </div>
             </div>
             <button type="button" id="ri-to-scan" class="d-btn ri-to-scan">스캔 화면으로</button>
 
@@ -255,7 +261,7 @@
 
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/return-scan.js?v=4f08a69506c6-032b051e"></script>
+    <script type="module" src="js/return-scan.js?v=e0cdfc3b5094-032b051e"></script>
     <script type="module" src="js/page-gate.js?v=e2f2e40960d4-61542127" data-perm-page="dash.defect"></script>
     <script type="module" src="js/app-shell.js?v=8c772acdd85c-ea848efb"></script>
 </body>
