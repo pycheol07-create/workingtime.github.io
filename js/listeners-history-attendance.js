@@ -5,14 +5,14 @@ import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { isPersistentLeaveType, leaveTypeLabel } from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, showConfirm, getTodayDateString, getCurrentTime } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { renderAttendanceDailyHistory } from './ui-history.js?v=ba52b1e3781d-b575143a';
-import { clearLocalCache, updateAttendanceTime } from './history-data-manager.js?v=ba52b1e3781d-a2851752';
+import { renderAttendanceDailyHistory } from './ui-history.js?v=96e8be54ea1e-b575143a';
+import { clearLocalCache, updateAttendanceTime } from './history-data-manager.js?v=96e8be54ea1e-a2851752';
 import { validateClockInOut, normalizeClock } from './lib/clock-in-out.js?v=2b0fa162a240-d1eeb61e';
 import { updateLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import { notifyLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { findDailyLeaveDup } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 import { augmentHistoryWithPersistentLeave } from './history-enricher.js?v=c341849aeebc-c768d8df';
-import { histEditOk } from './history-perm.js?v=e0b5d96ec96b-de6b3da0';
+import { histEditOk } from './history-perm.js?v=22b382b398db-de6b3da0';
 import { doc, updateDoc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // 수정 모달이 지금 다루고 있는 근태의 '원본'.

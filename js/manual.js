@@ -6,8 +6,8 @@ import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstati
 import { firebaseConfig, loadAppConfig } from './config.js?v=f37aaf429f84-7da08469';
 import { connectEmulatorsIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, goHome, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=de3b456ef5f4-43d8065b';
-import { menuConfigOf, resolve as resolvePerm, can } from './lib/perm.js?v=bbee54c4ad11-7ac181cd';
+import { memberNameFor } from './app-shell-data.js?v=1ffd5170728d-1f359335';
+import { menuConfigOf, resolve as resolvePerm, can } from './lib/perm.js?v=394805d3f0f2-7ac181cd';
 import { escapeHtml, friendlyFirebaseError, showConfirm, showAlert } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { checkAttachment, checkInlineImage, accessFieldsFor, backfillPatchFor, canViewManual as canViewManualFor, mergeManualLists } from './lib/manual-access.js?v=11ac8af27348-8605df04';
 

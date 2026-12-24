@@ -4,21 +4,21 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { getWeekOfYear } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 // 💡 실적 예측 함수 불러오기 추가
-import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=ba52b1e3781d-6bc28a33';
-import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=38741ef942e1-8f8b0e13';
-import * as UILeave from './ui-history-leave.js?v=ffa0ddb23310-adf4ec81';
-import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=c9be24107e82-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=c9be24107e82-81b2dbb2';
-import { confirmDiscardManagementEdits } from './ui-history-management.js?v=0ec6e2c983a3-0bea53a2';
-import { historyLoadFailed } from './history-data-manager.js?v=ba52b1e3781d-a2851752';
-import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=147547c375cf-3fe2ecb8';
-import { histCan } from './history-perm.js?v=e0b5d96ec96b-de6b3da0';
-import { onPerm } from './feature-gate.js?v=d4d2983d91c7-cda21766';
-import { saveView } from './view-state.js?v=e8cf99c4162a-0da8b754';
+import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=96e8be54ea1e-6bc28a33';
+import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=a0a2e1238d33-8f8b0e13';
+import * as UILeave from './ui-history-leave.js?v=67d98de78c04-adf4ec81';
+import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=4b767d48a762-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=4b767d48a762-81b2dbb2';
+import { confirmDiscardManagementEdits } from './ui-history-management.js?v=1beffd716444-0bea53a2';
+import { historyLoadFailed } from './history-data-manager.js?v=96e8be54ea1e-a2851752';
+import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=3e1417ba8a5f-bcb7cd17';
+import { histCan } from './history-perm.js?v=22b382b398db-de6b3da0';
+import { onPerm } from './feature-gate.js?v=1ef7a0da55a1-cda21766';
+import { saveView } from './view-state.js?v=e155e3c99423-0da8b754';
 import { setShellSub } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
-import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=c9be24107e82-8a474c51';
+import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=4b767d48a762-8a474c51';
 
 // 좌측 트리 단위(globalGranularity) → 각 로우데이터 서브탭의 뷰 이름 매핑
 const SUBTAB_VIEW = {
@@ -72,15 +72,20 @@ const loadTreelessSubTab = (subTabName) => {
     if (subTabName === 'inspection') fetchAndRenderInspectionHistory();
     else if (subTabName === 'returns') {   // 교환반품 이력(2026-12-11) — 처음 들어올 때 모듈을 받는다
         const panel = document.getElementById(SUB_PANELS.returns);
-        import('./ui-history-returns.js?v=5f1654457305-4b8b5ad0').then(m => { clearPanelLoadError(panel); m.renderReturnsHistory(document.getElementById('returns-history-view-container')); })
+        import('./ui-history-returns.js?v=5bb35bc8da26-4b8b5ad0').then(m => { clearPanelLoadError(panel); m.renderReturnsHistory(document.getElementById('returns-history-view-container')); })
             .catch(err => { console.error('returns module load failed:', err); showPanelLoadError(panel); });
     }
     else if (subTabName === 'intake') {   // 교환반품 입고 이력(2026-12-22)
         const panel = document.getElementById(SUB_PANELS.intake);
-        import('./ui-history-intake.js?v=f2550307c43f-17065ab0').then(m => { clearPanelLoadError(panel); m.renderIntakeHistory(document.getElementById('intake-history-view-container')); })
+        import('./ui-history-intake.js?v=7712cba7a4bb-17065ab0').then(m => { clearPanelLoadError(panel); m.renderIntakeHistory(document.getElementById('intake-history-view-container')); })
             .catch(err => { console.error('intake module load failed:', err); showPanelLoadError(panel); });
-        import('./ui-return-carrier.js?v=afb4a1b39b5b-370ec86f').then(m => m.renderReturnCarrier(document.getElementById('return-carrier-box')))   // 택배사 반품 목록(2026-12-23) — 못 받아도 입고 이력은 그대로
+        import('./ui-return-carrier.js?v=119857fb7f68-370ec86f').then(m => m.renderReturnCarrier(document.getElementById('return-carrier-box')))   // 택배사 반품 목록(2026-12-23) — 못 받아도 입고 이력은 그대로
             .catch(err => console.error('return-carrier module load failed:', err && err.message));
+    }
+    else if (subTabName === 'staffsale') {   // 직원출고 이력(2026-12-24)
+        const panel = document.getElementById(SUB_PANELS.staffsale);
+        import('./ui-history-staff-sale.js?v=19cef7c7a5f4-a97b4522').then(m => { clearPanelLoadError(panel); m.renderStaffSaleHistory(document.getElementById('staff-sale-history-view-container')); })
+            .catch(err => { console.error('staff-sale module load failed:', err && err.message); showPanelLoadError(panel); });
     }
     else if (subTabName === 'leave') UILeave.initLeaveManagement();
 };
@@ -123,7 +128,7 @@ const MAIN_PANELS = {
 const SUB_PANELS = {
     work: 'work-history-panel', attendance: 'attendance-history-panel',
     personal: 'personal-report-panel', management: 'management-panel',
-    inspection: 'inspection-history-panel', returns: 'returns-history-panel', intake: 'intake-history-panel', leave: 'history-leave-panel'
+    inspection: 'inspection-history-panel', returns: 'returns-history-panel', intake: 'intake-history-panel', staffsale: 'staff-sale-history-panel', leave: 'history-leave-panel'
 };
 
 // 메인 화면을 연다. rawdata 면 sub(없으면 지금 서브탭, 처음이면 업무 이력)까지 연다.
@@ -168,7 +173,7 @@ async function activateMainTab(tabName, sub, ops = null) {
     // 📍 마일스톤 탭: 처음 들어올 때 1회 구독 + 리스너 바인딩
     if (tabName === 'milestones') {
         try {
-            const mod = await import('./ui-history-milestones.js?v=b0f555448d6d-46809d0d');
+            const mod = await import('./ui-history-milestones.js?v=08e7471d9304-46809d0d');
             mod.subscribeMilestones();
             mod.bindMilestoneListeners();
             clearPanelLoadError(document.getElementById(MAIN_PANELS[tabName]));   // 앞서 실패해 띄운 오류 상자

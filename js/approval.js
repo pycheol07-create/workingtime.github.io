@@ -30,7 +30,7 @@ import { leaveIntentOf, dailyWant, leaveExpected, planDailySync, planScheduleSyn
 import { getStorage, ref as sRef, uploadBytes, getBlob, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { emulatorEnabled, connectStorageEmulatorIfEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=de3b456ef5f4-43d8065b';
+import { memberNameFor } from './app-shell-data.js?v=1ffd5170728d-1f359335';
 import { showConfirm, showAlert } from './utils.js?v=a4954994ca3e-a6b412f1';   // utils.js 는 import 가 없어 앱 전체를 끌어오지 않는다
 import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, COMMENT_MAX, mergeForms, normalizeForm, validateForm,
     validateValues, cleanValues, actionsFor, buildCreate, buildSave, buildSubmit, buildWithdraw, buildDecision,
@@ -44,7 +44,7 @@ import { DEFAULT_FORMS, STATUS, FIELD_TYPES, BOX_ROLES, MAX_FIELDS, MAX_BOXES, C
     addLineCandidates, addCcCandidates, addLinePositions, buildAddApprover, buildAddCc, addLineGuard, buildWehago, wehagoDone, bulkDeleteText,
     buildAdminEdit, adminEditsOf, adminEditLog, adminEditPrintText, valueDiff, newErrors, EDIT_REASON_MAX } from './lib/approval-logic.js?v=659fd346d50f-48ac2ea9';
 import { sendApprovalNoti, MSG_TO_APPROVER, MSG_TO_AUTHOR, MSG_TO_CC, MSG_RESUBMITTED } from './lib/approval-noti.js?v=2804248bcf49-c80ee321';
-import { resolve as resolvePerm, can } from './lib/perm.js?v=bbee54c4ad11-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
+import { resolve as resolvePerm, can } from './lib/perm.js?v=394805d3f0f2-7ac181cd';   // 편집 권한 approval.edit(2026-11-30)
 
 const $ = (id) => document.getElementById(id);
 const APP_BASE = 'artifacts/team-work-logger-v2';

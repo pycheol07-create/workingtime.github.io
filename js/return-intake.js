@@ -25,7 +25,7 @@
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(교환반품 불량 기록과 같은 기능, 규칙도 같음). 지우기는 관리자가 오늘 건만(지난 날짜는 데이터 관리 '교환반품 입고 이력' [선택 삭제], 2026-12-22).
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=de3b456ef5f4-43d8065b';
+import { memberNameFor } from './app-shell-data.js?v=1ffd5170728d-1f359335';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
@@ -48,7 +48,7 @@ import {
     doc, getDoc, getDocs, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=d4d2983d91c7-cda21766';
+import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=1ef7a0da55a1-cda21766';
 
 const { db, auth } = initializeFirebase();
 const COL = 'ReturnParcels';

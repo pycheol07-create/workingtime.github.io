@@ -6,7 +6,7 @@
 
 import { esc, n1, signed1, card, ok } from './ui-ops-plan-parts.js?v=b74ca3bdb449-895d8afe';
 import { TARGET_FIELDS, ADMIN_TARGET_FIELDS, HORIZONS, cleanTargetSet } from './lib/plan-targets.js?v=7af4f5052ce6-f20d5954';
-import { saveTargets } from './ops-plan-store.js?v=f6651602989d-f534c54e';
+import { saveTargets } from './ops-plan-store.js?v=61494fb757a7-f534c54e';
 import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
 

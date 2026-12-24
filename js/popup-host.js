@@ -13,9 +13,9 @@ import { getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/fire
 import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { emulatorEnabled } from './firebase-emulator.js?v=071adc2867a0-c60c17d2';
-import { currentPerm, denyNotice } from './feature-gate.js?v=d4d2983d91c7-cda21766';
-import { can } from './lib/perm.js?v=bbee54c4ad11-7ac181cd';
-import { memberNameFor } from './app-shell-data.js?v=de3b456ef5f4-43d8065b';
+import { currentPerm, denyNotice } from './feature-gate.js?v=1ef7a0da55a1-cda21766';
+import { can } from './lib/perm.js?v=394805d3f0f2-7ac181cd';
+import { memberNameFor } from './app-shell-data.js?v=1ffd5170728d-1f359335';
 import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 const BASE = new URL('../', import.meta.url).href;      // 앱 폴더(js/ 의 부모)

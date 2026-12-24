@@ -11,7 +11,7 @@ import { taskNameOf, TASK } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { buildMonthPlan, ownerDropsOf, nextMonthRange } from './lib/plan-month.js?v=7f4dcdb5df65-05f9bdbe';
 import { planSettingsOf, addDaysStr, OVERTIME_LAW_NOTE } from './lib/plan-week.js?v=eba1828fe346-f2dd7a70';
 import { predictFutureTrends } from './analysis-logic.js?v=1cebfc4dbcf2-7bdf1161';
-import { availableStaffOf } from './ui-history-prediction.js?v=ba52b1e3781d-6bc28a33';
+import { availableStaffOf } from './ui-history-prediction.js?v=96e8be54ea1e-6bc28a33';
 import { esc, n0, n1, pct0, fmtDay, card, kpi } from './ui-ops-plan-parts.js?v=b74ca3bdb449-895d8afe';
 
 /** 월간 계획 입력 모으기 → buildMonthPlan. models = { recentModel, prevModel, baseModel } (주간 쪽과 같이 씀), confirmedErrs = 지난 확정본 대비 오차(plan-compare monthErrsOf) */

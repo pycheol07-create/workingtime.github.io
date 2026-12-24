@@ -5,7 +5,7 @@ import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, formatDuration, calcTotalPauseMinutes, calcElapsedMinutes, getTodayDateString, getCurrentTime, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { generateId } from './app-data.js?v=f41d65f1efc2-c4996a74';
-import { writeRecordsReleasingLocks } from './app-sync.js?v=ba52b1e3781d-2b6d8a03';
+import { writeRecordsReleasingLocks } from './app-sync.js?v=96e8be54ea1e-2b6d8a03';
 import { doc, updateDoc, deleteDoc, collection, query, where, getDocs, writeBatch, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { checkStartAfterClockIn, clampStartToClockIn, makeEditStamp } from './lib/attendance-guard.js?v=2a8059f9ce4c-c8aba679';
 

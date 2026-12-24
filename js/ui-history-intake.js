@@ -18,7 +18,7 @@ import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858
 import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
     cutPartialDay, periodSheet, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=f227551f29ba-742dde0e';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=e0b5d96ec96b-de6b3da0';
+import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=22b382b398db-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { deleteParcel } from './return-parcel-delete.js?v=9818b4e99fa4-14e420fa';
 import { groupByCode } from './lib/product-label.js?v=9401103adfca-f19613f7';

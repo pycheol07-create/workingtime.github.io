@@ -4,14 +4,18 @@
 // 화면 staff-sale.html(js/staff-sale.js). 저장소 최상위 StaffSales/{자동 id} — 한 문서 = 한 사람이 한 날 산 것.
 //   문서 16칸(DOC_KEYS) — firestore.rules ssShapeOk 와 같은 목록(tests/staff-sale.test.js 가 맞춰 본다).
 //   items 줄 = { c 상품코드, n 상품명, o 옵션, q 수량, u 단가(원가 + 부가세 10%), m 단가를 사람이 넣음 }
-//   ⚠️ 단가로 원가를 거꾸로 알 수 있다 — 원가 칸은 만들지 않고, 콘솔·기기 저장에 금액·이름을 남기지 않는다. 읽기는 권한 dash.staffSale 만.
+//   ⚠️ 단가로 원가를 거꾸로 알 수 있다 — 원가 칸은 만들지 않고, 콘솔·기기 저장에 금액·이름을 남기지 않는다. 읽기는 권한 dash.staffSale 또는 data.staffSale 만(규칙 staffSaleRead).
 //   단가는 저장할 때 값으로 굳는다(원가가 나중에 바뀌어도 그대로).
 //   구매자 = 이름 + 부서. 같은 이름이라도 부서가 다르면 다른 사람으로 묶는다(동명이인).
 //
 // 순수 모듈(DOM/Firebase 의존 없음). 브라우저와 node --test 가 함께 쓴다.
 
+import { makeColTable, textCmp } from './col-table.js?v=9c0887492aed-b281858d';
+
 export const COL = 'StaffSales';
 export const FEATURE = 'dash.staffSale';
+export const VIEW_FEATURE = 'data.staffSale';   // 데이터 관리 '직원출고 이력' 보기만(js/ui-history-staff-sale.js)
+export const DEPTS = Object.freeze(['물류팀', '지피엠팀', '웹디팀', '촬영팀', '경지팀']);   // 부서 고르기 단추(2026-12-24 사용자 지정). 다른 부서는 직접 적는다
 export const LINES_MAX = 50;
 export const QTY_MAX = 999;
 export const UNIT_MAX = 9999999;
@@ -152,12 +156,6 @@ export function otherDepts(people, name, dept) {
     return past.some(p => p.dept === clean(dept)) ? [] : past.map(p => p.dept);
 }
 
-/** 기록 거르기 — dept '' = 전체, q = 이름·상품명·상품코드 */
-export function filterRows(rows, { dept = '', q = '' } = {}) {
-    const t = clean(q).toLowerCase();
-    return (rows || []).filter(r => (!dept || r.dept === dept)
-        && (!t || r.name.toLowerCase().includes(t) || r.items.some(l => l.c.toLowerCase().includes(t) || l.n.toLowerCase().includes(t))));
-}
 const addUp = (rows, keyOf, headOf) => {
     const m = new Map();
     (rows || []).forEach(r => {
@@ -171,19 +169,63 @@ const addUp = (rows, keyOf, headOf) => {
 /** 구매자별 합계 — 이름+부서로 묶고 금액 큰 순 */
 export const byBuyer = (rows) => addUp(rows, r => buyerKey(r.name, r.dept), r => ({ name: r.name, dept: r.dept }))
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ko'));
+/** 부서별 합계 — 금액 큰 순 */
+export const byDept = (rows) => addUp(rows, r => r.dept, r => ({ dept: r.dept })).sort((a, b) => b.total - a.total || a.dept.localeCompare(b.dept, 'ko'));
 /** 월별 합계 — 최근 달 먼저 */
 export const byMonth = (rows) => addUp(rows, r => r.date.slice(0, 7), r => ({ month: r.date.slice(0, 7) }))
     .sort((a, b) => (a.month < b.month ? 1 : -1));
 
-/** 엑셀 시트 3개(내역·구매자별·월별) — 원가 열은 두지 않는다 */
+/** 부서 고르기 — 정해 둔 부서 먼저, 그다음 지난 기록에만 있는 부서 */
+export const deptChoices = (people) => [...new Set([...DEPTS, ...(people || []).filter(p => p.past).map(p => p.dept).filter(Boolean)])];
+
+/** 엑셀 시트 4개(내역·부서별·구매자별·월별) — 원가 열은 두지 않는다 */
 export function sheetsOf(rows) {
     const asc = [...sortRows(rows)].reverse();
     return [
         { name: '내역', cols: [11, 12, 10, 12, 34, 24, 6, 10, 12, 10, 10], aoa: [
             ['날짜', '부서', '이름', '상품코드', '상품명', '옵션', '수량', '단가', '금액', '단가 구분', '재고 처리'],
             ...asc.flatMap(r => r.items.map(l => [r.date, r.dept, r.name, l.c, l.n, l.o, l.q, l.u, lineAmount(l), l.m ? '직접 입력' : '자동', r.ezDone ? '처리함' : '안 함']))] },
+        { name: '부서별', cols: [12, 8, 8, 12], aoa: [['부서', '건수', '수량', '금액'], ...byDept(rows).map(g => [g.dept, g.n, g.qty, g.total])] },
         { name: '구매자별', cols: [12, 10, 8, 8, 12], aoa: [['부서', '이름', '건수', '수량', '금액'], ...byBuyer(rows).map(g => [g.dept, g.name, g.n, g.qty, g.total])] },
         { name: '월별', cols: [10, 8, 8, 12], aoa: [['월', '건수', '수량', '금액'], ...byMonth(rows).map(g => [g.month, g.n, g.qty, g.total])] },
     ];
+}
+
+// ───────── 데이터 관리 '직원출고 이력' ─────────
+export const PERIODS = Object.freeze([{ k: 'month', label: '이번 달' }, { k: 'last', label: '지난달' }, { k: 'm3', label: '최근 3개월' }, { k: 'm12', label: '최근 12개월' }, { k: 'custom', label: '직접 고르기' }]);
+export const DEFAULT_PERIOD = 'm3';
+/** 기간 → { from, to } | null(직접 고르기). 달 단위 — 최근 N개월 = 이번 달을 넣어 N달의 1일부터 */
+export function periodOf(k, today) {
+    const [y, m] = today.split('-').map(Number);
+    const first = (back) => new Date(Date.UTC(y, m - 1 - back, 1)).toISOString().slice(0, 10);
+    if (k === 'last') return { from: first(1), to: new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10) };
+    const back = { month: 0, m3: 2, m12: 11 }[k];
+    return back === undefined ? null : { from: first(back), to: today };
+}
+export const HIST_COLS = Object.freeze([{ k: 'date', label: '날짜' }, { k: 'dept', label: '부서' }, { k: 'name', label: '이름' }, { k: 'c', label: '상품코드' }, { k: 'n', label: '상품명' }, { k: 'o', label: '옵션' },
+    { k: 'q', label: '수량', num: true }, { k: 'u', label: '단가', num: true }, { k: 'amt', label: '금액', num: true }, { k: 'how', label: '단가 구분' }, { k: 'ez', label: '재고 처리' }].map(Object.freeze));
+/** 기록 → 상품 줄(최근 것부터). r = 원래 기록 */
+export const saleLines = (rows) => sortRows(rows).flatMap(r => r.items.map(l => ({ r, l })));
+export function saleCell({ r, l }, k) {
+    switch (k) {
+        case 'date': case 'dept': case 'name': return r[k];
+        case 'n': return l.n || '상품 DB에 없는 코드';
+        case 'amt': return lineAmount(l);
+        case 'how': return l.m ? '직접 입력' : '자동';
+        case 'ez': return r.ezDone ? '처리함' : '안 함';
+        default: return l[k];
+    }
+}
+const NUM_KEYS = new Set(HIST_COLS.filter(c => c.num).map(c => c.k));
+export const { pickValues, tableRows } = makeColTable({ cols: HIST_COLS, cellOf: saleCell, cmpOf: (k) => (NUM_KEYS.has(k) ? (a, b) => a - b : textCmp) });
+export function matchLine(x, q) {
+    const t = clean(q).toLowerCase();
+    return !t || ['name', 'dept', 'c', 'n', 'o'].some(k => str(saleCell(x, k)).toLowerCase().includes(t));
+}
+/** 거른 줄 → 기록(남은 줄만, 합계 다시 셈) — 카드·합계·엑셀이 화면에 보이는 것과 같게 */
+export function rowsFromLines(lines) {
+    const m = new Map();
+    (lines || []).forEach(({ r, l }) => { if (!m.has(r)) m.set(r, []); m.get(r).push(l); });
+    return [...m].map(([r, items]) => { const t = totals(items); return { ...r, items, nItems: t.n, qty: t.qty, total: t.total }; });
 }
 export const fileName = (from, to) => `직원출고_${from}_${to}.xlsx`;

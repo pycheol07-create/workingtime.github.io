@@ -11,11 +11,11 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getHolidayName } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { ensureCss } from './ensure-css.js?v=d3a57e909d65-6b3bfb4b';
-import { can } from './lib/perm.js?v=bbee54c4ad11-7ac181cd';
-import { REFILL_TASK } from './lib/feature-catalog.js?v=a18f6cfb5fe6-c275636d';
+import { can } from './lib/perm.js?v=394805d3f0f2-7ac181cd';
+import { REFILL_TASK } from './lib/feature-catalog.js?v=199071ddc1b7-6ac2ce91';
 import { isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { dayKey, dayStatus, dashProgress } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
-import { memberNameFor } from './app-shell-data.js?v=de3b456ef5f4-43d8065b';
+import { memberNameFor } from './app-shell-data.js?v=1ffd5170728d-1f359335';
 
 // 이 화면의 Firebase·권한·이름·안내 — 처음 창을 만들기(load) 전에만 바꾼다(store·표 창은 한 탭에 하나)
 let deps = {

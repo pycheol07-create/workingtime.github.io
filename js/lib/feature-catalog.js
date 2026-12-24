@@ -63,7 +63,7 @@ export const FEATURES = [
     F('dash.reworkEdit', '상품재작업 편집(등록·수정·진행·완료)', 'dash', 'func', 'index.html', { editOf: 'dash.rework', rule: 'yes', legacyAdminOnly: true }),
     // 직원출고(2026-12-24) — 직원이 산 자사 상품의 금액(원가 + 부가세 10%)·구매자(이름·부서)를 정리하는 화면(staff-sale.html). 보기·쓰기를 나누지 않는다.
     //   단가로 원가를 거꾸로 알 수 있어 읽기도 규칙이 막는다. 원가 자동 채움은 location.cost 도 있어야 한다(없으면 단가 직접 입력). 직원에게 저절로 주지 않는다(legacyAdminOnly)
-    F('dash.staffSale',  '직원출고(구매자·금액 정리 — 금액으로 원가를 알 수 있음)', 'dash', 'func', 'staff-sale.html', { danger: 2, rule: 'yes', legacyAdminOnly: true }),
+    F('dash.staffSale',  '직원출고(구매자·금액 정리 — 금액으로 원가를 알 수 있음)', 'dash', 'func', 'staff-sale.html', { danger: 2, rule: 'yes', legacyAdminOnly: true, needs: 'data.view' }),   // 지난 기록·고치기·삭제가 데이터 관리에 있어 입장이 같이 있어야 한다
     // 교환반품 불량 기록(2026-12-10) — 휴대폰 스캔 화면(퀵메뉴로 연다). 보기(목록·엑셀 받기)와 편집(스캔 기록·수량 고치기)을 나눈다.
     //   2026-12-14 입고·불량을 한 화면 return-scan.html(교환반품 스캔)로 합쳐 이름을 바꿨다 — id 는 그대로(역할에 준 권한·규칙이 그대로 이어지게).
     //   사유 목록 설정·줄 지우기는 관리자만(기능 id 없음). 새 기능이라 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
@@ -83,6 +83,9 @@ export const FEATURES = [
     //   needs: 켤 때 데이터 관리 입장도 같이 켜고, 입장을 끄면 같이 끈다(perm-model.js pairOn) — 입장이 없으면 화면에 갈 수 없다
     F('data.returns',  '교환반품 이력·입고 이력 보기(엑셀 받기·바코드 출력)', 'returns', 'sub', 'history.html', { legacyAdminOnly: true, rule: 'partial', needs: 'data.view',
         sub: ['tab=rawdata&sub=returns', 'tab=rawdata&sub=intake'] }),
+    // 직원출고 이력(2026-12-24) — 보기·엑셀만. 입력·고치기·삭제는 dash.staffSale(담당자는 이 기능 없이도 이 화면이 열린다)
+    F('data.staffSale', '직원출고 이력 보기(엑셀 받기 — 금액으로 원가를 알 수 있음)', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 2, rule: 'partial', needs: 'data.view',
+        sub: ['tab=rawdata&sub=staffsale'] }),
     F('data.reports',  '비용·보고서·상세 표·담당 변화·개인 리포트·경영 지표·마일스톤', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 1,
         sub: ['tab=ops&sub=productivity&detail=tables', 'tab=ops&sub=productivity&owner=1', 'tab=ops&sub=cost', 'tab=ops&sub=cost&settle=1', 'tab=rawdata&sub=personal', 'tab=rawdata&sub=management', 'tab=milestones'] }),
     F('data.editRecords',    '이력 기록 추가·수정·삭제', 'data', 'func', 'history.html', { legacyAdminOnly: true, danger: 2 }),

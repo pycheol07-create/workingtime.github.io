@@ -27,7 +27,7 @@
 
 import { doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { canFeature, currentPerm } from './feature-gate.js?v=d4d2983d91c7-cda21766';
+import { canFeature, currentPerm } from './feature-gate.js?v=1ef7a0da55a1-cda21766';
 import { showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { KEYS, LIMITS, FIELD_TEXT, normalize, sameValues, serverRows, sourceText, guideLines } from './lib/locrec-settings.js?v=69b4df4ce6e8-6be192b7';
 import { autoSort, CARD_LAYOUT, SPLIT_EX_RE } from './lib/loc-cards.js?v=436e88b31445-bac5ec02';

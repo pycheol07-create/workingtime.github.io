@@ -2,7 +2,7 @@
 import { formatDuration, formatTimeTo24H, showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { fitToColumn } from './history-excel-utils.js?v=c55bbbc343d1-e14ce92c';
 import { csvSafeSheet } from './lib/csv-safe.js?v=52895af199a4-46ded86e';
-import { moneyOk, MONEY_DASH } from './history-perm.js?v=e0b5d96ec96b-de6b3da0';
+import { moneyOk, MONEY_DASH } from './history-perm.js?v=22b382b398db-de6b3da0';
 
 export const downloadReportExcel = (reportData, format = 'xlsx') => {
     if (!moneyOk()) return showToast('인건비가 든 보고서 엑셀은 관리자만 받을 수 있습니다.', true);   // 🔒 D1 — 상세 표·결산 자체가 관리자만 열린다

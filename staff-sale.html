@@ -8,12 +8,11 @@
     <meta name="theme-color" content="#2563eb">
     <title>직원출고</title>
     <!-- 직원출고(2026-12-24) — 직원이 종이와 상품을 내면 담당자가 상품을 찍어 금액(원가 + 부가세 10%)을 정리한다.
-         화면 js/staff-sale.js · 계산 js/lib/staff-sale.js · 저장 StaffSales(권한 dash.staffSale 만 읽고 씀). 원가는 권한 location.cost 가 있을 때만 읽는다. -->
+         화면 js/staff-sale.js · 계산 js/lib/staff-sale.js · 저장 StaffSales(쓰기는 권한 dash.staffSale 만). 원가는 권한 location.cost 가 있을 때만 읽는다. -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/staff-sale.css?v=cf08aad5800c-1f183313">
+    <link rel="stylesheet" href="css/staff-sale.css?v=d87b6349ae44-a8713285">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body data-shell="staff-sale">
     <div id="ss-loading" class="ss-loading">불러오는 중…</div>
@@ -24,14 +23,12 @@
     <main id="ss-main" class="ss-wrap" hidden>
         <div class="ss-head">
             <h1>직원출고</h1>
-            <nav class="d-seg" aria-label="화면 고르기">
-                <button type="button" class="d-seg-btn is-on" data-tab="input" aria-pressed="true">입력</button>
-                <button type="button" class="d-seg-btn" data-tab="list" aria-pressed="false">지난 기록</button>
-            </nav>
+            <a href="history.html#tab=rawdata&sub=staffsale" id="ss-hist" class="d-btn d-btn-sm" hidden>직원출고 이력</a>
         </div>
         <div id="ss-offline" class="ss-alert risk" role="alert" hidden>인터넷이 끊겼습니다. 연결되면 저장할 수 있습니다.</div>
 
-        <!-- 입력 -->
+        <div id="ss-done" class="ss-alert ok ss-done" role="status" hidden><span id="ss-done-text"></span><button type="button" id="ss-last-edit" class="d-btn d-btn-sm">고치기</button></div>
+        <div id="ss-opening" class="ss-alert warn ss-done" role="status" hidden>고칠 기록을 불러오는 중입니다…</div>
         <div id="ss-pane-input" class="ss-pane">
             <div id="ss-editing" class="ss-alert warn" role="status" hidden>
                 <span id="ss-editing-text"></span>
@@ -42,19 +39,24 @@
                     <label class="ss-field"><span>이름</span>
                         <input id="ss-name" class="ss-input" type="text" autocomplete="off" maxlength="40" placeholder="고르거나 적기" aria-controls="ss-people"></label>
                     <label class="ss-field"><span>부서</span>
-                        <input id="ss-dept" class="ss-input" type="text" autocomplete="off" maxlength="40" list="ss-depts" placeholder="예: 물류팀"></label>
+                        <input id="ss-dept" class="ss-input" type="text" autocomplete="off" maxlength="40" placeholder="고르거나 적기" aria-controls="ss-depts"></label>
                     <label class="ss-field"><span>날짜</span>
-                        <input id="ss-date" class="ss-input" type="date"></label>
-                    <datalist id="ss-depts"></datalist>
+                        <input id="ss-date" class="ss-input" type="date"><small id="ss-date-note" class="ss-tag" hidden>오늘이 아닌 날짜입니다</small></label>
                 </div>
                 <div id="ss-people" class="ss-people" hidden></div>
+                <div id="ss-depts" class="ss-people" hidden></div>
             </section>
 
             <section class="d-card ss-pad" aria-label="상품">
                 <div class="ss-find-row">
                     <input id="ss-find" class="ss-input ss-find" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="100"
-                           placeholder="상품 바코드 찍기 · 코드나 상품명 치고 Enter" enterkeyhint="search" aria-label="상품 찾기">
+                           placeholder="상품코드나 상품명 입력" enterkeyhint="search" aria-label="상품 찾기">
                     <button type="button" id="ss-find-btn" class="d-btn">찾기</button>
+                    <button type="button" id="ss-cam" class="d-btn d-btn-primary" aria-pressed="false">카메라 스캔</button>
+                </div>
+                <div id="ss-reader-wrap" class="ss-reader-wrap" hidden>
+                    <div id="ss-reader" class="ss-reader"></div>
+                    <p class="ss-small t-2">상품 바코드를 네모 안에 비추세요. 같은 상품이 여러 개면 아래 수량을 고치세요.</p>
                 </div>
                 <p id="ss-find-msg" class="ss-msg" role="status" aria-live="polite"></p>
                 <div id="ss-cands" class="ss-cands" hidden></div>
@@ -74,35 +76,18 @@
                 <label class="ss-check"><input type="checkbox" id="ss-ez"> 이지어드민에서 재고 처리함</label>
                 <div class="ss-grow"></div>
                 <button type="button" id="ss-clear" class="d-btn">비우기</button>
-                <button type="button" id="ss-save" class="d-btn d-btn-primary">저장</button>
+                <button type="button" id="ss-save" class="d-btn d-btn-primary">완료</button>
+                <span id="ss-save-note" class="ss-small t-2 ss-note">[완료]를 누르면 저장하고 화면을 비워 다음 사람을 받습니다.</span>
             </section>
             <p id="ss-save-msg" class="ss-msg" role="status" aria-live="polite"></p>
-        </div>
-
-        <!-- 지난 기록 -->
-        <div id="ss-pane-list" class="ss-pane" hidden>
-            <section class="d-card ss-pad ss-filters" aria-label="기록 거르기">
-                <label class="ss-field"><span>처음</span><input id="ss-from" class="ss-input" type="date"></label>
-                <label class="ss-field"><span>끝</span><input id="ss-to" class="ss-input" type="date"></label>
-                <button type="button" id="ss-load" class="d-btn">보기</button>
-                <label class="ss-field"><span>부서</span><select id="ss-f-dept" class="ss-input"></select></label>
-                <label class="ss-field ss-grow"><span>이름·상품</span><input id="ss-f-q" class="ss-input" type="search" autocomplete="off" placeholder="찾을 글자"></label>
-                <button type="button" id="ss-excel" class="d-btn d-btn-primary">엑셀 받기</button>
-            </section>
-            <p id="ss-list-msg" class="ss-msg" role="status" aria-live="polite"></p>
-            <div class="ss-sums">
-                <section class="d-card ss-pad"><h2>구매자별</h2><div id="ss-by-buyer" class="ss-table-wrap"></div></section>
-                <section class="d-card ss-pad"><h2>월별</h2><div id="ss-by-month" class="ss-table-wrap"></div></section>
-            </div>
-            <section class="d-card ss-pad"><h2>내역</h2><div id="ss-rows"></div></section>
         </div>
     </main>
     <div id="ss-toast" class="ss-toast" role="status" aria-live="polite"></div>
 
     <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/staff-sale.js?v=cfb929e3ffa0-7744e493"></script>
-    <script type="module" src="js/page-gate.js?v=54f2ae9b571d-61542127" data-perm-page="dash.staffSale"></script>
-    <script type="module" src="js/app-shell.js?v=d84fe866188d-ea848efb"></script>
+    <script type="module" src="js/staff-sale.js?v=bf67bdf22a48-f0c0d2fe"></script>
+    <script type="module" src="js/page-gate.js?v=5bc17ba6e48b-61542127" data-perm-page="dash.staffSale"></script>
+    <script type="module" src="js/app-shell.js?v=3dbf32efa7a7-ea848efb"></script>
 </body>
 </html>

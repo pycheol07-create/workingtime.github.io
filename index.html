@@ -569,7 +569,7 @@
             ]);
 
             try {
-                await import('./js/app.js?v=c9be24107e82-f86e1f07');
+                await import('./js/app.js?v=4b767d48a762-f86e1f07');
             } catch (e) {
                 console.error("메인 앱 스크립트 로딩 실패:", e);
             }
@@ -656,11 +656,11 @@
 
     <script type="module">
         import { appState } from './js/state.js?v=c7f5fc984ef9-a2ce38c0';
-        import { addNotice, toggleNotice, deleteNotice, editNotice, noticeMemberNames } from './js/notice-logic.js?v=c977fb641b57-c08a5845';
-        import { renderNoticeWidget } from './js/ui-main.js?v=ba52b1e3781d-d7b62405';
+        import { addNotice, toggleNotice, deleteNotice, editNotice, noticeMemberNames } from './js/notice-logic.js?v=62e1a4ee7340-c08a5845';
+        import { renderNoticeWidget } from './js/ui-main.js?v=96e8be54ea1e-d7b62405';
         import { initIncomingScheduleWidget } from './js/widget-incoming-schedule.js?v=81343558f230-237bc1dd';
-        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=3b6e2fa4fead-e2bff3e0';
-        import { initDashInsights } from './js/dash-insights.js?v=b86ba84b17a1-8750fc39';
+        import { initTodayProgressStrip } from './js/widget-today-progress.js?v=522e6e31bc7a-e2bff3e0';
+        import { initDashInsights } from './js/dash-insights.js?v=c8326a814c7e-8750fc39';
         initDashInsights();   // 하단 세 카드 — 오늘 진행 띠가 자료를 다 실은 뒤 그린다('dash-forecast-ready')
 
         // 🚚 입고 예정 위젯 — 캐시부터 그림. 데이터 구독은 로그인 후 app.js 가 시작
@@ -886,7 +886,7 @@
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <!-- 공통 상단바(대시보드는 바 없이 메뉴 캐시만 채운다 — data-shell-bar="off") -->
-    <script type="module" src="js/app-shell.js?v=d84fe866188d-ea848efb"></script>
-    <script src="js/app-version.js?v=acca7e68f686-85b52e84"></script>
+    <script type="module" src="js/app-shell.js?v=3dbf32efa7a7-ea848efb"></script>
+    <script src="js/app-version.js?v=42b86711bd9c-1583a549"></script>
 </body>
 </html>

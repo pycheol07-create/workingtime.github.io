@@ -17,6 +17,7 @@ export const SECTIONS = {
     inspection:   { main: 'rawdata', sub: 'inspection', label: '검수 이력' },
     returns:      { main: 'rawdata', sub: 'returns',    label: '교환반품 이력' },   // 2026-12-11 — ReturnDefects 기간 모아 보기(js/ui-history-returns.js)
     intake:       { main: 'rawdata', sub: 'intake',     label: '교환반품 입고 이력' },   // 2026-12-22 — ReturnParcels 기간 모아 보기·사진 엑셀(js/ui-history-intake.js)
+    staffsale:    { main: 'rawdata', sub: 'staffsale',  label: '직원출고 이력' },   // 2026-12-24 — StaffSales 기간 모아 보기·엑셀(js/ui-history-staff-sale.js)
     leave:        { main: 'rawdata', sub: 'leave',      label: '연차 관리' },
     management:   { main: 'rawdata', sub: 'management', label: '경영 지표' },
     milestones:   { main: 'milestones',   label: '운영 마일스톤' }
@@ -43,6 +44,7 @@ export const SECTION_ICONS = {
     inspection: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
     returns:    '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M9 11H6.5l2-2M6.5 11l2 2"/>',
     intake:     '<path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>',
+    staffsale:  '<path d="M6 8h12l1 12H5z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9 14h6"/>',
     leave:      '<path d="M3 12a9 9 0 0 1 18 0zM12 12v6a2 2 0 0 0 4 0"/>',
     management: '<path d="M12 3v9h9A9 9 0 1 1 12 3z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
     milestones: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'
@@ -55,7 +57,7 @@ export const sectionIconSvg = (id, cls = 'pn-ico') => SECTION_ICONS[id]
 export const SECTION_GROUPS = [
     { title: '분석',      ids: ['ops', 'personal'] },
     { title: '예측·계획', ids: ['forecast', 'prediction'] },
-    { title: '기록',      ids: ['work', 'attendance', 'inspection', 'returns', 'intake', 'leave'] },
+    { title: '기록',      ids: ['work', 'attendance', 'inspection', 'returns', 'intake', 'staffsale', 'leave'] },
     { title: '보고',      ids: ['management', 'milestones'] }
 ];
 
@@ -72,6 +74,7 @@ export const SECTION_FEATURES = {
     inspection: ['data.records'],
     returns:    ['data.returns'],
     intake:     ['data.returns'],
+    staffsale:  ['data.staffSale', 'dash.staffSale'],   // 보기만 또는 담당자(입력 권한) — 규칙 staffSaleRead
     leave:      ['data.records'],
     management: ['data.reports'],
     milestones: ['data.reports']
@@ -93,7 +96,7 @@ export function firstAllowedSection(can) {
 // 날짜 트리(기간)를 쓰지 않는 화면 — 업무 예상(미래 기준)·물량 추세 예측(전체 이력)·마일스톤(자체 목록)·검수·연차
 // (운영 리포트 안의 팀 결산은 자체 기간 선택이라 트리를 숨긴다 — js/lib/ops-report-route.js isOpsTreeless)
 export const TREELESS_MAINS = ['forecast', 'prediction', 'milestones'];
-export const TREELESS_SUBS = ['inspection', 'returns', 'intake', 'leave'];
+export const TREELESS_SUBS = ['inspection', 'returns', 'intake', 'staffsale', 'leave'];
 export const isTreelessMain = (main, sub) => TREELESS_MAINS.includes(main) || (main === 'rawdata' && TREELESS_SUBS.includes(sub));
 
 /** 메인탭(+서브탭) → 화면 id. 'rawdata' 는 sub 로 고르고, 모르는 sub 면 fallbackSub(없으면 업무 이력). 모르는 메인탭이면 null.

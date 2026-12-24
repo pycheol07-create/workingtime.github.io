@@ -10,8 +10,8 @@
 // ※ 순수 모듈로 둘 것(의존은 js/lib 의 기능 카탈로그·권한 계산뿐). 관리자 페이지(admin-ui.js)가 대시보드 전용
 //    모듈(ui.js/state.js)을 끌어오지 않도록 하기 위함이다.
 
-import { FEATURES, renamedMenuName } from './lib/feature-catalog.js?v=a18f6cfb5fe6-c275636d';
-import { resolve, visibleMenuGroups, linkPath } from './lib/perm.js?v=bbee54c4ad11-7ac181cd';
+import { FEATURES, renamedMenuName } from './lib/feature-catalog.js?v=199071ddc1b7-6ac2ce91';
+import { resolve, visibleMenuGroups, linkPath } from './lib/perm.js?v=394805d3f0f2-7ac181cd';
 import { MIBAL2_LIVE, MIBAL2_MENU_NAME, MIBAL2_OLD_MENU_NAME } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
 
 // 코드로 추가된 신규 메뉴 — 저장된 dashboardMenu 에 없으면 자동으로 끼워 넣는다.
