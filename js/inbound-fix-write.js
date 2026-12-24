@@ -14,7 +14,7 @@
 import { doc, collection, query, where, getDocsFromServer, getDocFromServer, runTransaction, serverTimestamp }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { fixIdOf, isFixId, inboundSplitOf, scanDbPairOf, nextFixDoc } from './lib/inbound-fix.js?v=7894fc22c949-9113d082';
-import { editOk } from './feature-gate.js?v=a69158a1373d-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
+import { editOk } from './feature-gate.js?v=d4d2983d91c7-cda21766';   // 편집 권한 china.edit(권한 개편 2, 2026-11-30)
 
 const INBOUND = 'ChinaStockGoods_InboundHistory';
 const SCANDB = 'ChinaStockGoods_ScanDB';

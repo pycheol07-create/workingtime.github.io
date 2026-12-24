@@ -12,7 +12,7 @@ import { buildOpsModel } from './lib/ops-view-model.js?v=939353bfe7a7-a7c181af';
 import { periodDaysOf } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 import { addDaysStr, planSettingsOf } from './lib/plan-week.js?v=eba1828fe346-f2dd7a70';
 import { buildBudget, buildYearBudget, costSettingsOf, costBaseOf, suggestRegularBase, salaryBasisLabor, partTimerCostOf, SALARY_HOURS } from './lib/plan-budget.js?v=daad9570cf5e-3bc5a6ac';
-import { saveCostAndSettings } from './ops-plan-store.js?v=0e1781c50c66-f534c54e';
+import { saveCostAndSettings } from './ops-plan-store.js?v=f6651602989d-f534c54e';
 import { esc, n0, n1, card, kpi, fmtDay, ok } from './ui-ops-plan-parts.js?v=b74ca3bdb449-895d8afe';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
 

@@ -10,7 +10,7 @@ import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660c
 import { baselineSpeeds, normalizedUtilization, RECENT_SPEED_DAYS } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 import { buildYearPlan } from './lib/plan-year.js?v=ff862acc52f4-de8476b4';
 import { addDaysStr } from './lib/plan-week.js?v=eba1828fe346-f2dd7a70';
-import { availableStaffOf } from './ui-history-prediction.js?v=855a779aa41e-6bc28a33';
+import { availableStaffOf } from './ui-history-prediction.js?v=ba52b1e3781d-6bc28a33';
 import { esc, n1, card } from './ui-ops-plan-parts.js?v=b74ca3bdb449-895d8afe';
 
 /** 월 요약 띠 — 몇 달이 있나, 관리자는 [월 요약 다시 만들기](달 고르기) */

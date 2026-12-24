@@ -58,7 +58,10 @@ export const SHELL_QUICK_ITEMS = Object.freeze([
       icon: '<path d="M4 4v5h5"/><path d="M20 20v-5h-5"/><path d="M5.5 15A7 7 0 0 0 18 17.5M18.5 9A7 7 0 0 0 6 6.5"/>' },
     // 교환반품 스캔(2026-12-14) — 입고·불량 한 화면(위에서 골라 씀, 마지막에 고른 쪽으로 열림). 기능 dash.defect(역할 직원은 관리자가 역할에 넣어야 보인다)
     { key: 'return-scan', label: '교환반품 스캔', perm: 'dash.defect', href: 'return-scan.html',
-      icon: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M12 8v5M12 16v.5"/>' }
+      icon: '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M12 8v5M12 16v.5"/>' },
+    // 직원출고(2026-12-24) — 구매자·금액 정리(기능 dash.staffSale)
+    { key: 'staff-sale', label: '직원출고', perm: 'dash.staffSale', href: 'staff-sale.html',
+      icon: '<path d="M6 8h12l1 12H5z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9 14h6"/>' }
 ].map(it => Object.freeze(it)));
 
 // 퀵메뉴를 붙이지 않는 화면 — 대시보드(자기 퀵메뉴)·입고 스캐너·박스 QR(스캔 화면, 아래쪽을 가린다)
@@ -339,5 +342,7 @@ export const currentTitle = (pageId, groups, file) => {
             }
         }
     }
-    return def ? def.title : '';
+    if (def) return def.title;
+    const quick = SHELL_QUICK_ITEMS.find(q => q.href && q.href === target);   // 메뉴에 없는 화면(교환반품 스캔·직원출고)은 퀵메뉴 이름
+    return quick ? quick.label : '';
 };

@@ -13,7 +13,7 @@ import { escapeHtml as esc } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
 import { buildSuppliesReport, periodBounds } from './lib/ops-supplies.js?v=f5cbd8a554cf-1a2dc6de';
 import { kstToday, mdw } from './lib/supplies-forecast-view.js?v=c308b964945e-6e807d3e';
-import { loadSuppliesReportData, invalidateSuppliesData } from './ops-supplies-store.js?v=84d1a38dd26c-971a2162';
+import { loadSuppliesReportData, invalidateSuppliesData } from './ops-supplies-store.js?v=e89aaf2adf01-971a2162';
 
 const $ = (id) => document.getElementById(id);
 const ok = (v) => v != null && isFinite(v);

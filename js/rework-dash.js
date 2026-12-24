@@ -5,7 +5,7 @@
 //   권한: dash.rework(열기) · dash.reworkEdit(등록·수정) — js/lib/feature-catalog.js.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { can } from './lib/perm.js?v=309fbe36dc1a-7ac181cd';
+import { can } from './lib/perm.js?v=bbee54c4ad11-7ac181cd';
 import { settingsOf } from './lib/rework.js?v=700b266f344f-6f9e6630';
 import { canonicalTaskName } from './lib/task-ids.js?v=9c41e71742ef-83b1f46d';
 import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
@@ -53,7 +53,7 @@ export function isReworkTask(task) {
 export async function openReworkFromDash(opts = {}) {
     if (!reworkAllowed()) { showToast('「상품재작업」 권한이 필요합니다 — 관리자에게 요청하세요.', true); return; }
     try {
-        const m = await import('./rework-logic.js?v=25f3664f82ce-5f042b6a');
+        const m = await import('./rework-logic.js?v=2efee05a5066-5f042b6a');
         m.openRework(opts);
     } catch (e) {
         console.error('[재작업] 창을 열지 못했습니다:', e && e.message);

@@ -14,7 +14,7 @@ import { doc, getDoc, collection, query, where, getDocs } from "https://www.gsta
 import { initializeFirebase, loadAppConfig, loadLeaveSchedule } from './config.js?v=f37aaf429f84-7da08469';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { whoAmI } from './lib/who-am-i.js?v=bf711220a43d-3b3f1fea';
-import { resolve as resolvePerm, can } from './lib/perm.js?v=309fbe36dc1a-7ac181cd';
+import { resolve as resolvePerm, can } from './lib/perm.js?v=bbee54c4ad11-7ac181cd';
 import { subscribeLeaveSchedule } from './leave-schedule-sync.js?v=152edbc1d09a-ab7817f6';
 import { getTodayDateString } from './utils.js?v=a4954994ca3e-a6b412f1';
 
@@ -81,8 +81,8 @@ async function mountFragment() {
 async function openLeave(name) {
     const modal = await mountFragment();
     // 이 창에서는 진행 중 업무의 잠금 전체를 맞추지 않는다(내 기록만 읽었다 — app-sync.js 머리말)
-    (await import('./app-sync.js?v=855a779aa41e-2b6d8a03')).disableLockReconcile();
-    const { setupFormAttendanceListeners } = await import('./listeners-form-attendance.js?v=20e6c05fb8f6-36cbd1f9');
+    (await import('./app-sync.js?v=ba52b1e3781d-2b6d8a03')).disableLockReconcile();
+    const { setupFormAttendanceListeners } = await import('./listeners-form-attendance.js?v=ff6d7e792cb0-36cbd1f9');
     const { renderLeaveTypeModalOptions } = await import('./ui-modals.js?v=d22748204128-57f42e5c');
     setupFormAttendanceListeners();
 

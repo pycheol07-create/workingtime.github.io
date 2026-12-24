@@ -61,6 +61,9 @@ export const FEATURES = [
     //   새 기능이라 옛 권한에서 끌어올 때 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
     F('dash.rework',     '상품재작업 매니저(보기)',              'dash', 'func', 'index.html', { legacyAdminOnly: true }),
     F('dash.reworkEdit', '상품재작업 편집(등록·수정·진행·완료)', 'dash', 'func', 'index.html', { editOf: 'dash.rework', rule: 'yes', legacyAdminOnly: true }),
+    // 직원출고(2026-12-24) — 직원이 산 자사 상품의 금액(원가 + 부가세 10%)·구매자(이름·부서)를 정리하는 화면(staff-sale.html). 보기·쓰기를 나누지 않는다.
+    //   단가로 원가를 거꾸로 알 수 있어 읽기도 규칙이 막는다. 원가 자동 채움은 location.cost 도 있어야 한다(없으면 단가 직접 입력). 직원에게 저절로 주지 않는다(legacyAdminOnly)
+    F('dash.staffSale',  '직원출고(구매자·금액 정리 — 금액으로 원가를 알 수 있음)', 'dash', 'func', 'staff-sale.html', { danger: 2, rule: 'yes', legacyAdminOnly: true }),
     // 교환반품 불량 기록(2026-12-10) — 휴대폰 스캔 화면(퀵메뉴로 연다). 보기(목록·엑셀 받기)와 편집(스캔 기록·수량 고치기)을 나눈다.
     //   2026-12-14 입고·불량을 한 화면 return-scan.html(교환반품 스캔)로 합쳐 이름을 바꿨다 — id 는 그대로(역할에 준 권한·규칙이 그대로 이어지게).
     //   사유 목록 설정·줄 지우기는 관리자만(기능 id 없음). 새 기능이라 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
@@ -195,3 +198,6 @@ export const DEFAULT_ROLE_ID = 'basic';
 export const REFILL_TASK = TASK.fill;
 // 대시보드 '로케이션 동선관리' 업무 카드의 [변경추천] 버튼(js/locrec-dash.js) — 같은 방식. 업무를 시작해도 창은 저절로 열지 않는다.
 export const LOCREC_TASK = TASK.locroute;
+// 대시보드 '직원출고' 업무 카드의 [직원출고 정리] 버튼(2026-12-24) — 관리자가 만든 일반 업무라 id 가 t_ 로 시작한다(운영 설정 mainConfig.taskIdNames).
+// 이름을 바꿔도 따라가고, 업무를 지웠다 새로 만들면 id 가 달라져 버튼만 사라진다(퀵메뉴로는 계속 열린다).
+export const STAFF_SALE_TASK = 't_k4mcylcr';

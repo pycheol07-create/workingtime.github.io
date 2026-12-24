@@ -3,12 +3,12 @@
 
 import * as DOM from './dom-elements.js?v=c8b4fbfd8954-aa33fd34';
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { render } from './app.js?v=aaf888c7b2fd-f86e1f07';
+import { render } from './app.js?v=c9be24107e82-f86e1f07';
 import { showToast, formatTimeTo24H, showConfirm, getCurrentTime } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { isLeaveActiveAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { renderLeaveTypeModalOptions } from './ui.js?v=855a779aa41e-a84d3554';
+import { renderLeaveTypeModalOptions } from './ui.js?v=ba52b1e3781d-a84d3554';
 import { nameWithRankPosition } from './lib/member-title.js?v=9a5f2a824905-0bafbd16';
-import { openTeamSelectForTask } from './listeners-form-team.js?v=aaf888c7b2fd-b3ccf5fa';
+import { openTeamSelectForTask } from './listeners-form-team.js?v=c9be24107e82-b3ccf5fa';
 import {
     stopWorkIndividual, pauseWorkGroup, resumeWorkGroup,
     pauseWorkIndividual, resumeWorkIndividual,
@@ -16,13 +16,13 @@ import {
     startWorkGroup,
     addMembersToWorkGroup,
     pauseWorkByTask, resumeWorkByTask
-} from './app-logic.js?v=07ce36e8b178-5cd27cd7';
+} from './app-logic.js?v=ae8302db55a8-5cd27cd7';
 
-import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=25f3664f82ce-4c39e921';
-import { openTotalInspection } from './total-inspection-logic.js?v=2959bcc517fc-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
-import { isRefillTask, refillAllowed, openRefillFromDash } from './refill-dash.js?v=941d30ff1ed3-5325a933';
-import { openLocRecFromDash } from './locrec-dash.js?v=a7c00994c2a4-50f7cb12';
-import { openReworkFromDash } from './rework-dash.js?v=25f3664f82ce-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
+import { initializeInspectionSession, openInspectionManager } from './inspection-logic.js?v=2efee05a5066-4c39e921';
+import { openTotalInspection } from './total-inspection-logic.js?v=488868a84401-83da7ab4';   // 진행 목록 구독은 창이 열린 동안만(닫으면 해제)
+import { isRefillTask, refillAllowed, openRefillFromDash } from './refill-dash.js?v=81334b13175e-5325a933';
+import { openLocRecFromDash } from './locrec-dash.js?v=ef8e5c2a016b-50f7cb12';
+import { openReworkFromDash } from './rework-dash.js?v=2efee05a5066-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 창 모듈은 열 때 불러온다
 import { TASK, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 
 // 근태 설정 모달 열기 헬퍼 함수
@@ -279,6 +279,14 @@ export function setupMainBoardListeners() {
         if (openReturnScanBtn) {
             e.stopPropagation();
             window.location.href = 'return-scan.html';
+            return;
+        }
+
+        // '직원출고 정리' 버튼(직원출고 업무 카드, 2026-12-24) → 직원출고 화면. 카드 클릭(업무 시작·인원 추가)으로 이어지지 않게
+        const openStaffSaleBtn = e.target.closest('button[data-action="open-staff-sale"]');
+        if (openStaffSaleBtn) {
+            e.stopPropagation();
+            window.location.href = 'staff-sale.html';
             return;
         }
 

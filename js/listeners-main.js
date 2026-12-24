@@ -6,12 +6,12 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { openEditRecordModal } from './edit-record-open.js?v=1b40476e24b3-e8d69915';
 
 // app.js에서는 'render'만, app-data.js에서는 'updateDailyData'를 가져옵니다.
-import { render } from './app.js?v=aaf888c7b2fd-f86e1f07';
+import { render } from './app.js?v=c9be24107e82-f86e1f07';
 import { updateDailyData } from './app-data.js?v=f41d65f1efc2-c4996a74';
 
 import { calcElapsedMinutes, showToast, showConfirm, getTodayDateString, getCurrentTime, formatTimeTo24H, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { AUTO_END_TIME } from './lib/record-close.js?v=c8683e426085-11b6fe97';
-import { applyDueLeaves } from './leave-auto-apply.js?v=e51ed786dc52-afa2df94';
+import { applyDueLeaves } from './leave-auto-apply.js?v=2a7620018c2b-afa2df94';
 import {
     renderPersonalAnalysis,
     renderQuantityModalInputs,
@@ -19,16 +19,16 @@ import {
     applyLocRecPrefill,
     renderManualAddModalDatalists,
     renderLeaveTypeModalOptions 
-} from './ui.js?v=855a779aa41e-a84d3554';
+} from './ui.js?v=ba52b1e3781d-a84d3554';
 import {
     processClockIn, processClockOut, cancelClockOut
-} from './app-logic.js?v=07ce36e8b178-5cd27cd7';
-import { saveProgress, saveDayDataToHistory, previewDayClose, getPlannedQuantitiesForDate, isDayClosedOnServer, readTodayQuantitiesFromServer } from './history-data-manager.js?v=855a779aa41e-a2851752';
+} from './app-logic.js?v=ae8302db55a8-5cd27cd7';
+import { saveProgress, saveDayDataToHistory, previewDayClose, getPlannedQuantitiesForDate, isDayClosedOnServer, readTodayQuantitiesFromServer } from './history-data-manager.js?v=ba52b1e3781d-a2851752';
 import { changedQuantities, changedZeroList } from './lib/history-merge.js?v=f882da56f066-3d3139d2';
 import { plannedPrefill, doneTasksOf } from './lib/planned-prefill.js?v=585777796ac6-3504c033';
 import { aliasNameMap, aliasTaskName } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { checkMissingQuantities } from './analysis-logic.js?v=1cebfc4dbcf2-7bdf1161';
-import { isLocRecTask } from './locrec-dash.js?v=a7c00994c2a4-50f7cb12';
+import { isLocRecTask } from './locrec-dash.js?v=ef8e5c2a016b-50f7cb12';
 import { locRecDoneToday, refreshLocRecDone, invalidateLocRecDone } from './locrec-done.js?v=0778ec46a5d7-37785663';
 
 import { 
@@ -363,7 +363,7 @@ export function setupMainScreenListeners() {
         }
         if (await blockIfDayNotOpen()) return;
         // 오늘 숫자(업무 기록·근태)가 들어온 뒤에 연다 — 저장이 이력에 함께 쓰는 값이라 비어 있으면 안 된다
-        const { whenTodayLoaded, getSubscribedDate } = await import('./app-sync.js?v=855a779aa41e-2b6d8a03');
+        const { whenTodayLoaded, getSubscribedDate } = await import('./app-sync.js?v=ba52b1e3781d-2b6d8a03');
         const loaded = await Promise.race([whenTodayLoaded().then(() => true), new Promise(r => setTimeout(() => r(false), 15000))]);
         // 자정을 넘긴 탭 — 메모리는 어제 것이라, 새 날짜에 쓰면 어제 근태가 섞인다. 열 때와 저장 직전에 본다
         const dayKey = getTodayDateString();

@@ -6,7 +6,7 @@
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { histCan, histEditOk } from './history-perm.js?v=7cc90083618c-de6b3da0';
+import { histCan, histEditOk } from './history-perm.js?v=e0b5d96ec96b-de6b3da0';
 import { fmtWaybill, kstDate } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { MAX_FILE, KEEP_DAYS, DONE, readBook, union, missing } from './lib/return-carrier.js?v=1c839c7b48a8-eb415d81';
 import { readCarrier, saveCarrier, sweepExpired, receivedOf, fillParcels } from './return-carrier-store.js?v=7ee929bd7ebd-a577d6ca';

@@ -11,10 +11,10 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { ensureCss } from './ensure-css.js?v=d3a57e909d65-6b3bfb4b';
-import { can } from './lib/perm.js?v=309fbe36dc1a-7ac181cd';
-import { LOCREC_TASK } from './lib/feature-catalog.js?v=ab95124a3159-75214d77';
+import { can } from './lib/perm.js?v=bbee54c4ad11-7ac181cd';
+import { LOCREC_TASK } from './lib/feature-catalog.js?v=a18f6cfb5fe6-c275636d';
 import { isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
+import { memberNameFor } from './app-shell-data.js?v=de3b456ef5f4-43d8065b';
 
 // 이 화면의 Firebase·권한·이름·안내 — 처음 창을 만들기(load) 전에만 바꾼다(store·표 창은 한 탭에 하나)
 let deps = {

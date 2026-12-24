@@ -24,16 +24,16 @@
 
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext, goHome } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=6fdaca861c2e-42a8bfe5';
+import { memberNameFor } from './app-shell-data.js?v=de3b456ef5f4-43d8065b';
 import { escapeHtml as esc, showConfirm, showAlert, showPrompt } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { onPerm, canFeature, guardClicks, denyNotice } from './feature-gate.js?v=a69158a1373d-cda21766';
+import { onPerm, canFeature, guardClicks, denyNotice } from './feature-gate.js?v=d4d2983d91c7-cda21766';
 import { kstDateTime } from './lib/kst-time.js?v=1f1e277244a9-6fe98384';
 import { checkStockAdjust } from './lib/supplies-stock-check.js?v=bece1017afad-45058477';
 import { normalizeItemUnits, validateUnits, unitButtons, checkBaseQty, pressStockUnit, findByBarcode, MAX_BARCODES, MAX_UNITS, MAX_UNIT_QTY } from './lib/supplies-units.js?v=6f7b30092b9b-6e75c9a0';
 import { isLive, atMs, stockOf, isLowBy, ezLeftover, resumeBatchId, ledgerWho, cutoverStale, cutoverStartBlock, liveOnBlock } from './lib/supplies-mode.js?v=5f016d6adc90-90c9a625';
 import { ledgerErrorText, ITEM_ID_RE } from './lib/supplies-ledger.js?v=44c94c8b86ad-92d65f68';
 import { nextSupplyCodes, findDuplicateCode, isBlankCode, isEzCode, codeChanged } from './lib/supplies-codes.js?v=a9e176f7d66f-13c66d6f';
-import { newBatchId, loadStock, loadStockOf, loadLedger, commitLines, commitCount, commitRevert } from './supplies-ledger-store.js?v=75e56e187220-2b92609d';
+import { newBatchId, loadStock, loadStockOf, loadLedger, commitLines, commitCount, commitRevert } from './supplies-ledger-store.js?v=3163b452648a-2b92609d';
 import { orderedMs, receiveBatchId, inSinceOrder, parseReceiveQty, receivePrompt } from './lib/supplies-receive.js?v=378df110e4d5-9c04c246';
 import {
     effectiveStatus, statusBadge, depleteText, depleteSortValue, reorderText, reorderSortValue, reorderDaysLeft, recommendText, isStale, parseQty, mdw, basisText,

@@ -7,12 +7,13 @@ import { onLeaveScheduleChanged } from './leave-schedule-sync.js?v=152edbc1d09a-
 import { getLeaveDisplayLabel } from './ui-main-utils.js?v=7349ece8f4a4-e67d1f87';
 import { myWorkState, recentTasksFor } from './lib/my-work.js?v=470ecb003aaf-1a1aebb7';
 import { isLeaveActiveAt, isLeavePendingAt } from './lib/leave-timing.js?v=56494f977986-82fd27e6';
-import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=941d30ff1ed3-5325a933';
-import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=a7c00994c2a4-50f7cb12';
-import { isReworkTask, reworkAllowed } from './rework-dash.js?v=25f3664f82ce-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
+import { isRefillTask, refillAllowed, refillProgressText, refillProgressTone, syncRefillDash } from './refill-dash.js?v=81334b13175e-5325a933';
+import { isLocRecTask, locRecAllowed, syncLocRecDash } from './locrec-dash.js?v=ef8e5c2a016b-50f7cb12';
+import { isReworkTask, reworkAllowed } from './rework-dash.js?v=2efee05a5066-19b79ad6';   // 상품재작업 매니저(2026-12-03) — 연결 업무는 ReworkSettings.taskId
 import { TASK, tName, isT } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
-import { can } from './lib/perm.js?v=309fbe36dc1a-7ac181cd';
-import { setupQuickMenu } from './quick-menu.js?v=e0243470b062-a07c8a00';
+import { can } from './lib/perm.js?v=bbee54c4ad11-7ac181cd';
+import { STAFF_SALE_TASK } from './lib/feature-catalog.js?v=a18f6cfb5fe6-c275636d';
+import { setupQuickMenu } from './quick-menu.js?v=b7df114e4d47-60f803ff';
 import { setupPullRefresh } from './pull-refresh.js?v=daa0d8ec2d56-c48c56b1';
 
 // ===== 업무현황 카드 커버플로우(coverflow) 컨트롤러 =====
@@ -352,6 +353,8 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
     // '교환반품' 업무 카드의 [스캔] 버튼 → 교환반품 스캔 화면(return-scan.html — 입고·불량 한 화면, 마지막에 고른 쪽으로 열림). 기능 dash.defect 가 있을 때만(2026-12-14)
     const showDefect = can(State.appState && State.appState.perm, 'dash.defect');
     const isDefectTask = (task) => showDefect && isT(task, TASK.return);
+    // '직원출고' 업무 카드의 [직원출고 정리] 버튼 → staff-sale.html. 기능 dash.staffSale 이 있을 때만(2026-12-24)
+    const isStaffSaleTask = (task) => can(State.appState && State.appState.perm, 'dash.staffSale') && isT(task, STAFF_SALE_TASK);
 
     // 업무 카드 1개 생성 (공통/그외 두 줄에서 공용으로 사용)
     const buildTaskCard = (task) => {
@@ -462,6 +465,12 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
                         </button>
                     </div>
                 `;
+            } else if (isStaffSaleTask(task)) {   // 직원출고(2026-12-24) — 구매자·금액 정리 화면
+                specialButtonHtml = `
+                    <div class="px-3 pt-3 pb-3 shrink-0 border-b d-line">
+                        <button type="button" data-action="open-staff-sale" class="w-full d-btn d-btn-accent flex justify-center items-center gap-1" title="직원이 산 상품과 금액을 정리합니다">직원출고 정리</button>
+                    </div>
+                `;
             }
 
             card.innerHTML = `
@@ -505,6 +514,9 @@ export const renderRealtimeStatus = (appState, teamGroups = [], keyTasks = [], i
                     : ''}
                 ${reworkAllowed() && isReworkTask(task)
                     ? `<button type="button" data-action="open-rework" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 재작업 창을 엽니다">재작업 창</button>`
+                    : ''}
+                ${isStaffSaleTask(task)
+                    ? `<button type="button" data-action="open-staff-sale" class="mt-3 d-btn d-btn-sm d-btn-accent flex items-center gap-1" title="업무를 시작하지 않아도 직원출고 정리 화면을 엽니다">직원출고 정리</button>`
                     : ''}
             `;
         }
