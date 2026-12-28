@@ -11,7 +11,7 @@
          화면 js/staff-sale.js · 계산 js/lib/staff-sale.js · 저장 StaffSales(쓰기는 권한 dash.staffSale 만). 원가는 권한 location.cost 가 있을 때만 읽는다. -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/staff-sale.css?v=cef37ed7e1be-384f221f">
+    <link rel="stylesheet" href="css/staff-sale.css?v=a5e42790f670-5a183a0d">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
 </head>
 <body data-shell="staff-sale">
@@ -23,6 +23,7 @@
     <main id="ss-main" class="ss-wrap" hidden>
         <div class="ss-head">
             <h1>직원출고</h1>
+            <span id="ss-loc-up" class="ss-loc-up"></span>
             <a href="history.html#tab=rawdata&sub=staffsale" id="ss-hist" class="d-btn d-btn-sm" hidden>직원출고 이력</a>
         </div>
         <div id="ss-offline" class="ss-alert risk" role="alert" hidden>인터넷이 끊겼습니다. 연결되면 저장할 수 있습니다.</div>
@@ -101,7 +102,7 @@
 
     <script src="js/connection-banner.js?v=b644eb827999-01b18b22"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/staff-sale.js?v=79ac19f4f337-536919d4"></script>
+    <script type="module" src="js/staff-sale.js?v=fb8e5c136b15-1e2fba57"></script>
     <script type="module" src="js/page-gate.js?v=a93566b5c5ad-61542127" data-perm-page="dash.staffSale"></script>
     <script type="module" src="js/app-shell.js?v=ba3796c2af83-e69396b4"></script>
 </body>

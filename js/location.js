@@ -20,7 +20,7 @@ import { mountRouteSlot } from './locrec-route-card.js?v=cef3e056e06b-3f4fe9bc';
 import { whenPerm, onPerm, canFeature } from './feature-gate.js?v=4fdc7446f788-cda21766';   // 권한 개편 5단계 — 카드는 권한이 확인된 뒤에만 시작
 import { mountBusyBanner, createUploadStatus } from './busy-banner.js?v=93ad31093609-0c186f6d';
 import { uploadBlockText } from './lib/busy-view.js?v=659be9925d1c-88862baa';
-import { uploadStockView, ezStockView, stockSrcOf, countAuto, autoBadge } from './lib/ez-stock-view.js?v=e00def1b1135-64e359e0';
+import { uploadStockView, ezStockView, stockSrcOf, countAuto, autoBadge } from './lib/ez-stock-view.js?v=7c42920a7c61-0e073768';
 import { INCOMING_WAIT_MAX_MS, SHEET_REQ_DAILY_MAX, incomingReadAt, requestServerMs, judgeIncomingSnap, createRunGuard, guardedRun, once, waitTimeoutText } from './lib/incoming-wait.js?v=47c3cd807778-95e00b98';
 import { angleSizeOf, SERVER_DEFAULTS, makeRankers, isEtcLocObj } from './lib/loc-recommend.js?v=60b22762664e-0b6248e6';
 import { comboOf, isExcludedSlot, slotDigits, parseCards } from './lib/loc-cards.js?v=436e88b31445-bac5ec02';   // 자리 → 'A-1' 조합(카드 이름·제외 조합 같은 규칙)
@@ -30,6 +30,7 @@ import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesi
 import { dayKey as kstDayKey } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 // 마지막 출고일(integrations/locLastOut, 로케이션추천\최근출고.py) — 업로드 '마지막출고.배송일'과 더 최근 값으로 합친다(2026-11-20)
 import { normDay, parseLastOut, laterDay, ezLastOf, cleanupDecision } from './lib/last-out.js?v=36085d31f68f-09edcbbe';
+import { buildCheck, checkNote, CHECK_DOC } from './lib/sale-check.js?v=6a5064705ec6-fab3f081';   // 직원출고 가능 판단 자료(2026-12-28)
 import { loadAll as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 목록 '공급처상품명' 열(2026-11-27, 기본 끔 — 켠 때만 읽음)
 import { loadAll as loadCosts, costOf } from './product-cost-store.js?v=4bf010ecb46f-ca7856b7';   // 목록 '원가'·'공급가' 열·엑셀(2026-12-18, 권한 location.cost 만 — 없으면 읽지도 않음)
 import { fmtWon } from './lib/product-cost.js?v=54b9a2e33c2f-bcba2d3c';
@@ -5491,6 +5492,17 @@ async function updateDatabaseA(rows, mode = 'daily') {
             await _commitWithin(batch);
         }
         
+        // 직원출고 가능 판단 자료(정상재고·접수·판매시작일, 2026-12-28) — 못 써도 업로드는 성공. 대신 완료 알림에 적는다
+        let _saleCheckFailed = false, _saleCheckNote = '';
+        if (mode === 'daily') {
+            const chk = buildCheck(rows);
+            try {
+                if (!chk) throw new Error('담을 것이 없거나 너무 큼');
+                await _within(setDoc(doc(db, LOC_COLLECTION, CHECK_DOC), { ...chk, at: Date.now() }));
+                _saleCheckNote = checkNote(chk);
+            } catch (e) { _saleCheckFailed = true; console.warn('[최신화] 직원출고 판단 자료 저장 실패:', _errCode(e)); }
+        }
+
         // v4.4: 2F SKU 데이터 Firestore에 저장 (daily 모드에서만)
         let twoFloorMsgPart = '';
         if (mode === 'daily') {
@@ -5535,6 +5547,8 @@ async function updateDatabaseA(rows, mode = 'daily') {
         let _secNote = '';
         if (_droppedCostHeaders.length) _secNote += `\n(보안: 원가 열(${_droppedCostHeaders.join(', ')})은 저장하지 않았습니다)`;
         if (_supplierNamesRemoved) _secNote += `\n(보안: 공급처명·거래처 열의 이름 값 ${_supplierNamesRemoved}건을 지웠습니다 — 그 열은 코드만 저장)`;
+        if (_saleCheckFailed) _secNote += '\n(직원출고 가능 여부 자료는 저장하지 못했습니다 — 직원출고 스캔은 지난번 파일로 판단합니다. 같은 파일을 다시 올려 주세요)';
+        if (_saleCheckNote) _secNote += `\n(직원출고: ${_saleCheckNote})`;
         if (_moreDropped) _secNote += `\n(저장 한도: 자리 ${_moreDroppedLocs}곳에서 같은 자리 상품 ${_moreDropped}개를 저장하지 못했습니다 — 관리자에게 알려 주세요)`;
         if (mode === 'permanent') {
             showToast(`완료! ${updateCount}개 로케이션의 랙 구조(동/위치) 영구 세팅이 완료되었습니다.` + _secNote);

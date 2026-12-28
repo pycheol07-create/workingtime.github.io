@@ -46,6 +46,15 @@ export function uploadStockView(ts, now = Date.now()) {
     return { value: fullWhen(ms), tone: ageTone(ms, now), title: `파일 업로드로 재고를 마지막으로 올린 시각: ${new Date(ms).toLocaleString('ko-KR')}` };
 }
 
+/** 다른 화면(직원출고 스캔·이력)에 붙이는 한 줄. state: 'wait' 읽는 중 · 'fail' 못 읽음 · 'ok' */
+export function uploadStampText(state, ts, now = Date.now()) {
+    const head = '로케이션 파일 업로드';
+    if (state === 'wait') return { text: `${head} 확인 중…`, tone: 'muted', title: '' };
+    if (state !== 'ok') return { text: `${head} 시각을 읽지 못했습니다`, tone: 'warn', title: '새로고침해 주세요' };
+    const v = uploadStockView(ts, now), n = tsMs(ts) ? daysAgo(tsMs(ts), now) : 0;
+    return { text: `${head} ${v.value}${n === 1 ? ' (어제)' : n > 1 ? ` (${n}일 전)` : ''}`, tone: v.tone, title: v.title };
+}
+
 function view(kind, label, value, tone, title) {
     return { kind, label, value, tone, title, text: `${label} ${value}` };
 }

@@ -14,9 +14,11 @@ import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
+import { watchLocUpload, paintLocUpload } from './loc-upload-stamp.js?v=4babfb425b37-07dc29e7';
+import { watchSheet, paintSheet, sendSheet } from './staff-sale-sheet.js?v=59cc585f873c-2b88115e';
 import { writeXls } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
 import { COL, FEATURE, VIEW_FEATURE, HIST_COLS, PERIODS, DEFAULT_PERIOD, periodOf, isDate, won, rowOf, saleLines, saleCell, matchLine, pickValues, tableRows,
-    rowsFromLines, byDept, byBuyer, byMonth, sheetsOf, fileName, ezUploadOf, ezFileName } from './lib/staff-sale.js?v=28f7f9953045-b4027230';
+    rowsFromLines, byDept, byBuyer, byMonth, sheetsOf, fileName, ezUploadOf, ezFileName } from './lib/staff-sale.js?v=49d12bbdc0f4-333f40b6';
 
 const LIST_MAX = 500;
 const canEdit = () => histCan(FEATURE);
@@ -63,8 +65,11 @@ function toolbar(p) {
         <button id="rss-refresh" type="button" ${off} class="${BTN}">새로고침</button>
         <button id="rss-excel" type="button" ${loading || !cache ? 'disabled' : ''} class="${BTN}">엑셀 받기</button>
         ${canEdit() ? [['', '출고용', '판매한 상품과 교환으로 새로 가져간 상품'], ['1', '입고용', '반품·교환으로 돌려받은 상품']].map(([b, w, t]) => `<button type="button" data-rss-ezfile="${b}" ${loading || !cache ? 'disabled' : ''} class="${BTN}" title="${t} — 상품코드 · 수량 · 재고메모(부서 이름)">이지어드민 ${w} 받기</button>`).join('') : ''}
+        ${canEdit() ? `<button id="rss-sheet" type="button" class="${BTN}" title="화면의 기간·필터와 상관없이 전체 기록을 종합·구매자-월별·내역 시트에 넣습니다">구글 시트로 보내기</button>` : ''}
         ${canEdit() ? `<button id="rss-input" type="button" class="${BTN}">직원출고 입력</button>` : ''}
-        <span class="text-xs text-gray-500">기준: ${esc(p.from)} ~ ${esc(p.to)}</span></div>
+        <span class="text-xs text-gray-500">기준: ${esc(p.from)} ~ ${esc(p.to)}</span>
+        <span id="rss-loc-up" class="text-xs text-gray-500"></span></div>
+        ${canEdit() ? '<div class="flex flex-wrap items-center gap-2"><span id="rss-sheet-msg" class="text-xs text-gray-500" role="status"></span><a id="rss-sheet-link" hidden target="_blank" rel="noopener noreferrer" class="text-xs text-blue-600 underline">시트 열기</a></div>' : ''}
         <div class="text-xs text-gray-500">부가세 포함가는 원가에 부가세 10%를 더한 금액입니다.${canEdit() ? ' 이지어드민 파일에는 지금 보이는 기록이 모두 들어갑니다. 이미 올린 날짜는 빼고 받아 주세요.' : ''} 엑셀에 직원 이름과 금액이 있으니 회사 밖으로 보내지 마세요.</div>`;
 }
 const sumTable = (title, head, rows) => `<div class="bg-white border border-gray-200 rounded-lg overflow-hidden"><h4 class="text-sm font-bold text-gray-700 px-3 py-2">${title}</h4>
@@ -127,6 +132,8 @@ function draw(container) {
             <input id="rss-search" type="search" value="${esc(search)}" placeholder="이름·부서·상품" autocomplete="off" class="text-sm border border-gray-300 rounded px-2 min-h-[40px] bg-white flex-1 min-w-[12rem] md:max-w-sm" aria-label="직원출고 기록 찾기">
             <span id="rss-fnote" hidden class="text-xs text-amber-700">위 합계와 엑셀도 거른 기록만 셉니다.</span></div>
         <div id="rss-list"></div></div></div>`;
+    paintLocUpload();
+    paintSheet();
     renderBody();
 }
 
@@ -138,10 +145,12 @@ export async function renderStaffSaleHistory(container, { force = false } = {}) 
     closeFloatingFilter();
     if (owner !== uidNow()) picks.clear();   // 다른 계정이 체크한 것을 이어받지 않는다
     const my = ++seq, uid = owner = uidNow(), p = period(), key = keyOf(p);
+    watchLocUpload(State.db, 'rss-loc-up', uid);
+    if (canEdit()) watchSheet(State.db, uid);
     if (!force && cache && cache.key === key && cache.uid === uid) { loading = false; draw(container); return; }
     loading = true;
     cache = null;
-    const wait = (html) => { container.innerHTML = `<div class="flex flex-col gap-4">${toolbar(p)}${html}</div>`; };
+    const wait = (html) => { container.innerHTML = `<div class="flex flex-col gap-4">${toolbar(p)}${html}</div>`; paintLocUpload(); paintSheet(); };
     wait('<div class="text-center text-gray-500 py-10">직원출고 기록을 불러오는 중입니다...</div>');
     try {
         const snap = await withTimeout(getDocsFromServer(query(collection(State.db, COL), where('date', '>=', p.from), where('date', '<=', p.to))), 30000, '직원출고 기록 읽기');
@@ -312,6 +321,7 @@ function wire(container) {
         else if (at('#rss-fclear')) { filters = {}; sort = null; closeFloatingFilter(); renderBody(); }
         else if (at('#rss-refresh')) renderStaffSaleHistory(container, { force: true });
         else if (at('#rss-excel')) excel();
+        else if (at('#rss-sheet') && histEditOk(FEATURE)) sendSheet(State.db, String(State.auth.currentUser.email || '').toLowerCase()).then(m => { if (m) showToast(m, true); });
         else if (at('[data-rss-ezfile]')) ezFile(container, !!at('[data-rss-ezfile]').dataset.rssEzfile);
     });
 }

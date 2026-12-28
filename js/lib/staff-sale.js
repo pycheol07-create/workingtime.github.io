@@ -288,3 +288,17 @@ export function rowsFromLines(lines) {
     return [...m].map(([r, items]) => { const t = totals(items); return { ...r, items, nItems: t.n, qty: t.qty, total: t.total }; });
 }
 export const fileName = (from, to) => `직원출고_${from}_${to}.xlsx`;
+
+/** [구글 시트로 보내기] 단추 옆 글자 → { busy, text, tone }. req = { at } · st = { reqAt, at, ok, warn, msg } (모두 ms), 없으면 null */
+export const SHEET_WAIT_MS = 4 * 60000;      // 자동화 PC 는 1분마다 본다 — 이만큼 답이 없으면 꺼진 것으로 보고 다시 누를 수 있게
+export function sheetView({ req, st, readErr, sending }, now) {
+    if (readErr) return { busy: false, text: '시트 전송 상태를 읽지 못했습니다. 새로고침해 주세요.', tone: 'warn' };
+    if (sending) return { busy: true, text: '요청하는 중입니다.', tone: '' };
+    if (req && req.at && (!st || st.reqAt < req.at)) {
+        return now - req.at < SHEET_WAIT_MS ? { busy: true, text: '1~2분 안에 시트에 들어갑니다. 이 화면을 닫아도 됩니다.', tone: '' }
+            : { busy: false, text: '자동화 PC가 아직 응답하지 않습니다. PC가 켜져 있는지 확인해 주세요(켜지면 이어서 보냅니다).', tone: 'risk' };
+    }
+    if (!st) return { busy: false, text: '', tone: '' };
+    const d = new Date(st.at + 9 * 3600000).toISOString(), when = `${d.slice(5, 7)}/${d.slice(8, 10)} ${d.slice(11, 16)}`;
+    return st.ok ? { busy: false, text: `${when} 시트에 보냄 · ${st.msg}`, tone: st.warn ? 'warn' : '' } : { busy: false, text: `${when} 보내지 못함 · ${st.msg}`, tone: 'risk' };
+}

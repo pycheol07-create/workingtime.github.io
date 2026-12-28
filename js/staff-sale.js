@@ -3,13 +3,13 @@
 //   지난 기록 보기·삭제·재고 처리 표시·엑셀은 데이터 관리 '직원출고 이력'(js/ui-history-staff-sale.js). 고치기는 거기서 ?edit=<문서 id> 로 이 화면을 연다.
 //
 // 읽는 것: mainConfig 1회(인원·내 이름) · 상품 DB(js/return-catalog.js) · 위치·재고 요약(ProductLoc) · 원가(ProductCost, 권한 location.cost 가 있을 때만)
-//   · StaffSales 기간 조회(처음 = 최근 12개월 — 구매자 고르기 목록에도 쓴다). 구독(onSnapshot) 없음.
+//   · StaffSales 기간 조회(처음 = 최근 12개월 — 구매자 고르기 목록에도 쓴다). 구독(onSnapshot)은 로케이션 파일 업로드 시각(js/loc-upload-stamp.js)과 출고 가능 판단 자료(Locations/SALE_CHECK, js/lib/sale-check.js) 둘뿐.
 // 쓰는 것: StaffSales 만(transaction). 문서 id 는 새 건을 시작할 때 정한다 — 저장이 늦게 끝나 다시 눌러도 두 건이 되지 않는다.
 // 권한 dash.staffSale 이 없으면 아무것도 읽지 않는다(permEnforce 가 warn 이면 page-gate 가 들여보내므로 여기서 다시 본다).
 // ⚠️ 금액·이름을 콘솔·기기 저장(localStorage)에 남기지 않는다. 계정이 바뀌면 새로고침해 메모리의 원가를 버린다.
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import {
-    doc, getDoc, getDocFromServer, getDocsFromServer, collection, query, where, runTransaction, serverTimestamp
+    onSnapshot, doc, getDoc, getDocFromServer, getDocsFromServer, collection, query, where, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { canFeature, currentPerm, onPerm } from './feature-gate.js?v=4fdc7446f788-cda21766';
@@ -18,19 +18,21 @@ import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
 import { showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS, loadLoc, locOf, tsMs, fmtDateTime } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
+import { watchLocUpload } from './loc-upload-stamp.js?v=4babfb425b37-07dc29e7';
 import { loadAll as loadCosts, costOf, costMeta } from './product-cost-store.js?v=4bf010ecb46f-ca7856b7';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { stockFromLoc, isEtcSpot } from './lib/total-insp.js?v=43aae8977d51-a4419459';
 import { scanCode, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
+import { CHECK_DOC, parseCheck, judge } from './lib/sale-check.js?v=6a5064705ec6-fab3f081';
 import { kstDate } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { cameraSession, LOST_TEXT as CAM_LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import { makeSeen } from './lib/waybill-scan.js?v=c0936d48853e-5a3d2193';
 import {
     COL, FEATURE, VIEW_FEATURE, QTY_MAX, UNIT_MAX, LINES_MAX, clean, splitCode, codeInNumber, isBad, won, isDate, unitOf, numIn, addLine, fillUnits, lineAmount, totals, checkSale, bodyOf, sameBody,
     kindOf, sameLine, pastBuy, autoUnit, rowOf, peopleOf, findPeople, recentBuyers, otherDepts, deptChoices
-} from './lib/staff-sale.js?v=28f7f9953045-b4027230';
+} from './lib/staff-sale.js?v=49d12bbdc0f4-333f40b6';
 
 const { db, auth } = initializeFirebase();
 const CONFIG_REF = doc(db, 'artifacts', 'team-work-logger-v2', 'config', 'mainConfig');
@@ -240,10 +242,55 @@ function stockText(c) {
     const s = stockFromLoc(locOf(c));
     return s.found ? won(s.qty) || '0' : '-';
 }
+// 출고 가능 판단 — 새로 내보내는 줄만 본다(돌려받는 줄, 고치는 중 이미 저장돼 있던 수량까지는 안 본다)
+let chk = null, chkState = 'wait';      // 'wait' 읽는 중 · 'ok' · 'none' 아직 올린 적 없음 · 'fail'
+function watchCheck() {
+    onSnapshot(doc(db, 'Locations', CHECK_DOC), (s) => {
+        if (!s.exists() && s.metadata.fromCache) return;
+        chk = s.exists() ? parseCheck(s.data()) : null;
+        chkState = chk ? 'ok' : s.exists() ? 'fail' : 'none';
+        after = [];
+        renderChecks();
+        loadAfter();
+    }, (e) => { console.warn('[직원출고] 출고 가능 자료 읽기 실패:', code(e)); chk = null; chkState = 'fail'; renderChecks(); });
+}
+// 판단 파일을 올린 뒤 저장된 직원출고(다른 기기 것도) — 파일 재고에 아직 안 빠져 있으니 남는 수량에서 뺀다
+let after = [];
+async function loadAfter() {
+    if (!chk) return;
+    const base = chk;
+    try {
+        const snap = await withTimeout(getDocsFromServer(query(collection(db, COL), where('at', '>', new Date(base.at)))), 6000, '올린 뒤 직원출고');
+        if (chk !== base) return;
+        after = snap.docs.map(d => ({ id: d.id, d: d.data() })).filter(({ d }) => !d.deleted && tsMs(d.createdAt) > base.at && Array.isArray(d.items));
+        renderChecks();
+    } catch (e) { console.warn('[직원출고] 올린 뒤 직원출고 읽기 실패:', code(e)); }
+}
+/** 고치는 기록은 넣어 두고 늘린 수량만 본다. 새 건은 빼고 — 저장 결과를 모른 채 다시 누를 때 자기 것에 막히지 않게 */
+const usedOf = (c) => after.filter(x => cur.editing || x.id !== cur.id).reduce((s, x) => s + x.d.items.reduce((n, l) => n + (l && l.c === c && l.r !== true ? Number(l.q) || 0 : 0), 0), 0);
+function checkOf(l) {
+    if (l.r || isBad(l, 'q')) return null;
+    const old = cur.editing && cur.editing.body.items.find(x => sameLine(x, l.c, l.r)), more = l.q - (old ? old.q : 0);
+    const d = $('ss-date').value, today = kstDate(), day = isDate(d) && d < today ? d : today;
+    return more <= 0 ? null : judge(chk, l.c, more, day, { used: usedOf(l.c), past: day < today });
+}
+function checkHtml(l) {
+    const r = checkOf(l);
+    if (!r || chkState === 'wait' || chkState === 'none') return '';
+    return r.k === 'ok' ? '<span class="ss-chk ok">출고 가능</span>' : `<span class="ss-chk ${r.k}"><b>${r.k === 'no' ? '출고불가' : '확인 필요'}</b> ${esc(r.why)}</span>`;
+}
+/** 표를 다시 그리지 않고 판단만 바꾼다 — 치던 숫자·커서가 그대로 있게 */
+function renderChecks() {
+    document.querySelectorAll('#ss-lines tr[data-c]').forEach((tr) => {
+        const l = cur.items.find(x => sameLine(x, tr.dataset.c, tr.dataset.r));
+        if (l) tr.querySelector('[data-chk]').innerHTML = checkHtml(l);
+    });
+    renderBasis();
+}
 /** 지금 원가 — 화면에만 보인다(저장·엑셀에 넣지 않음). 권한이 없거나 못 읽었으면 null */
 const costNow = (c) => { const v = costOk ? costOf(c)[0] : null; return unitOf(v) === null ? null : v; };
 const lineHtml = (l, isNew) => `<tr data-c="${esc(l.c)}"${l.r ? ' data-r="1"' : ''}${isNew ? ' class="is-new"' : ''}>
-    <td>${l.r ? '<span class="ss-back">돌려받음</span>' : ''}${esc(l.n || '상품 DB에 없는 코드')}<small>${esc([l.o, l.c].filter(Boolean).join(' · '))}</small></td>
+    <td>${l.r ? '<span class="ss-back">돌려받음</span>' : ''}${esc(l.n || '상품 DB에 없는 코드')}<small>${esc([l.o, l.c].filter(Boolean).join(' · '))}</small><div data-chk>${checkHtml(l)}</div></td>
     <td class="nw">${esc(spotText(l.c))}</td>
     <td class="r">${esc(stockText(l.c))}</td>
     <td class="r"><input class="ss-input num-in q${isBad(l, 'q') ? ' bad' : ''}" data-k="q" type="text" inputmode="numeric" value="${esc(isBad(l, 'q') ? l.bad.q : l.q)}" aria-label="수량"></td>
@@ -319,6 +366,7 @@ function onNumber(input) {
     input.value = isBad(next, k) ? bad[k] : k === 'q' ? next.q : next.u == null ? '' : won(next.u);
     input.classList.toggle('bad', isBad(next, k) || (k === 'u' && next.u == null));
     if (k === 'u' || next.r) tr.querySelector('.ss-tag').textContent = tagOf(next);
+    if (k === 'q') tr.querySelector('[data-chk]').innerHTML = checkHtml(next);
     tr.querySelector('[data-amt]').textContent = amtOf(next);
     if (scanned) onFind(scanned.code);
     renderTotal();
@@ -358,7 +406,8 @@ function putItem(it, from = '', pick = false) {
     clearFind();
     const l = cur.items[r.i];
     renderLines(l);
-    say('ss-find-msg', `${l.r ? '[돌려받음] ' : cur.mode === 'exchange' ? '[새 상품] ' : ''}${l.n || l.c} ${l.o ? `(${l.o}) ` : ''}${l.q}개${priceText(l)}`, l.u == null || isBad(l, 'u') ? 'warn' : 'ok');
+    const j = checkOf(l), stop = j && j.k === 'no';
+    say('ss-find-msg', `${stop ? `출고불가 — ${j.why} · ` : ''}${l.r ? '[돌려받음] ' : cur.mode === 'exchange' ? '[새 상품] ' : ''}${l.n || l.c} ${l.o ? `(${l.o}) ` : ''}${l.q}개${priceText(l)}`, stop ? 'risk' : l.u == null || isBad(l, 'u') ? 'warn' : 'ok');
 }
 function renderCands() {
     const box = $('ss-cands');
@@ -453,6 +502,8 @@ function renderBasis() {
     if (Number.isFinite(at)) parts.push(`원가 ${fmtDateTime(at)} 기준${Date.now() - at > COST_OLD_MS ? '(오래됨 — 확인 필요)' : ''}`);
     const lat = PS.locMeta ? tsMs(PS.locMeta.at) : 0;
     if (lat) parts.push(`위치·재고 ${fmtDateTime(lat)} 기준`);
+    parts.push({ wait: '출고 가능 판단 자료 읽는 중', none: '출고 가능 판단 자료 없음(로케이션관리에서 오늘 재고 파일을 올리면 판단합니다)', fail: '출고 가능 판단 자료를 읽지 못함' }[chkState]
+        || `출고 가능 판단 ${fmtDateTime(chk.at)} 파일 기준${chk.hasStart ? '' : '(파일에 판매시작일이 없어 재고만 봅니다)'}`);
     $('ss-basis').textContent = parts.join(' · ');
 }
 
@@ -481,6 +532,12 @@ function lockForm(on) {
 
 async function save() {
     if (saving || asking) return;
+    if (chk && cur.items.some(l => !l.r)) {      // 그 사이 다른 기기에서 저장한 것까지 보고 판단한다. 못 읽으면 마지막으로 본 것으로
+        asking++;
+        $('ss-save').disabled = true;
+        try { await loadAfter(); } finally { asking--; $('ss-save').disabled = false; }
+        if (saving || asking) return;
+    }
     commitNumber();                  // 아이폰은 단추를 눌러도 숫자 칸의 커서가 남는다
     reprice();                       // 이름·부서 칸도 — 커서가 남아 change 가 안 났으면 앞 구매자 기준 단가다
     if (finding) { say('ss-save-msg', '방금 찍은 상품을 넣는 중입니다. 잠시 뒤 다시 눌러 주세요.', 'warn'); return; }
@@ -496,6 +553,10 @@ async function save() {
         if (el) { if (!tr && bad.field !== 'find') el.classList.add('bad'); el.focus(); }
         return;
     }
+    const judged = cur.items.map(l => ({ l, r: checkOf(l) })).filter(x => x.r), stopped = judged.filter(x => x.r.k === 'no');
+    if (stopped.length) { say('ss-save-msg', `출고불가 상품이 있어 저장하지 않았습니다 — ${stopped.map(({ l, r }) => `${l.n || l.c}${l.o ? ` (${l.o})` : ''}: ${r.why}`).join(' / ')}. 빼거나 수량을 줄여 주세요.`, 'risk'); return; }
+    const unsure = chkState === 'none' ? [] : judged.filter(x => x.r.k === 'unknown');
+    if (unsure.length && !(await ask(`출고해도 되는지 확인하지 못한 상품이 있습니다.\n\n${unsure.slice(0, 8).map(({ l, r }) => `· ${l.n || l.c}${l.o ? ` (${l.o})` : ''} — ${r.why}`).join('\n')}${unsure.length > 8 ? `\n· 외 ${unsure.length - 8}가지` : ''}\n\n재고와 판매시작일을 직접 확인했으면 저장해 주세요.`, { title: '출고 가능 확인', okText: '확인했음, 저장', cancelText: '돌아가기' }))) return;
     if (navigator.onLine === false) { say('ss-save-msg', '인터넷이 끊겨 저장할 수 없습니다. 연결된 뒤 다시 눌러 주세요.', 'warn'); return; }
     const depts = cur.editing ? [] : otherDepts(people(), form.name, form.dept);
     if (depts.length && !(await ask(`지난 기록에는 이 이름이 ${depts.join(', ')} 부서로 있습니다.\n지금 적은 부서: ${clean(form.dept)}\n\n이 부서로 저장할까요?`, { title: '부서 확인', okText: '이 부서로 저장', cancelText: '돌아가기' }))) return;
@@ -552,6 +613,7 @@ async function save() {
     if (r.kind === 'stale') { cur.unsure = false; say('ss-save-msg', editing ? '다른 곳에서 먼저 고친 기록이라 저장하지 않았습니다. [고치기 그만]을 누른 뒤 다시 열어 주세요.'
         : '이미 저장된 뒤 다른 곳에서 고치거나 삭제한 기록입니다. 다시 저장하지 않았으니 [비우기]를 눌러 주세요.', 'warn'); return; }
     rowsById.set(id, { ...rowOf(id, body), rev: r.rev, at: Date.now(), by: me.name });
+    loadAfter();
     last = { id, text: `${{ sale: '저장했습니다', return: '반품을 저장했습니다', exchange: '교환을 저장했습니다' }[kindOf(body.items)]} — ${body.dept} ${body.name} · ${countText(body.items).replace(/^\d+가지 /, '')} · ${body.v === 1 ? '' : `${moneyWord(body.total)} `}${won(Math.abs(body.total))}원${body.date === kstDate() ? '' : ` · ${body.date} 날짜로`}` };
     resetForm({ keepDate: !editing });
     say('ss-save-msg', lostKeys ? LOST_TEXT : '', 'warn');
@@ -702,7 +764,7 @@ function wire() {
     $('ss-find').addEventListener('focus', () => renderPeople(false));
     $('ss-find').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onFind(); } });
     $('ss-find-btn').addEventListener('click', () => { onFind(); focusFind(); });
-    $('ss-date').addEventListener('change', renderDateNote);
+    $('ss-date').addEventListener('change', () => { renderDateNote(); renderChecks(); });
     // 날짜 칸에 커서가 있을 때 찍음 — 숫자가 날짜를 바꾸므로, 빠르게 이어 친 글자 + Enter 면 날짜를 되돌리고 상품으로 넣는다
     let typed = '', typedAt = 0, before = '';
     $('ss-date').addEventListener('keydown', (e) => {
@@ -795,6 +857,8 @@ async function start(user) {
     const today = kstDate(), yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4) === '-02-29' ? '-03-01' : today.slice(4)}`;
     resetForm();
     renderBasis();
+    watchLocUpload(db, 'ss-loc-up', user.uid);
+    watchCheck();
     const edit = new URLSearchParams(location.search).get('edit') || '';
     const wantsEdit = /^[A-Za-z0-9]{1,40}$/.test(edit), opening = wantsEdit && canHist() ? openEdit(edit) : null;
     if (wantsEdit && !opening) { history.replaceState(null, '', location.pathname); say('ss-save-msg', '지난 기록을 고치려면 「직원출고 이력」 권한도 필요합니다.', 'warn'); }
