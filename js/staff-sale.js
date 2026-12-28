@@ -158,19 +158,30 @@ function stockText(c) {
     const s = stockFromLoc(locOf(c));
     return s.found ? won(s.qty) || '0' : '-';
 }
+/** 지금 원가 — 화면에만 보인다(저장·엑셀에 넣지 않음). 권한이 없거나 못 읽었으면 null */
+const costNow = (c) => { const v = costOk ? costOf(c)[0] : null; return unitOf(v) === null ? null : v; };
 const lineHtml = (l, isNew) => `<tr data-c="${esc(l.c)}"${isNew ? ' class="is-new"' : ''}>
     <td>${esc(l.n || '상품 DB에 없는 코드')}<small>${esc([l.o, l.c].filter(Boolean).join(' · '))}</small></td>
     <td class="nw">${esc(spotText(l.c))}</td>
     <td class="r">${esc(stockText(l.c))}</td>
     <td class="r"><input class="ss-input num-in q${isBad(l, 'q') ? ' bad' : ''}" data-k="q" type="text" inputmode="numeric" value="${esc(isBad(l, 'q') ? l.bad.q : l.q)}" aria-label="수량"></td>
+    <td class="r nw" data-cost>${costNow(l.c) === null ? '-' : won(costNow(l.c))}</td>
     <td class="r"><input class="ss-input num-in${l.u == null || isBad(l, 'u') ? ' bad' : ''}" data-k="u" type="text" inputmode="numeric" value="${esc(isBad(l, 'u') ? l.bad.u : l.u == null ? '' : won(l.u))}" placeholder="직접 입력" aria-label="단가(부가세 포함)"><div class="ss-tag">${tagOf(l)}</div></td>
     <td class="r nw" data-amt>${amtOf(l)}</td>
     <td class="r"><button type="button" class="d-btn d-btn-sm" data-del aria-label="이 상품 빼기">빼기</button></td></tr>`;
 const amtOf = (l) => (l.u == null || isBad(l) ? '-' : won(lineAmount(l)));
-const tagOf = (l) => (isBad(l, 'u') ? '숫자가 아님' : l.u == null ? '원가 없음' : l.m ? '직접 입력' : '');
+const tagOf = (l) => (isBad(l, 'u') ? '숫자가 아님' : l.u == null ? (costNow(l.c) === null ? '원가 없음' : '단가 없음') : l.m ? '직접 입력' : costNow(l.c) !== null && unitOf(costNow(l.c)) !== l.u ? '저장한 단가' : '');
+/** 찍은 뒤 안내에 붙는 가격 — 원가로 셈한 단가가 아니면 무엇인지 같이 말한다 */
+function priceText(l) {
+    const c = costNow(l.c), tag = tagOf(l);
+    if (isBad(l, 'u')) return ' — 단가 칸이 숫자가 아닙니다. 고쳐 주세요.';
+    if (l.u == null) return c === null ? ' — 원가가 없습니다. 단가를 직접 넣어 주세요.' : ` — 원가 ${won(c)}원, 단가가 비어 있습니다. 넣어 주세요.`;
+    if (tag || c === null) return ` — ${c === null ? '' : `원가 ${won(c)}원, `}단가 ${won(l.u)}원${tag ? `(${tag})` : ''}`;
+    return ` — 원가 ${won(c)}원, 부가세 포함 ${won(l.u)}원`;
+}
 function renderLines(newCode = '') {
     $('ss-lines').innerHTML = cur.items.length ? cur.items.map(l => lineHtml(l, l.c === newCode)).join('')
-        : '<tr><td colspan="7" class="ss-empty">상품 바코드를 찍으면 여기에 쌓입니다</td></tr>';
+        : '<tr><td colspan="8" class="ss-empty">상품 바코드를 찍으면 여기에 쌓입니다</td></tr>';
     renderTotal();
 }
 function renderTotal() {
@@ -203,7 +214,10 @@ function onNumber(input) {
         bad[k] = text;                                 // 친 글자를 남긴다 — 옛 값으로 되돌리면 고친 줄 알고 저장한다
         say('ss-find-msg', /^\d{8,}$/.test(text) ? '숫자 칸에 바코드가 찍힌 것 같습니다. 칸을 고친 뒤 상품 칸에서 다시 찍어 주세요.' : k === 'q' ? `수량은 1~${QTY_MAX} 숫자로 넣어 주세요.` : '단가는 숫자로만 넣어 주세요.', 'warn');
     } else if (k === 'q') next.q = n;
-    else if (n !== l.u) next = { ...l, u: n, m: !(costOk && unitOf(costOf(l.c)[0]) === n) };
+    else if (n !== l.u) {
+        const old = cur.editing && cur.editing.body.items.find(x => x.c === l.c);   // 저장했던 단가로 되돌리면 구분도 저장했던 대로
+        next = { ...l, u: n, m: old && old.u === n ? !!old.m : !(costOk && unitOf(costOf(l.c)[0]) === n) };
+    }
     next.bad = bad;
     cur.items[i] = next;
     input.value = isBad(next, k) ? bad[k] : k === 'q' ? next.q : next.u == null ? '' : won(next.u);
@@ -247,7 +261,7 @@ function putItem(it, from = '', pick = false) {
     clearFind();
     renderLines(it.c);
     const l = cur.items[r.i];
-    say('ss-find-msg', `${l.n || l.c} ${l.o ? `(${l.o}) ` : ''}${l.q}개${l.u == null ? ' — 원가가 없습니다. 단가를 직접 넣어 주세요.' : ''}`, l.u == null ? 'warn' : 'ok');
+    say('ss-find-msg', `${l.n || l.c} ${l.o ? `(${l.o}) ` : ''}${l.q}개${priceText(l)}`, l.u == null || isBad(l, 'u') ? 'warn' : 'ok');
 }
 function renderCands() {
     const box = $('ss-cands');
