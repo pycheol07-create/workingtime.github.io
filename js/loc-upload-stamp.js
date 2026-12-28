@@ -16,8 +16,10 @@ export function paintLocUpload() {
     el.title = v.title;
     el.style.color = COLOR[v.tone] || '';
 }
-/** id = 글자를 넣을 칸. uid 가 바뀌거나 지난번 읽기가 실패했으면 다시 구독한다 */
-export function watchLocUpload(db, id, uid) {
+/** 마지막 업로드 시각(ms) — 아직 못 읽었으면 0 */
+export const locUploadAt = () => Number(at) || 0;
+/** id = 글자를 넣을 칸. onChange = 시각이 바뀔 때마다. uid 가 바뀌거나 지난번 읽기가 실패했으면 다시 구독한다 */
+export function watchLocUpload(db, id, uid, onChange = null) {
     elId = id;
     if (!stop || owner !== uid) {
         if (stop) stop();
@@ -26,6 +28,7 @@ export function watchLocUpload(db, id, uid) {
             if (owner !== uid || (!s.exists() && s.metadata.fromCache)) return;      // 연결 전의 빈 캐시는 '기록 없음'이 아니다
             state = 'ok'; at = s.exists() ? (s.data() || {}).lastDataUpdate : null;
             paintLocUpload();
+            if (onChange) onChange();
         }, (e) => {
             console.warn('[로케이션 업로드 시각] 읽기 실패:', (e && e.code) || 'unknown');
             if (owner !== uid) return;

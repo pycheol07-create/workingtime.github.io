@@ -1,7 +1,8 @@
 // === js/lib/sale-check.js ===
 // 직원출고 가능 판단(2026-12-28 사용자 기준) — ① 재고가 접수보다 적으면 안 됨(남는 재고 = 정상재고 − 접수 가 사려는 수량 이상) ② 판매시작일부터 2주 이상 지남.
 //   자료 = 로케이션관리 [오늘 재고 올리기] 파일. 올릴 때 js/location.js 가 Locations/SALE_CHECK 한 문서로 쓰고 직원출고 스캔(js/staff-sale.js)이 읽는다.
-//     { v:1, at(ms), n, hasOrd, hasStart, badStart, codesJson: '{"S100001":[정상재고|null, 접수|null, 판매시작일 YYYYMMDD|0]}' }
+//     { v:1, at(ms), n, hasOrd, hasStart, badStart, codesJson: '{"S100001":[정상재고|null, 접수|null, 판매시작일 YYYYMMDD|0, 자리 id?]}' }
+//     자리 = 파일의 로케이션 첫 자리(있을 때만) — 상품 DB 에 아직 없는 상품의 이름을 그 자리(ZONE 문서)에서 찾는다(2026-12-28i)
 //     hasOrd·hasStart = 파일에 그 열이 있나(엑셀 읽는 함수가 빈칸의 키를 빼므로 값이 하나라도 있으면 있는 것) · badStart = 적혀 있는데 날짜로 못 읽은 상품 수
 //   파일에 판매시작일 열이 없으면(hasStart false) ② 는 보지 않고 화면이 그렇다고 알린다. 순수 모듈(DOM·Firebase 없음).
 import { normDay } from './last-out.js?v=36085d31f68f-09edcbbe';
@@ -52,6 +53,8 @@ export function buildCheck(rows) {
         const old = codes[c];
         // 같은 상품이 여러 줄이면 안전한 쪽 — 재고는 적은 값, 접수는 많은 값, 판매시작일은 늦은 값. 모르는 값이 섞이면 모름
         codes[c] = old ? [least(old[0], now[0], Math.min), least(old[1], now[1], Math.max), Math.max(old[2], now[2])] : now;
+        const spot = (old && old[3]) || str(row['로케이션']).split('(')[0].trim();          // 'A-1-082(S1001' 모양도 있다 — location.js 업로드와 같은 규칙
+        if (spot && spot.length <= 24) codes[c][3] = spot;
     }
     const n = Object.keys(codes).length, codesJson = JSON.stringify(codes);
     return n && codesJson.length <= JSON_MAX ? { v: 1, n, hasOrd, hasStart, badStart: bad.size, codesJson } : null;
@@ -74,13 +77,23 @@ export function parseCheck(d) {
 const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 /** 올해가 아니면 연도까지 */
 const md = (day, today) => (day.slice(0, 4) === today.slice(0, 4) ? '' : `${Number(day.slice(0, 4))}년 `) + `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`;
+/** 판단 자료가 마지막으로 올린 파일의 것이 아님 — 예전 화면을 켜 둔 채 올리면 시각만 새것이 된다(2026-12-28). 자료는 업로드 시각보다 조금 먼저 쓰인다 */
+export const isStale = (chk, uploadedAt) => !!chk && uploadedAt - chk.at > 10 * 60000;
+/** 자리 문서(ZONE_*)에서 그 상품의 이름·옵션 — 상품 DB 에 아직 없는 새 상품용. 없으면 null */
+export function itemInZone(zone, spot, c) {
+    const slot = zone && zone[spot];
+    if (!slot || typeof slot !== 'object') return null;
+    const it = [slot, ...(Array.isArray(slot.more) ? slot.more : [])].find(x => x && str(x.code).toUpperCase() === c);
+    const n = it ? str(it.name).slice(0, 100) : '';
+    return n ? { n, o: str(it.option).slice(0, 100) } : null;
+}
 /**
  * 이 상품을 q 개 더 내보내도 되나 → { k: 'ok'|'no'|'unknown', why }. chk = parseCheck 결과, day = 나간 날짜
  * used = 파일을 올린 뒤 저장된 직원출고 수량(파일 재고에 아직 안 빠진 것) · past = 지난 날짜로 넣는 기록(이미 나갔고 그날 재고는 모른다 — 막지 않고 확인만)
  */
-export function judge(chk, c, q, day, { used = 0, past = false } = {}) {
+export function judge(chk, c, q, day, { used = 0, past = false, failed = false } = {}) {
     const r = chk && Object.prototype.hasOwnProperty.call(chk.codes, c) ? chk.codes[c] : null;
-    if (!Array.isArray(r)) return { k: 'unknown', why: chk ? '로케이션 파일에 없는 상품' : '판단 자료를 읽지 못함' };
+    if (!Array.isArray(r)) return { k: 'unknown', why: chk ? '로케이션 파일에 없는 상품' : failed ? '판단 자료를 읽지 못함' : '판단 자료가 없음' };
     const [stock, ord, s] = r, no = [], dim = [];
     const left = stock === null ? null : stock - (ord || 0) - used;
     if (stock !== null && ord !== null && stock < ord) no.push(`재고 ${stock}개가 접수 ${ord}개보다 적음`);

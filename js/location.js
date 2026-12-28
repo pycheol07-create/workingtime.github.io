@@ -30,7 +30,7 @@ import { zoneDocIdOf, moveBadge, uploadMoveConflicts, uploadConflictText, isDesi
 import { dayKey as kstDayKey } from './lib/refill-view.js?v=3416a867c2d7-24e9bb3d';
 // 마지막 출고일(integrations/locLastOut, 로케이션추천\최근출고.py) — 업로드 '마지막출고.배송일'과 더 최근 값으로 합친다(2026-11-20)
 import { normDay, parseLastOut, laterDay, ezLastOf, cleanupDecision } from './lib/last-out.js?v=36085d31f68f-09edcbbe';
-import { buildCheck, checkNote, CHECK_DOC } from './lib/sale-check.js?v=6a5064705ec6-fab3f081';   // 직원출고 가능 판단 자료(2026-12-28)
+import { buildCheck, checkNote, CHECK_DOC } from './lib/sale-check.js?v=971359924ae2-842e31e4';   // 직원출고 가능 판단 자료(2026-12-28)
 import { loadAll as loadSupNames, supNameOf } from './sup-names-store.js?v=de8b3ea4a05e-1f52465e';   // 목록 '공급처상품명' 열(2026-11-27, 기본 끔 — 켠 때만 읽음)
 import { loadAll as loadCosts, costOf } from './product-cost-store.js?v=4bf010ecb46f-ca7856b7';   // 목록 '원가'·'공급가' 열·엑셀(2026-12-18, 권한 location.cost 만 — 없으면 읽지도 않음)
 import { fmtWon } from './lib/product-cost.js?v=54b9a2e33c2f-bcba2d3c';

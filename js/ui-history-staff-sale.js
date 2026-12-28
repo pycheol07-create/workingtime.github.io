@@ -14,7 +14,7 @@ import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
-import { watchLocUpload, paintLocUpload } from './loc-upload-stamp.js?v=4babfb425b37-07dc29e7';
+import { watchLocUpload, paintLocUpload } from './loc-upload-stamp.js?v=7ec85bff74e4-4bcaec2c';
 import { watchSheet, paintSheet, sendSheet } from './staff-sale-sheet.js?v=59cc585f873c-2b88115e';
 import { writeXls } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
 import { COL, FEATURE, VIEW_FEATURE, HIST_COLS, PERIODS, DEFAULT_PERIOD, periodOf, isDate, won, rowOf, saleLines, saleCell, matchLine, pickValues, tableRows,

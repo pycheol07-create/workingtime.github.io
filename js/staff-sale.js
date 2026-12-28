@@ -18,14 +18,15 @@ import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
 import { showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS, loadLoc, locOf, tsMs, fmtDateTime } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
-import { watchLocUpload } from './loc-upload-stamp.js?v=4babfb425b37-07dc29e7';
+import { watchLocUpload, locUploadAt } from './loc-upload-stamp.js?v=7ec85bff74e4-4bcaec2c';
 import { loadAll as loadCosts, costOf, costMeta } from './product-cost-store.js?v=4bf010ecb46f-ca7856b7';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { stockFromLoc, isEtcSpot } from './lib/total-insp.js?v=43aae8977d51-a4419459';
 import { scanCode, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
-import { CHECK_DOC, parseCheck, judge } from './lib/sale-check.js?v=6a5064705ec6-fab3f081';
+import { CHECK_DOC, parseCheck, judge, isStale, itemInZone } from './lib/sale-check.js?v=971359924ae2-842e31e4';
+import { zoneDocIdOf } from './lib/locrec-apply.js?v=22769af8df27-7d023de8';
 import { kstDate } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { cameraSession, LOST_TEXT as CAM_LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import { makeSeen } from './lib/waybill-scan.js?v=c0936d48853e-5a3d2193';
@@ -272,11 +273,15 @@ function checkOf(l) {
     if (l.r || isBad(l, 'q')) return null;
     const old = cur.editing && cur.editing.body.items.find(x => sameLine(x, l.c, l.r)), more = l.q - (old ? old.q : 0);
     const d = $('ss-date').value, today = kstDate(), day = isDate(d) && d < today ? d : today;
-    return more <= 0 ? null : judge(chk, l.c, more, day, { used: usedOf(l.c), past: day < today });
+    if (more <= 0) return null;
+    const r = judge(chk, l.c, more, day, { used: usedOf(l.c), past: day < today, failed: chkState === 'fail' });
+    if (!isStale(chk, locUploadAt())) return r;
+    const late = '판단 자료가 마지막에 올린 파일보다 오래됨(파일을 다시 올려 주세요)';
+    return { k: r.k === 'ok' ? 'unknown' : r.k, why: [r.why, late].filter(Boolean).join(' · ') };
 }
 function checkHtml(l) {
     const r = checkOf(l);
-    if (!r || chkState === 'wait' || chkState === 'none') return '';
+    if (!r || chkState === 'wait') return '';
     return r.k === 'ok' ? '<span class="ss-chk ok">출고 가능</span>' : `<span class="ss-chk ${r.k}"><b>${r.k === 'no' ? '출고불가' : '확인 필요'}</b> ${esc(r.why)}</span>`;
 }
 /** 표를 다시 그리지 않고 판단만 바꾼다 — 치던 숫자·커서가 그대로 있게 */
@@ -289,8 +294,9 @@ function renderChecks() {
 }
 /** 지금 원가 — 화면에만 보인다(저장·엑셀에 넣지 않음). 권한이 없거나 못 읽었으면 null */
 const costNow = (c) => { const v = costOk ? costOf(c)[0] : null; return unitOf(v) === null ? null : v; };
+const nameHtml = (l) => `${esc(l.n || '상품 DB에 없는 코드')}<small>${esc([l.o, l.c].filter(Boolean).join(' · '))}</small>`;
 const lineHtml = (l, isNew) => `<tr data-c="${esc(l.c)}"${l.r ? ' data-r="1"' : ''}${isNew ? ' class="is-new"' : ''}>
-    <td>${l.r ? '<span class="ss-back">돌려받음</span>' : ''}${esc(l.n || '상품 DB에 없는 코드')}<small>${esc([l.o, l.c].filter(Boolean).join(' · '))}</small><div data-chk>${checkHtml(l)}</div></td>
+    <td>${l.r ? '<span class="ss-back">돌려받음</span>' : ''}<span data-nm>${nameHtml(l)}</span><div data-chk>${checkHtml(l)}</div></td>
     <td class="nw">${esc(spotText(l.c))}</td>
     <td class="r">${esc(stockText(l.c))}</td>
     <td class="r"><input class="ss-input num-in q${isBad(l, 'q') ? ' bad' : ''}" data-k="q" type="text" inputmode="numeric" value="${esc(isBad(l, 'q') ? l.bad.q : l.q)}" aria-label="수량"></td>
@@ -416,6 +422,33 @@ function renderCands() {
         <div class="ss-opts">${c.opts.map((o, oi) => `<button type="button" class="d-btn d-btn-sm" data-ci="${ci}" data-oi="${oi}">${esc(o.option || '옵션 없음')}${o.gone ? ' (없어짐)' : ''}</button>`).join('')}</div></div>`).join('');
 }
 /** again = 못 넣은 목록에서 눌러 다시 찾음 — 찍은 횟수를 늘리지 않고, 찾으면 그 횟수만큼 넣는다 */
+// 상품 DB 에 아직 없는 새 상품 — 줄은 코드로 바로 넣고, 이름·옵션은 로케이션 데이터(그 상품이 있는 자리)에서 찾는 대로 그 줄의 글자만 채운다.
+//   기다렸다 넣으면 그 사이 찍거나 치던 글자가 지워진다. 저장은 이름 찾기가 끝난 뒤(건마다 최대 5초).
+const naming = new Map();
+function fillName(c) {
+    if (naming.has(c)) return;
+    naming.set(c, nameFromLoc(c).then((it) => {
+        const mine = it ? cur.items.filter(l => l.c === c && !l.n) : [];
+        if (!mine.length) return;
+        cur.items = cur.items.map(l => (mine.includes(l) ? { ...l, n: it.n, o: it.o } : l));
+        document.querySelectorAll('#ss-lines tr[data-c]').forEach((tr) => {
+            const l = tr.dataset.c === c && cur.items.find(x => sameLine(x, c, tr.dataset.r));
+            if (l) tr.querySelector('[data-nm]').innerHTML = nameHtml(l);
+        });
+    }).catch(() => {}).finally(() => naming.delete(c)));
+}
+async function nameFromLoc(c) {
+    const at = chk && Object.prototype.hasOwnProperty.call(chk.codes, c) ? chk.codes[c][3] : '';      // 마지막 파일의 자리 먼저, 없으면 아침 위치 요약
+    const spots = [...new Set([at, ...((locOf(c) || {}).spots || []).map(s => s && s[0])].map(s => String(s || '')).filter(Boolean))].slice(0, 3);
+    for (const spot of spots) {
+        try {
+            const s = await withTimeout(getDoc(doc(db, 'Locations', zoneDocIdOf(spot))), 5000, '자리');
+            const it = itemInZone(s.exists() ? s.data() : null, spot, c);
+            if (it) return it;
+        } catch (e) { console.warn('[직원출고] 자리에서 상품명 읽기 실패:', code(e)); return null; }
+    }
+    return null;
+}
 function find(text, again = false, cam = false) {
     const t = clean(text);
     if (!t) return;
@@ -432,7 +465,13 @@ function find(text, again = false, cam = false) {
     if (q) { const c = items[q.ci], o = c.opts[q.oi]; if (had(o.code)) return; putItem({ c: o.code, n: c.name, o: o.option }, t, again); return; }
     if (!items.length) {
         cands = []; renderCands();
-        if (UNKNOWN_CODE_RE.test(t.toUpperCase())) { if (had(t.toUpperCase())) return; putItem({ c: t.toUpperCase(), n: '', o: '' }, t, again); return; }
+        if (UNKNOWN_CODE_RE.test(t.toUpperCase())) {
+            const c = t.toUpperCase();
+            if (had(c)) return;
+            putItem({ c, n: '', o: '' }, t, again);
+            fillName(c);
+            return;
+        }
         if (!again) hold(t);
         say('ss-find-msg', `찾는 상품이 없습니다: ${t}`, 'warn');
         return;
@@ -502,8 +541,8 @@ function renderBasis() {
     if (Number.isFinite(at)) parts.push(`원가 ${fmtDateTime(at)} 기준${Date.now() - at > COST_OLD_MS ? '(오래됨 — 확인 필요)' : ''}`);
     const lat = PS.locMeta ? tsMs(PS.locMeta.at) : 0;
     if (lat) parts.push(`위치·재고 ${fmtDateTime(lat)} 기준`);
-    parts.push({ wait: '출고 가능 판단 자료 읽는 중', none: '출고 가능 판단 자료 없음(로케이션관리에서 오늘 재고 파일을 올리면 판단합니다)', fail: '출고 가능 판단 자료를 읽지 못함' }[chkState]
-        || `출고 가능 판단 ${fmtDateTime(chk.at)} 파일 기준${chk.hasStart ? '' : '(파일에 판매시작일이 없어 재고만 봅니다)'}`);
+    parts.push({ wait: '출고 가능 판단 자료 읽는 중', none: '출고 가능 판단 자료 없음 — 로케이션관리를 새로고침한 뒤 오늘 재고 파일을 다시 올려 주세요', fail: '출고 가능 판단 자료를 읽지 못함' }[chkState]
+        || `출고 가능 판단 ${fmtDateTime(chk.at)} 파일 기준${chk.hasStart ? '' : '(파일에 판매시작일이 없어 재고만 봅니다)'}${isStale(chk, locUploadAt()) ? '(마지막에 올린 파일보다 오래됨 — 로케이션관리를 새로고침한 뒤 다시 올려 주세요)' : ''}`);
     $('ss-basis').textContent = parts.join(' · ');
 }
 
@@ -532,12 +571,6 @@ function lockForm(on) {
 
 async function save() {
     if (saving || asking) return;
-    if (chk && cur.items.some(l => !l.r)) {      // 그 사이 다른 기기에서 저장한 것까지 보고 판단한다. 못 읽으면 마지막으로 본 것으로
-        asking++;
-        $('ss-save').disabled = true;
-        try { await loadAfter(); } finally { asking--; $('ss-save').disabled = false; }
-        if (saving || asking) return;
-    }
     commitNumber();                  // 아이폰은 단추를 눌러도 숫자 칸의 커서가 남는다
     reprice();                       // 이름·부서 칸도 — 커서가 남아 change 가 안 났으면 앞 구매자 기준 단가다
     if (finding) { say('ss-save-msg', '방금 찍은 상품을 넣는 중입니다. 잠시 뒤 다시 눌러 주세요.', 'warn'); return; }
@@ -553,9 +586,15 @@ async function save() {
         if (el) { if (!tr && bad.field !== 'find') el.classList.add('bad'); el.focus(); }
         return;
     }
+    let lost = false;
+    if (naming.size || (chk && cur.items.some(l => !l.r))) {      // 그 사이 다른 기기에서 저장한 것까지 보고 판단한다. 못 읽으면 마지막으로 본 것으로
+        lockForm(true);
+        try { await Promise.all([loadAfter(), ...naming.values()]); } finally { lost = lostKeys; lockForm(false); }
+    }
+    if (chkState === 'wait') { say('ss-save-msg', '출고 가능 여부를 확인하는 중입니다. 잠시 뒤 다시 눌러 주세요.', 'warn'); return; }
     const judged = cur.items.map(l => ({ l, r: checkOf(l) })).filter(x => x.r), stopped = judged.filter(x => x.r.k === 'no');
     if (stopped.length) { say('ss-save-msg', `출고불가 상품이 있어 저장하지 않았습니다 — ${stopped.map(({ l, r }) => `${l.n || l.c}${l.o ? ` (${l.o})` : ''}: ${r.why}`).join(' / ')}. 빼거나 수량을 줄여 주세요.`, 'risk'); return; }
-    const unsure = chkState === 'none' ? [] : judged.filter(x => x.r.k === 'unknown');
+    const unsure = judged.filter(x => x.r.k === 'unknown');
     if (unsure.length && !(await ask(`출고해도 되는지 확인하지 못한 상품이 있습니다.\n\n${unsure.slice(0, 8).map(({ l, r }) => `· ${l.n || l.c}${l.o ? ` (${l.o})` : ''} — ${r.why}`).join('\n')}${unsure.length > 8 ? `\n· 외 ${unsure.length - 8}가지` : ''}\n\n재고와 판매시작일을 직접 확인했으면 저장해 주세요.`, { title: '출고 가능 확인', okText: '확인했음, 저장', cancelText: '돌아가기' }))) return;
     if (navigator.onLine === false) { say('ss-save-msg', '인터넷이 끊겨 저장할 수 없습니다. 연결된 뒤 다시 눌러 주세요.', 'warn'); return; }
     const depts = cur.editing ? [] : otherDepts(people(), form.name, form.dept);
@@ -565,6 +604,7 @@ async function save() {
     const body = bodyOf(formNow());
     const { id, editing } = cur;
     lockForm(true);
+    lostKeys = lost;                 // 위에서 확인하는 동안 찍은 것도 저장 뒤 글에 남긴다
     say('ss-save-msg', '');
     let r, late = false;
     try {
@@ -857,7 +897,7 @@ async function start(user) {
     const today = kstDate(), yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4) === '-02-29' ? '-03-01' : today.slice(4)}`;
     resetForm();
     renderBasis();
-    watchLocUpload(db, 'ss-loc-up', user.uid);
+    watchLocUpload(db, 'ss-loc-up', user.uid, renderChecks);
     watchCheck();
     const edit = new URLSearchParams(location.search).get('edit') || '';
     const wantsEdit = /^[A-Za-z0-9]{1,40}$/.test(edit), opening = wantsEdit && canHist() ? openEdit(edit) : null;
