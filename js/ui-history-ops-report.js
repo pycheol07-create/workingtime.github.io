@@ -18,21 +18,21 @@
 // ⚠️ role=dialog·data-act 금지(업무마감봇 선택자). 직원 이름·금액을 콘솔에 찍지 않는다.
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=8f9ecdda9b00-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=8f9ecdda9b00-81b2dbb2';
+import { renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=08da2d347b10-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=08da2d347b10-81b2dbb2';
 import { saveView } from './view-state.js?v=8331254f97b8-0da8b754';
-import { currentPerm, onPerm } from './feature-gate.js?v=4f55f1933494-cda21766';
-import { can } from './lib/perm.js?v=8ca976719afa-88f180a3';
-import { moneyOk } from './history-perm.js?v=e195ba67941c-de6b3da0';
+import { currentPerm, onPerm } from './feature-gate.js?v=4fdc7446f788-cda21766';
+import { can } from './lib/perm.js?v=7441e494479c-88f180a3';
+import { moneyOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 import {
     OPS_MAIN, PLAN_TAB, STATS_TAB, OPS_TAB_FEATURE, allowedTabs, pickTab, tabOf, canSettle, canDetail, canOwner, canTaskTable, settlePresetOf, tabPdfBlock
 } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
 import {
     renderOpsTab, renderDetailTables, invalidateOpsModel, destroyOpsCharts, openTaskDetail, closeTaskDetail
-} from './ui-ops-view.js?v=4e06fc0b0d70-1855cd8d';
-import { renderOpsPlan, invalidateOpsPlan, leaveOpsPlan } from './ui-ops-plan.js?v=e8014276a673-72a2b895';
-import { renderOpsStats, leaveOpsStats, isStatsLoading } from './ui-ops-stats.js?v=87e20ff18d29-a530c5ec';
+} from './ui-ops-view.js?v=92b1cc55b560-1855cd8d';
+import { renderOpsPlan, invalidateOpsPlan, leaveOpsPlan } from './ui-ops-plan.js?v=e9ef9fe9974f-72a2b895';
+import { renderOpsStats, leaveOpsStats, isStatsLoading } from './ui-ops-stats.js?v=cd652e597dbb-a530c5ec';
 import { downloadPanelPdf, pdfFileName } from './panel-pdf.js?v=961c003cc9de-ea9942f8';
 
 const TAB_PANEL = {
@@ -267,7 +267,7 @@ async function openSettlement(preset) {
     saveOps('cost', true);
     const panel = $('settlement-panel');
     try {
-        settleMod = await import('./ui-history-settlement.js?v=0907dcdb2d8f-760b480b');
+        settleMod = await import('./ui-history-settlement.js?v=6936b8796bad-760b480b');
         clearPanelLoadError(panel);   // 앞서 실패해 띄운 오류 상자
         // downloads:false = 결산 화면 머리 줄의 [엑셀][PDF] 를 그리지 않음(받기는 위 줄의 [PDF 받기][엑셀 받기])
         await settleMod.initSettlementReport({ downloads: false });
@@ -300,7 +300,7 @@ function applySettlePreset(panel, p) {
 async function downloadSettle(kind, btn) {
     if (!settleOk()) return;
     try {
-        if (!settleMod) settleMod = await import('./ui-history-settlement.js?v=0907dcdb2d8f-760b480b');
+        if (!settleMod) settleMod = await import('./ui-history-settlement.js?v=6936b8796bad-760b480b');
         if (typeof settleMod.downloadSettlement === 'function') {
             const done = await settleMod.downloadSettlement(kind, btn);
             if (done === false) showToast('먼저 보고서를 만들어 주세요.');

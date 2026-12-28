@@ -12,7 +12,7 @@ import { collection, doc, getDocsFromServer, query, runTransaction, serverTimest
 import { kstDate } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histEditOk } from './history-perm.js?v=e195ba67941c-de6b3da0';
+import { histCan, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { COL, FEATURE, VIEW_FEATURE, HIST_COLS, PERIODS, DEFAULT_PERIOD, periodOf, isDate, won, rowOf, saleLines, saleCell, matchLine, pickValues, tableRows,
     rowsFromLines, byDept, byBuyer, byMonth, sheetsOf, fileName } from './lib/staff-sale.js?v=f13975379d6e-7420f3ee';

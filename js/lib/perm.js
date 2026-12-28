@@ -16,7 +16,7 @@
 //   permSchema       3                                 없거나 1 = 보기/편집 나누기 전(권한 개편 2, 2026-11-30) · 2 = 데이터 관리 화면별로 나누기 전(2026-12-28)
 //   permAdminDeny    { email: [id] }                   관리자인데 막은 기능(관리자만 · 시스템 계정 포함 2026-12-01 · 관리자 전용은 불가)
 
-import { FEATURES, FEATURE_BY_ID, ALL_FEATURE_IDS, ACTION_MENU_NAMES, isFeatureId, childFeaturesOf, EDIT_FOR, SPLIT_V3, subFeaturesOf } from './feature-catalog.js?v=2ee210c67e39-67df3282';
+import { FEATURES, FEATURE_BY_ID, ALL_FEATURE_IDS, ACTION_MENU_NAMES, isFeatureId, childFeaturesOf, EDIT_FOR, SPLIT_V3, subFeaturesOf } from './feature-catalog.js?v=2df2737af4d1-4e92faf3';
 
 const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 export const normEmail = (email) => String(email || '').trim().toLowerCase();

@@ -4,9 +4,9 @@
 //     모델이 없으면 저장을 막고(admin.js), 모델이 있으면 저장 전에 '손대지 않은 사람의 기능 집합이 그대로인지' 검사한다.
 // ※ 순수 모듈(DOM 없음). 이메일 키는 소문자. 테스트: tests/perm.test.js
 
-import { ALL_FEATURE_IDS, PRESET_ROLES, DEFAULT_ROLE_ID, isFeatureId, FEATURE_BY_ID, EDIT_OF, EDIT_FOR } from './feature-catalog.js?v=2ee210c67e39-67df3282';
+import { ALL_FEATURE_IDS, PRESET_ROLES, DEFAULT_ROLE_ID, isFeatureId, FEATURE_BY_ID, EDIT_OF, EDIT_FOR } from './feature-catalog.js?v=2df2737af4d1-4e92faf3';
 import { resolve, combine, roleFeatures, overridesOf, bestRole, diffFromRole, menuNamesFor, sameSet, normEmail, featureForMenuItem,
-    PERM_SCHEMA, schemaOf, upgradeIds, adminDenyOf } from './perm.js?v=8ca976719afa-88f180a3';
+    PERM_SCHEMA, schemaOf, upgradeIds, adminDenyOf } from './perm.js?v=7441e494479c-88f180a3';
 
 const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 const grantable = (id) => isFeatureId(id) && FEATURE_BY_ID[id].grantable;

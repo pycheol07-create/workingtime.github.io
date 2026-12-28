@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=76cf5ad80345-e69396b4"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=ba3796c2af83-e69396b4"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -26,12 +26,12 @@
 //   'page' = 그 화면이 연다(registerLocalOpen — 데이터 관리) · 'host' = js/popup-host.js(채우기표·변경추천표·내 연차) · 그 밖 = 지금처럼 이동.
 //   봇·창 안·계산기는 늘 이동. 연 함수가 false 를 주거나 실패하면 이동한다.
 
-import { visibleMenuFor } from './menu-catalog.js?v=7397da7f9047-ef0ecc55';
+import { visibleMenuFor } from './menu-catalog.js?v=2486b551158d-ef0ecc55';
 import { PAGE_DEFAULTS, HOME_FILE, resolveMenuGroups, absUrl, pageFileOf, currentTitle, shellLinkTarget, buildDestinations, menuLabel,
-         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref, localOpenPlan, parseOpenHash } from './app-shell-data.js?v=2c7eabcd3c29-220faae5';
+         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref, localOpenPlan, parseOpenHash } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
 import { rank } from './hangul-search.js?v=081b2de73c15-baed8498';
-import { currentPerm, onPerm } from './feature-gate.js?v=4f55f1933494-cda21766';
-import { can, resolve } from './lib/perm.js?v=8ca976719afa-88f180a3';
+import { currentPerm, onPerm } from './feature-gate.js?v=4fdc7446f788-cda21766';
+import { can, resolve } from './lib/perm.js?v=7441e494479c-88f180a3';
 import { isAutomation, loadDismissed, addDismissed, pickPopup, findOpenModal, notiLink, notiLinkLabel, sortUnreadFirst } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 
 const BASE = new URL('../', import.meta.url).href;      // 앱 폴더(js/ 의 부모)
@@ -1125,7 +1125,7 @@ function start() {
                 if (!reg || typeof reg.fn !== 'function') return false;
                 return (await reg.fn(what)) !== false;
             }
-            const m = await import('./popup-host.js?v=2d03eca1b969-352e4c35');
+            const m = await import('./popup-host.js?v=fe7a0884b55d-352e4c35');
             return (await m.openHosted(what)) !== false;
         } catch (e) {
             console.warn('[app-shell] 바로 열지 못해 대시보드로 이동합니다:', what, e && e.message);

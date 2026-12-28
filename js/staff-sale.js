@@ -12,9 +12,9 @@ import {
     doc, getDoc, getDocFromServer, getDocsFromServer, collection, query, where, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, onPerm } from './feature-gate.js?v=4f55f1933494-cda21766';
+import { canFeature, currentPerm, onPerm } from './feature-gate.js?v=4fdc7446f788-cda21766';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=2c7eabcd3c29-220faae5';
+import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
 import { showConfirm, getActiveTeamMembers } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS, loadLoc, locOf, tsMs, fmtDateTime } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';

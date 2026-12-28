@@ -33,6 +33,7 @@ export const FEATURE_GROUPS = [
     { id: 'dash',       label: '대시보드' },
     { id: 'data',       label: '데이터 관리' },
     { id: 'returns',    label: '교환반품 스캔' },
+    { id: 'staffsale',  label: '직원출고 스캔' },
     { id: 'location',   label: '로케이션 관리' },
     { id: 'china',      label: '중국제작 부족수량 관리' },
     { id: 'scan',       label: '입고 스캐너' },
@@ -65,7 +66,7 @@ export const FEATURES = [
     // 직원출고(2026-12-24) — 직원이 산 자사 상품의 금액(원가 + 부가세 10%)·구매자(이름·부서)를 정리하는 화면(staff-sale.html). 보기·쓰기를 나누지 않는다.
     //   단가로 원가를 거꾸로 알 수 있어 읽기도 규칙이 막는다. 원가 자동 채움은 location.cost 도 있어야 한다(없으면 단가 직접 입력). 직원에게 저절로 주지 않는다(legacyAdminOnly)
     //   지난 기록 보기·고치기·삭제는 데이터 관리 '직원출고 이력'(data.staffSale)도 함께 있어야 한다(2026-12-28 — 입력 권한만으로는 데이터 관리에 아무 화면도 안 보인다)
-    F('dash.staffSale',  '직원출고 입력(금액으로 원가를 알 수 있음 · 지난 기록 보기·고치기는 데이터 관리의 직원출고 이력도 함께)', 'dash', 'func', 'staff-sale.html', { danger: 2, rule: 'yes', legacyAdminOnly: true }),
+    F('dash.staffSale',  '직원출고 스캔(입력·저장, 금액으로 원가를 알 수 있음 / 지난 기록 보기·고치기는 데이터 관리의 직원출고 이력도 함께)', 'staffsale', 'func', 'staff-sale.html', { danger: 2, rule: 'yes', legacyAdminOnly: true }),
     // 교환반품 불량 기록(2026-12-10) — 휴대폰 스캔 화면(퀵메뉴로 연다). 보기(목록·엑셀 받기)와 편집(스캔 기록·수량 고치기)을 나눈다.
     //   2026-12-14 입고·불량을 한 화면 return-scan.html(교환반품 스캔)로 합쳐 이름을 바꿨다 — id 는 그대로(역할에 준 권한·규칙이 그대로 이어지게).
     //   사유 목록 설정·줄 지우기는 관리자만(기능 id 없음). 새 기능이라 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
