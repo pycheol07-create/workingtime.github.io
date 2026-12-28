@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
     <link rel="stylesheet" href="css/page-nav.css?v=9fb487065e3b-f0507369">
-    <link rel="stylesheet" href="css/busy-banner.css?v=fd7151431201-955b1e1c">
+    <link rel="stylesheet" href="css/busy-banner.css?v=1c1632586735-d487f544">
     <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&display=swap" rel="stylesheet">
     <style>
         /* D안 디자인 토큰 (2026-10-13) — 색·모서리·간격은 여기 값을 쓴다 */
@@ -1050,8 +1050,8 @@
     </style>
 </head>
 <body onclick="closeAllPopups()" data-shell="location" data-loc-tab="locdash">
-    <!-- '갱신 중·업로드 중' 띠 — js/busy-banner.js 가 채운다(position:fixed, 문서 흐름 밖) -->
-    <div id="busy-banner" hidden></div>
+    <!-- '갱신 중·업로드 중' 띠 — js/busy-banner.js 가 채운다(상단바 가운데 빈자리, css/busy-banner.css). '저장된 자료 표시 중' 띠(js/location.js)도 여기 들어간다 -->
+    <div id="top-notice" class="top-notice"><div id="busy-banner" hidden></div></div>
     <div id="pre-assign-banner" class="pre-assign-banner">
         <span>선지정 모드: <span id="pre-assign-banner-text" class="banner-item"></span> 지정할 빈칸을 클릭하세요!</span>
         <button onclick="cancelPreAssignMode()">작업 취소</button>
@@ -1834,7 +1834,7 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script type="module" src="js/location.js?v=8b71d28cfada-77341e89"></script>
+    <script type="module" src="js/location.js?v=19bfce6cadbd-f62edcdb"></script>
     <!-- 권한 개편 5단계: location.js 가 만든 window.* 위험 함수를 바깥에서 감싼다(반드시 location.js 다음) -->
     <script type="module" src="js/location-guard.js?v=fa9bbe20716e-f5212d38"></script>
     <script type="module" src="js/locdash-layout.js?v=2db0a0ac651c-bc6313c6"></script>
@@ -1913,7 +1913,7 @@
             if (typeof window.paintIncomingBasis === 'function') window.paintIncomingBasis(sidebar.classList.contains('open'));
         }
     </script>
-    <script src="js/connection-banner.js?v=fb04e0b435ed-f6d55014"></script>
+    <script src="js/connection-banner.js?v=b644eb827999-01b18b22"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
     <script type="module" src="js/modal-drag.js?v=c3010af0cdbe-22d0d415"></script>
     <script type="module" src="js/page-gate.js?v=a93566b5c5ad-61542127" data-perm-page="location.view"></script>

@@ -22,7 +22,7 @@ import { friendlyFirebaseError } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { readHash, writeHash, onHashNav } from './hash-state.js?v=41d515385973-40fe10fb';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
-import { createUploadStatus } from './busy-banner.js?v=14bea228e9d8-b37af02e';
+import { createUploadStatus } from './busy-banner.js?v=93ad31093609-0c186f6d';
 
 const { db, auth } = initializeFirebase();
 // [2026-11-09] 신규 부족수량관리 단독 운영(live) 때 이 화면은 조회 전용 — 조회·필터·정렬·엑셀 받기만 된다(시험 때는 아무것도 바뀌지 않음).

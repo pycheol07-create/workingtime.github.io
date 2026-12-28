@@ -63,6 +63,7 @@ export function mountBusyBanner({ db, el, sources = [], extra = null, onState = 
         if (!text) { el.hidden = true; textEl.textContent = ''; hiddenKey = null; }
         else {
             textEl.textContent = text;
+            textEl.title = text;   // 상단바 안 한 줄이라 길면 … 로 줄어든다
             el.classList.toggle('busy-banner-done', !items.some(it => it.active && !it.mine));
             if (hiddenKey !== null && hiddenKey !== lastKey) hiddenKey = null;
             el.hidden = hiddenKey !== null;

@@ -18,7 +18,7 @@ import { getLocRecStore, peekLocRecStore } from './locrec-store.js?v=0ac2f74d0e2
 import { initRebuildBar } from './rebuild-bar.js?v=94b4ac437c7a-5c8233b1';
 import { mountRouteSlot } from './locrec-route-card.js?v=cef3e056e06b-3f4fe9bc';
 import { whenPerm, onPerm, canFeature } from './feature-gate.js?v=4fdc7446f788-cda21766';   // 권한 개편 5단계 — 카드는 권한이 확인된 뒤에만 시작
-import { mountBusyBanner, createUploadStatus } from './busy-banner.js?v=14bea228e9d8-b37af02e';
+import { mountBusyBanner, createUploadStatus } from './busy-banner.js?v=93ad31093609-0c186f6d';
 import { uploadBlockText } from './lib/busy-view.js?v=659be9925d1c-88862baa';
 import { uploadStockView, ezStockView, stockSrcOf, countAuto, autoBadge } from './lib/ez-stock-view.js?v=e00def1b1135-64e359e0';
 import { INCOMING_WAIT_MAX_MS, SHEET_REQ_DAILY_MAX, incomingReadAt, requestServerMs, judgeIncomingSnap, createRunGuard, guardedRun, once, waitTimeoutText } from './lib/incoming-wait.js?v=47c3cd807778-95e00b98';
@@ -317,17 +317,12 @@ function _renderCacheNote() {
         el = document.createElement('div');
         el.id = 'loc-cache-note';
         el.setAttribute('role', 'status');
-        el.style.cssText = `position:fixed; left:0; right:0; z-index:2147483579; pointer-events:none;
-            padding:4px 12px; text-align:center; box-sizing:border-box;
-            background:var(--c-warn-soft,#FBF3E2); color:var(--c-warn-text,#7A5410); border-bottom:1px solid var(--c-warn,#C9932E);
-            font:600 12px/1.5 var(--font-sans,'SUIT','Noto Sans KR','Malgun Gothic',sans-serif);`;
-        el.textContent = '저장된 자료 표시 중 — 서버 확인 전 (재고 올리기·수정은 확인된 뒤에 됩니다)';
-        document.body.prepend(el);
+        // 상단바 가운데 빈자리(css/busy-banner.css .top-notice) — 탭·단추를 가리지 않게 한 줄(2026-12-28). 자세한 말은 마우스를 올리면
+        el.className = 'top-notice-chip';
+        el.innerHTML = '<span class="busy-banner-text">저장된 자료 표시 중 · 서버 확인 전</span>';
+        el.title = '저장된 자료 표시 중 · 서버 확인 전 — 재고 올리기·수정은 서버 자료를 확인한 뒤에 됩니다';
+        (document.getElementById('top-notice') || document.body).prepend(el);
     }
-    const perm = document.getElementById('perm-gate-banner');
-    const err = document.getElementById('loc-sync-error');
-    const off = (perm ? perm.offsetHeight : 0) + (err ? err.offsetHeight : 0);
-    el.style.top = `calc(var(--as-h, 0px) + ${off}px)`;
 }
 /** 스냅샷을 받을 때 — 서버 확인 여부를 기록하고, 다시 그려야 하면 true(첫 스냅샷이거나 문서가 바뀜) */
 function takeSnapshot(key, snapshot) {

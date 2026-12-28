@@ -30,6 +30,7 @@
         if (!el) return;
         const offline = (typeof navigator !== 'undefined') && navigator.onLine === false;
         el.style.transform = offline ? 'translateY(0)' : 'translateY(100%)';
+        document.documentElement.style.setProperty('--net-h', offline ? `${el.offsetHeight}px` : '0px');   // 왼쪽 아래 알림(css/busy-banner.css)이 이 띠 위로 올라가게
     }
 
     window.addEventListener('online', update);

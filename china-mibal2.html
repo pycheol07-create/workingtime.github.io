@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/busy-banner.css?v=fd7151431201-955b1e1c">
+    <link rel="stylesheet" href="css/busy-banner.css?v=1c1632586735-d487f544">
     <style>
         /* 색·모서리는 css/d-theme.css 의 D안 토큰(--c-*)을 쓴다 */
         :root { --primary: var(--c-accent); --bg: var(--c-bg); --card: var(--c-surface); }
@@ -285,7 +285,7 @@
     </div>
 
     <div id="app-main" style="display:none;">
-    <div id="busy-banner" hidden></div><!-- '갱신 중' 띠 — js/busy-banner.js (position:fixed) -->
+    <div class="top-notice"><div id="busy-banner" hidden></div></div><!-- '갱신 중' 띠 — js/busy-banner.js (상단바 가운데 빈자리, css/busy-banner.css) -->
     <!-- 머리줄(2026-11-13 정리): 제목 · 수집 상태 칩(ⓘ 누르면 아래 자세히 펼침) · 오른쪽 [스캐너 열기] [지금 갱신] [관리 ▾] -->
     <div class="controls-header">
         <div class="header-left">
@@ -621,7 +621,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <!-- 로그인 게이트는 기존 china-stock-goods.html 과 같은 파일·같은 주소 -->
     <script type="module" src="js/china-stock-gate.js?v=cc8e3cb61e5e-d8aba0f9"></script>
-    <script type="module" src="js/china-mibal2.js?v=506f45c6308a-407e377c"></script>
+    <script type="module" src="js/china-mibal2.js?v=b0825916e14d-407e377c"></script>
     <script type="module" src="js/page-gate.js?v=a93566b5c5ad-61542127" data-perm-page="china.mibal2"></script>
     <script type="module" src="js/app-shell.js?v=ba3796c2af83-e69396b4"></script>
 </body>

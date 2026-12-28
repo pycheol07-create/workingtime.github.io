@@ -1,37 +1,49 @@
-/* === css/busy-banner.css — '갱신 중·업로드 중' 띠(js/busy-banner.js) ===
-   공통 상단바 바로 아래 가운데에 떠 있는 띠. 문서 흐름에 넣지 않는다(position:fixed) —
-   location.html .table-box 높이 계산(100vh - 헤더 - --as-h)을 흔들지 않게.
-   z-index 는 모달(10000)·입고 사이드바(9999)보다 낮게 — 작업창을 가리지 않는다. 로딩 덮개(999999)는 위로 덮는다.
+/* === css/busy-banner.css — '갱신 중·업로드 중' 띠(js/busy-banner.js)와 '저장된 자료 표시 중' 띠(js/location.js) ===
+   2026-12-28 사용자 요청(떠 있는 동안 탭·단추를 가림): 공통 상단바(js/app-shell.js) 가운데 빈자리에 한 줄로 넣는다 — 본문을 가리지 않는다.
+   왼쪽 390px(메뉴·홈·경로)·오른쪽 190px(찾기·알림)은 비워 둔다. 넘치는 글은 … 로 줄이고 마우스를 올리면 전부 보인다(title).
+   휴대폰(768px 이하)은 왼쪽 아래 작은 띠 — 오른쪽 아래 퀵메뉴 단추 자리(84px)는 비운다.
+   문서 흐름에 넣지 않는다(position:fixed) — location.html .table-box 높이 계산(100vh - 헤더 - --as-h)을 흔들지 않게.
+   z-index 는 상단바(40) 바로 위 — 모달·입고 사이드바·로딩 덮개는 위로 덮는다.
    토큰은 각 페이지 :root(location.html·css/d-theme.css)를 쓰고, 없을 때를 위해 기본값을 붙인다. */
-.busy-banner {
+.top-notice {
     position: fixed;
-    top: calc(var(--as-h, 0px) + 6px);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 9000;
+    top: var(--as-top, 0px);
+    left: 390px;
+    right: 190px;
+    height: var(--as-bar, 40px);
+    z-index: 41;
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    gap: 6px;
+    pointer-events: none;
+}
+.busy-banner, .top-notice-chip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     box-sizing: border-box;
-    max-width: min(94vw, 760px);
-    padding: 6px 6px 6px 14px;
+    min-width: 0;
+    min-height: 28px;
+    padding: 0 12px;
     border-radius: 999px;
     background: var(--c-warn-soft, #F4EADB);
     color: var(--c-warn-text, #8A5E28);
     border: 1px solid var(--c-warn, #D2A266);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
-    font: 600 13px/1.45 var(--font-sans, 'SUIT', 'Noto Sans KR', 'Malgun Gothic', sans-serif);
+    font: 600 12.5px/1.4 var(--font-sans, 'SUIT', 'Noto Sans KR', 'Malgun Gothic', sans-serif);
+    pointer-events: auto;
 }
+.busy-banner { padding: 0 2px 0 12px; }
 .busy-banner[hidden] { display: none !important; }
 .busy-banner.busy-banner-done {
     background: var(--c-ok-soft, #E3F1EA);
     color: var(--c-ok-text, #2E6B4E);
     border-color: var(--c-ok, #5BA57F);
 }
-.busy-banner-text { min-width: 0; overflow-wrap: anywhere; }
+.busy-banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .busy-banner-x {
     flex: none;
-    width: 24px; height: 24px;
+    width: 22px; height: 22px;
     border: 0; border-radius: 50%;
     background: transparent;
     color: inherit;
@@ -42,11 +54,30 @@
 .busy-banner-x:hover, .busy-banner-x:focus-visible { opacity: 1; background: rgba(0, 0, 0, .08); }
 .busy-banner-x:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 
-@media (max-width: 767px) {
-    .busy-banner { border-radius: 12px; font-size: 12px; padding: 5px 4px 5px 10px; width: calc(100vw - 16px); }
+.top-notice-chip { flex: none; }   /* 짧은 글 — 두 띠가 같이 떠도 줄이지 않는다(긴 '갱신 중' 띠가 줄어든다) */
+
+/* 태블릿·확대한 PC — 상단바 빈자리를 더 넓게 쓴다(경로 끝 약 320px, 오른쪽은 찾기·알림 단추만) */
+@media (max-width: 1023px) {
+    .top-notice { left: 345px; right: 92px; }
+    .busy-banner, .top-notice-chip { font-size: 12px; padding-left: 10px; }
+}
+/* 휴대폰 — 상단바가 좁아 왼쪽 아래. 페이지가 스크롤되므로 두 줄까지 펼쳐 전부 보인다.
+   --net-h = 화면 맨 아래 오프라인 띠 높이(js/connection-banner.js) — 그 위로 올린다 */
+@media (max-width: 768px) {
+    .top-notice { top: auto; bottom: calc(12px + var(--net-h, 0px) + env(safe-area-inset-bottom, 0px)); left: calc(var(--as-l, 0px) + 10px); right: 84px; height: auto;
+        flex-direction: column; align-items: flex-start; }
+    .busy-banner, .top-notice-chip { max-width: 100%; padding-top: 3px; padding-bottom: 3px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); }
+    .busy-banner-text { white-space: normal; overflow-wrap: anywhere; }
+    .top-notice-chip { pointer-events: none; }
+    .busy-banner-x { width: 28px; height: 28px; }
+}
+/* 손가락으로 쓰는 태블릿 — 마우스를 올릴 수 없으니 상단바 안에서 두 줄까지 */
+@media (min-width: 769px) and (pointer: coarse) {
+    .busy-banner .busy-banner-text { white-space: normal; font-size: 11.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .busy-banner { max-height: 36px; border-radius: 12px; }
 }
 
 /* 다크 — html.dark 를 쓰는 페이지에서 */
-html.dark .busy-banner { background: #3A3122; color: #F0D7A8; border-color: #7A6236; box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
+html.dark .busy-banner, html.dark .top-notice-chip { background: #3A3122; color: #F0D7A8; border-color: #7A6236; }
 html.dark .busy-banner.busy-banner-done { background: #1F3329; color: #A8DCC0; border-color: #3C6B52; }
 html.dark .busy-banner-x:hover, html.dark .busy-banner-x:focus-visible { background: rgba(255, 255, 255, .1); }

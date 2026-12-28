@@ -42,7 +42,7 @@ import {
 } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
-import { mountBusyBanner } from './busy-banner.js?v=14bea228e9d8-b37af02e';
+import { mountBusyBanner } from './busy-banner.js?v=93ad31093609-0c186f6d';
 import { latestDoneView, collectorQuiet } from './lib/busy-view.js?v=659be9925d1c-88862baa';
 import { friendlyFirebaseError, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { diffOf } from './lib/inbound-diff.js?v=6028b21f8c15-bb911da2';
