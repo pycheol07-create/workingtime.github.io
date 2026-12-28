@@ -55,6 +55,13 @@ export function unitOf(cost) {
     return u <= UNIT_MAX ? u : null;
 }
 
+/** 단가 → 그때의 원가(unitOf 의 역 — 단가마다 원가는 하나뿐이다). 원가로 나올 수 없는 단가면 null */
+export function costFromUnit(u) {
+    if (!Number.isInteger(u) || u <= 0) return null;
+    const c = Math.round(u * 10 / 11);
+    return [c, c - 1, c + 1].find(x => unitOf(x) === u) || null;
+}
+
 /** 칸에 친 숫자 → 정수. 쉼표만 받고 다른 글자가 섞이면 null(스캐너로 찍힌 S123456 이 123456 원이 되지 않게) */
 export function numIn(text, max) {
     const t = clean(text).replace(/,/g, '');
@@ -144,6 +151,8 @@ export function peopleOf(rows, members) {
     [...new Set((members || []).map(clean).filter(Boolean))].forEach(n => { if (!had.has(n)) out.set(buyerKey(n, APP_DEPT), { name: n, dept: APP_DEPT, past: false }); });
     return [...out.values()];
 }
+/** 최근 구매자(지난 기록에 있는 이름+부서, 최근 것 먼저) — 칸 아래에 늘 보이는 단추 */
+export const recentBuyers = (people, max = 12) => (people || []).filter(p => p.past).slice(0, max);
 /** 친 글자로 거르기 — 이름이 그 글자로 시작하는 사람 먼저 */
 export function findPeople(people, q, max = 8) {
     const t = clean(q).toLowerCase();
@@ -191,6 +200,14 @@ export function sheetsOf(rows) {
     ];
 }
 
+/** 이지어드민 재고 업로드용 한 장(2026-12-28 사용자 지정 머리글) — 재고 처리 '안 함' 기록만(두 번 올려 재고가 두 번 빠지지 않게). 재고메모 = '부서 이름' */
+export function ezUploadOf(rows) {
+    const todo = [...sortRows(rows)].reverse().filter(r => !r.ezDone);
+    const lines = todo.flatMap(r => r.items.map(l => [l.c, l.q, `${r.dept} ${r.name}`]));
+    return { aoa: [['상품코드', '수량', '재고메모'], ...lines], n: todo.length, lines: lines.length, skipped: (rows || []).length - todo.length };
+}
+export const ezFileName = (from, to) => `직원출고_이지어드민업로드_${from}_${to}.xls`;
+
 // ───────── 데이터 관리 '직원출고 이력' ─────────
 export const PERIODS = Object.freeze([{ k: 'month', label: '이번 달' }, { k: 'last', label: '지난달' }, { k: 'm3', label: '최근 3개월' }, { k: 'm12', label: '최근 12개월' }, { k: 'custom', label: '직접 고르기' }]);
 export const DEFAULT_PERIOD = 'm3';
@@ -203,13 +220,14 @@ export function periodOf(k, today) {
     return back === undefined ? null : { from: first(back), to: today };
 }
 export const HIST_COLS = Object.freeze([{ k: 'date', label: '날짜' }, { k: 'dept', label: '부서' }, { k: 'name', label: '이름' }, { k: 'c', label: '상품코드' }, { k: 'n', label: '상품명' }, { k: 'o', label: '옵션' },
-    { k: 'q', label: '수량', num: true }, { k: 'u', label: '단가', num: true }, { k: 'amt', label: '금액', num: true }, { k: 'how', label: '단가 구분' }, { k: 'ez', label: '재고 처리' }].map(Object.freeze));
+    { k: 'q', label: '수량', num: true }, { k: 'cost', label: '원가', num: true }, { k: 'u', label: '부가세 포함가', num: true }, { k: 'amt', label: '금액', num: true }, { k: 'how', label: '단가 구분' }, { k: 'ez', label: '재고 처리' }].map(Object.freeze));
 /** 기록 → 상품 줄(최근 것부터). r = 원래 기록 */
 export const saleLines = (rows) => sortRows(rows).flatMap(r => r.items.map(l => ({ r, l })));
 export function saleCell({ r, l }, k) {
     switch (k) {
         case 'date': case 'dept': case 'name': return r[k];
         case 'n': return l.n || '상품 DB에 없는 코드';
+        case 'cost': return l.m ? '' : costFromUnit(l.u) ?? '';   // 저장할 때의 원가. 단가를 직접 넣은 줄은 원가를 모른다(빈칸)
         case 'amt': return lineAmount(l);
         case 'how': return l.m ? '직접 입력' : '자동';
         case 'ez': return r.ezDone ? '처리함' : '안 함';

@@ -29,8 +29,8 @@ import { cameraSession, LOST_TEXT as CAM_LOST_TEXT } from './lib/camera-session.
 import { makeSeen } from './lib/waybill-scan.js?v=c0936d48853e-5a3d2193';
 import {
     COL, FEATURE, VIEW_FEATURE, QTY_MAX, UNIT_MAX, LINES_MAX, clean, splitCode, codeInNumber, isBad, won, isDate, unitOf, numIn, addLine, fillUnits, lineAmount, totals, checkSale, bodyOf, sameBody,
-    rowOf, peopleOf, findPeople, otherDepts, deptChoices
-} from './lib/staff-sale.js?v=f13975379d6e-7420f3ee';
+    rowOf, peopleOf, findPeople, recentBuyers, otherDepts, deptChoices
+} from './lib/staff-sale.js?v=b07f9eb6e33c-2edc3e85';
 
 const { db, auth } = initializeFirebase();
 const CONFIG_REF = doc(db, 'artifacts', 'team-work-logger-v2', 'config', 'mainConfig');
@@ -85,7 +85,8 @@ function focusFind() {
 const focusName = () => { if (!isTouch()) $('ss-name').focus(); window.scrollTo(0, 0); };
 
 // ───────── 입력 ─────────
-const formNow = () => ({ date: $('ss-date').value, name: $('ss-name').value, dept: $('ss-dept').value, items: cur.items, ezDone: $('ss-ez').checked });
+// 재고 처리 표시(ezDone)는 데이터 관리 '직원출고 이력'에서만 바꾼다(2026-12-28) — 새 기록은 '안 함', 고칠 때는 있던 표시 그대로
+const formNow = () => ({ date: $('ss-date').value, name: $('ss-name').value, dept: $('ss-dept').value, items: cur.items, ezDone: !!(cur.editing && cur.editing.body.ezDone) });
 /** 날이 바뀌었으면 '오늘' 로 넣어 둔 칸만 새 날짜로(사람이 고른 다른 날짜는 그대로) */
 function rollDay() {
     const t = kstDate();
@@ -108,7 +109,6 @@ function resetForm({ keepDate = false } = {}) {
     autoDept = '';
     $('ss-name').value = '';
     $('ss-dept').value = '';
-    $('ss-ez').checked = false;
     if (!keepDate || !isDate($('ss-date').value)) $('ss-date').value = kstDate();
     clearFind();
     renderHeld();
@@ -122,7 +122,8 @@ const renderDateNote = () => { const d = $('ss-date').value; $('ss-date-note').h
 const saveLabel = () => (cur.editing ? '고친 내용 저장' : '완료');
 function renderEditing() {
     $('ss-editing').hidden = !cur.editing;
-    if (cur.editing) $('ss-editing-text').textContent = '지난 기록을 고치는 중입니다. 이미 넣은 상품의 단가는 저장했던 값 그대로입니다.';
+    if (cur.editing) $('ss-editing-text').textContent = '지난 기록을 고치는 중입니다. 이미 넣은 상품의 단가는 저장했던 값 그대로입니다.'
+        + (cur.editing.body.ezDone ? ' 재고 처리함으로 표시된 기록이라, 수량을 바꾸면 이지어드민 재고도 직접 맞춰야 합니다.' : '');
     $('ss-save').textContent = saveLabel();
     $('ss-save-note').hidden = !!cur.editing;
     $('ss-clear').hidden = !!cur.editing;
@@ -130,11 +131,21 @@ function renderEditing() {
     if (last) $('ss-done-text').textContent = last.text;
 }
 
+/** 최근 구매자 단추 — 한 번 저장한 이름+부서. 이름이 비어 있고 부서를 고르는 중이 아닐 때만. 기기에 저장하지 않고 지난 기록에서 뽑는다 */
+function renderRecent() {
+    const box = $('ss-recent');
+    const list = recentOn() ? recentBuyers(people()) : [];
+    box.hidden = !list.length;
+    box.innerHTML = list.length ? `<span class="ss-recent-h">최근 구매자</span>${list.map(personBtn).join('')}` : '';
+}
+const recentOn = () => !clean($('ss-name').value) && !cur.editing && $('ss-depts').hidden;
+const personBtn = (p) => `<button type="button" class="ss-person" data-name="${esc(p.name)}" data-dept="${esc(p.dept)}">${esc(p.name)} <small>${esc(p.dept)}</small></button>`;
 function renderPeople(show) {
     const box = $('ss-people');
-    const list = show ? findPeople(people(), $('ss-name').value) : [];
+    // 이름이 비어 있으면 지난 구매자는 위 '최근 구매자'에 있으니 아직 산 적 없는 직원만(같은 사람이 두 번 나오지 않게)
+    const list = show ? findPeople(clean($('ss-name').value) || cur.editing ? people() : people().filter(p => !p.past), $('ss-name').value) : [];
     box.hidden = !list.length;
-    box.innerHTML = list.map(p => `<button type="button" class="ss-person" data-name="${esc(p.name)}" data-dept="${esc(p.dept)}">${esc(p.name)} <small>${esc(p.dept)}</small></button>`).join('');
+    box.innerHTML = list.map(personBtn).join('');
     showDepts(false);
 }
 /** 부서 단추 — 부서 칸에 커서가 있는 동안 */
@@ -142,6 +153,7 @@ function showDepts(on) {
     const box = $('ss-depts');
     box.hidden = !on;
     if (on) { $('ss-people').hidden = true; box.innerHTML = deptChoices(people()).map(d => `<button type="button" class="ss-person" data-dept="${esc(d)}">${esc(d)}</button>`).join(''); }
+    renderRecent();
 }
 function pickPerson(name, dept) {
     $('ss-name').value = name;
@@ -363,6 +375,7 @@ function renderBasis() {
 async function loadPast(from, to) {
     const snap = await withTimeout(getDocsFromServer(query(collection(db, COL), where('date', '>=', from), where('date', '<=', to))), TIMEOUT_MS, '기록 읽기');
     snap.forEach(d => { const r = rowOf(d.id, d.data()); if (r && !r.deleted && !rowsById.has(r.id)) rowsById.set(r.id, r); });   // 그 사이 저장한 건이 더 새것이다
+    renderRecent();
 }
 
 // ───────── 저장 ─────────
@@ -468,8 +481,8 @@ async function startEdit(id, back = false) {
     $('ss-name').value = r.name;
     $('ss-dept').value = r.dept;
     $('ss-date').value = r.date;
-    $('ss-ez').checked = r.ezDone;
     renderDateNote();
+    renderPeople(false);   // resetForm 이 띄운 최근 구매자를 거둔다 — 고치는 중에 잘못 누르면 산 사람이 바뀐다
     say('ss-save-msg', '');
     renderEditing();
     renderLines();
@@ -593,7 +606,7 @@ function wire() {
         else if (!hit.length) dept.focus();      // 처음 사는 사람 — 부서를 적는다. 동명이인이면 고르게 둔다
     }));
     dept.addEventListener('keydown', enterText(dept, focusFind));
-    $('ss-people').addEventListener('click', (e) => { const b = e.target.closest('.ss-person'); if (b) pickPerson(b.dataset.name, b.dataset.dept); });
+    for (const id of ['ss-people', 'ss-recent']) $(id).addEventListener('click', (e) => { const b = e.target.closest('.ss-person'); if (b) pickPerson(b.dataset.name, b.dataset.dept); });
     $('ss-find').addEventListener('focus', () => renderPeople(false));
     $('ss-find').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onFind(); } });
     $('ss-find-btn').addEventListener('click', () => { onFind(); focusFind(); });

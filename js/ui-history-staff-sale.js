@@ -14,12 +14,14 @@ import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
+import { writeXls } from './lib/xls-limits.js?v=64b8f5a113a9-e512cb8a';
 import { COL, FEATURE, VIEW_FEATURE, HIST_COLS, PERIODS, DEFAULT_PERIOD, periodOf, isDate, won, rowOf, saleLines, saleCell, matchLine, pickValues, tableRows,
-    rowsFromLines, byDept, byBuyer, byMonth, sheetsOf, fileName } from './lib/staff-sale.js?v=f13975379d6e-7420f3ee';
+    rowsFromLines, byDept, byBuyer, byMonth, sheetsOf, fileName, ezUploadOf, ezFileName } from './lib/staff-sale.js?v=b07f9eb6e33c-2edc3e85';
 
 const LIST_MAX = 500;
 const canEdit = () => histCan(FEATURE);
 const canView = () => histCan(VIEW_FEATURE);
+const cols = () => (histCan('location.cost') ? HIST_COLS : HIST_COLS.filter(c => c.k !== 'cost'));   // 원가 열은 원가·공급가 보기 권한이 있을 때만
 const uidNow = () => (State.auth && State.auth.currentUser && State.auth.currentUser.uid) || '';
 const code = (e) => (e && (e.code || e.name)) || 'unknown';
 
@@ -53,9 +55,10 @@ function toolbar(p) {
             <input id="rss-to" type="date" value="${esc(p.to)}" max="${esc(today)}" class="${FIELD}" aria-label="끝일"></span>
         <button id="rss-refresh" type="button" ${off} class="${BTN}">새로고침</button>
         <button id="rss-excel" type="button" ${loading || !cache ? 'disabled' : ''} class="${BTN}">엑셀 받기</button>
+        ${canEdit() ? `<button id="rss-ezfile" type="button" ${loading || !cache ? 'disabled' : ''} class="${BTN}" title="상품코드 · 수량 · 재고메모(부서 이름). 재고 처리 안 함 기록만 들어갑니다">이지어드민 업로드용 받기</button>` : ''}
         ${canEdit() ? `<button id="rss-input" type="button" class="${BTN}">직원출고 입력</button>` : ''}
         <span class="text-xs text-gray-500">기준: ${esc(p.from)} ~ ${esc(p.to)}</span></div>
-        <div class="text-xs text-gray-500">단가는 원가에 부가세 10%를 더한 금액입니다. 엑셀에 직원 이름과 금액이 있으니 회사 밖으로 보내지 마세요.</div>`;
+        <div class="text-xs text-gray-500">부가세 포함가는 원가에 부가세 10%를 더한 금액입니다.${canEdit() ? ' 이지어드민 업로드용에는 재고 처리 「안 함」 기록만 들어가니, 올린 뒤 「처리함」으로 바꿔 주세요.' : ''} 엑셀에 직원 이름과 금액이 있으니 회사 밖으로 보내지 마세요.</div>`;
 }
 const sumTable = (title, head, rows) => `<div class="bg-white border border-gray-200 rounded-lg overflow-hidden"><h4 class="text-sm font-bold text-gray-700 px-3 py-2">${title}</h4>
     <div class="overflow-auto max-h-72"><table class="min-w-full"><thead class="bg-gray-50"><tr>${head.map(h => `<th class="${TH} text-left">${h}</th>`).join('')}${['건수', '수량', '금액'].map(h => `<th class="${TH} text-right">${h}</th>`).join('')}</tr></thead>
@@ -68,9 +71,12 @@ function headTh(c) {
         <button type="button" data-rss-sort="${c.k}" class="inline-flex items-center gap-1 font-bold hover:text-blue-600 ${on ? 'text-blue-600' : ''}" title="눌러서 정렬 (오름차순 → 내림차순 → 해제)">${esc(c.label)} <span class="text-[11px] ${on ? '' : 'text-gray-300'}">${on ? (sort.dir === 1 ? '▲' : '▼') : '↕'}</span></button>
         <button type="button" data-tf-filter="${c.k}" data-rss-filter="${c.k}" class="px-1 rounded text-[11px] ${fOn ? 'text-blue-600 bg-blue-50' : 'text-gray-300 hover:text-gray-500 hover:bg-gray-200'}" title="${esc(c.label)} 필터" aria-label="${esc(c.label)} 필터">▼${fOn ? `<span class="ml-0.5 font-bold">${filterCount(filters[c.k])}</span>` : ''}</button></span></th>`;
 }
-const filterOn = () => HIST_COLS.some(c => filterOnCol(filters, c.k));
+const filterOn = () => cols().some(c => filterOnCol(filters, c.k));
 const narrowed = () => !!search.trim() || filterOn();
-const shownLines = () => (cache ? tableRows(cache.lines, { filters, sort }).filter(x => matchLine(x, search)) : []);
+function shownLines() {
+    if (!histCan('location.cost')) { delete filters.cost; if (sort && sort.k === 'cost') sort = null; }   // 원가 권한이 없어지면 안 보이는 원가 필터·정렬도 푼다
+    return cache ? tableRows(cache.lines, { filters, sort }).filter(x => matchLine(x, search)) : [];
+}
 
 const SMALL = 'text-xs bg-white border font-bold px-2 rounded min-h-[36px] disabled:opacity-40';
 const busy = new Set();        // 바꾸는 중인 기록 id
@@ -81,7 +87,7 @@ const manage = (r) => `<button type="button" data-rss-edit="${esc(r.id)}" ${off(
 function renderBody() {
     const el = (id) => document.getElementById(id);
     if (!cache || !el('rss-list')) return;
-    const edit = canEdit(), list = shownLines(), rows = rowsFromLines(list);
+    const show = cols(), edit = canEdit(), list = shownLines(), rows = rowsFromLines(list);
     const sum = (k) => rows.reduce((s, r) => s + r[k], 0), todo = rows.filter(r => !r.ezDone).length;
     el('rss-cards').innerHTML = card('건수', `${won(rows.length)}건`) + card('수량', `${won(sum('qty'))}개`) + card('금액', `${won(sum('total'))}원`)
         + card('재고 처리 안 함', `${won(todo)}건`, todo ? 'text-amber-700' : 'text-gray-800');
@@ -90,10 +96,10 @@ function renderBody() {
     el('rss-count').textContent = `${won(rows.length)}건 · ${won(list.length)}줄`;
     el('rss-fclear').hidden = !(filterOn() || sort);
     el('rss-fnote').hidden = !narrowed();
-    el('rss-list').innerHTML = `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full"><thead class="bg-gray-50"><tr>${HIST_COLS.map(headTh).join('')}${edit ? `<th class="${TH} text-left">관리</th>` : ''}</tr></thead>
-        <tbody>${list.slice(0, LIST_MAX).map(x => `<tr class="border-t border-gray-100">${HIST_COLS.map(c => (c.num ? td(won(saleCell(x, c.k)), NUM + (c.k === 'amt' ? ' font-bold' : ''))
+    el('rss-list').innerHTML = `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full"><thead class="bg-gray-50"><tr>${show.map(headTh).join('')}${edit ? `<th class="${TH} text-left">관리</th>` : ''}</tr></thead>
+        <tbody>${list.slice(0, LIST_MAX).map(x => `<tr class="border-t border-gray-100">${show.map(c => (c.num ? td(won(saleCell(x, c.k)) || '-', NUM + (c.k === 'amt' ? ' font-bold' : ''))
             : c.k === 'ez' && edit ? td(ezBtn(x.r)) : td(esc(saleCell(x, c.k)), c.k === 'n' ? 'max-w-[18rem] truncate' : ''))).join('')}${edit ? td(manage(x.r)) : ''}</tr>`).join('')
-        || `<tr><td colspan="${HIST_COLS.length + (edit ? 1 : 0)}" class="text-center text-gray-400 py-6 text-sm">${narrowed() ? '찾는 기록이 없습니다.' : '이 기간에 직원출고 기록이 없습니다.'}</td></tr>`}</tbody></table></div>`
+        || `<tr><td colspan="${show.length + (edit ? 1 : 0)}" class="text-center text-gray-400 py-6 text-sm">${narrowed() ? '찾는 기록이 없습니다.' : '이 기간에 직원출고 기록이 없습니다.'}</td></tr>`}</tbody></table></div>`
         + (list.length > LIST_MAX ? `<div class="text-xs text-gray-500 mt-1">앞 ${won(LIST_MAX)}줄만 보입니다(전체 ${won(list.length)}줄은 엑셀로 받으세요).</div>` : '');
 }
 function draw(container) {
@@ -190,6 +196,23 @@ function excel() {
         showToast(`${narrowed() ? '거른 기록 ' : ''}${won(rows.length)}건을 엑셀로 받았습니다.`);
     } catch (e) { console.error('[직원출고 이력] 엑셀 실패:', code(e)); showToast('엑셀을 만들지 못했습니다. 다시 눌러 주세요.', true); }
 }
+/** 이지어드민 재고 업로드용(.xls) — 화면에 걸린 기록 가운데 재고 처리 '안 함'만(처리함 단추가 있는 담당자만).
+ *  받기 전에 다시 읽는다 — 다른 사람이 이미 올리고 처리함으로 바꾼 기록이 또 들어가지 않게.
+ *  상품으로 거른 상태여도 기록은 통째로 넣는다 — 처리함 표시가 기록 단위라, 일부만 올리면 나머지가 영영 빠진다 */
+async function ezFile(container) {
+    if (!canEdit() || loading) return;
+    await renderStaffSaleHistory(container, { force: true });
+    const p = period();
+    if (!cache || cache.key !== keyOf(p)) return;   // 못 읽음 — 화면에 안내가 나와 있다
+    const f = ezUploadOf([...new Set(shownLines().map(x => x.r))]);
+    if (!f.n) { showToast(f.skipped ? '모두 재고 처리함으로 표시된 기록이라 올릴 것이 없습니다.' : '받을 기록이 없습니다.', true); return; }
+    if (typeof XLSX === 'undefined') { showToast('엑셀 도구를 아직 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
+    try {
+        const bad = writeXls(XLSX, [{ name: 'Sheet1', aoa: f.aoa }], ezFileName(p.from, p.to));
+        if (bad) { showToast(bad, true); return; }
+        showToast(`${narrowed() ? '거른 기록 ' : ''}${won(f.n)}건(${won(f.lines)}줄)을 받았습니다.${f.skipped ? ` 이미 처리한 ${won(f.skipped)}건은 뺐습니다.` : ''} 이지어드민에 올린 뒤 재고 처리를 「처리함」으로 바꿔 주세요.`);
+    } catch (e) { console.error('[직원출고 이력] 업로드용 파일 실패:', code(e)); showToast('파일을 만들지 못했습니다. 다시 눌러 주세요.', true); }
+}
 function wire(container) {
     if (wired === container) return;
     wired = container;
@@ -234,5 +257,6 @@ function wire(container) {
         else if (at('#rss-fclear')) { filters = {}; sort = null; closeFloatingFilter(); renderBody(); }
         else if (at('#rss-refresh')) renderStaffSaleHistory(container, { force: true });
         else if (at('#rss-excel')) excel();
+        else if (at('#rss-ezfile')) ezFile(container);
     });
 }

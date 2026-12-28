@@ -7,8 +7,8 @@ import { getWeekOfYear } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=b9f05e6cde3f-6bc28a33';
 import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=2c3fdf3c78ae-8f8b0e13';
 import * as UILeave from './ui-history-leave.js?v=d602148e3074-adf4ec81';
-import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=08da2d347b10-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=08da2d347b10-81b2dbb2';
+import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=7cf53234ae0d-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=7cf53234ae0d-81b2dbb2';
 import { confirmDiscardManagementEdits } from './ui-history-management.js?v=7d572ace732d-0bea53a2';
 import { historyLoadFailed } from './history-data-manager.js?v=b9f05e6cde3f-a2851752';
 import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=c72fb8de720a-48781cde';
@@ -18,7 +18,7 @@ import { saveView } from './view-state.js?v=8331254f97b8-0da8b754';
 import { setShellSub } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
-import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=08da2d347b10-8a474c51';
+import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=7cf53234ae0d-8a474c51';
 
 // 좌측 트리 단위(globalGranularity) → 각 로우데이터 서브탭의 뷰 이름 매핑
 const SUBTAB_VIEW = {
@@ -84,7 +84,7 @@ const loadTreelessSubTab = (subTabName) => {
     }
     else if (subTabName === 'staffsale') {   // 직원출고 이력(2026-12-24)
         const panel = document.getElementById(SUB_PANELS.staffsale);
-        import('./ui-history-staff-sale.js?v=73718e8dd5c5-84e74751').then(m => { clearPanelLoadError(panel); m.renderStaffSaleHistory(document.getElementById('staff-sale-history-view-container')); })
+        import('./ui-history-staff-sale.js?v=84e163e7b2d0-098e8861').then(m => { clearPanelLoadError(panel); m.renderStaffSaleHistory(document.getElementById('staff-sale-history-view-container')); })
             .catch(err => { console.error('staff-sale module load failed:', err && err.message); showPanelLoadError(panel); });
     }
     else if (subTabName === 'leave') UILeave.initLeaveManagement();
