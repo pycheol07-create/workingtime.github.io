@@ -6,11 +6,11 @@ import { showToast, getTodayDateString, escapeHtml, friendlyFirebaseError, showC
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { milestoneTaskFilter, milestoneTaskMatch, milestoneView } from './lib/milestone-tasks.js?v=f6cd161422ca-434e8f58';
-import { histCan, histEditOk } from './history-perm.js?v=22b382b398db-de6b3da0';
+import { histCan, histEditOk } from './history-perm.js?v=e195ba67941c-de6b3da0';
 
-// 🔒 마일스톤 추가·수정·삭제 = 보고서(data.reports) + 이력 기록 수정(data.editRecords) 둘 다(사용자 결정 D4, 2026-12-01)
-const canEditMs = () => histCan('data.reports') && histCan('data.editRecords');
-const msEditOk = () => histEditOk('data.reports') && histEditOk('data.editRecords');
+// 🔒 마일스톤 추가·수정·삭제 = 운영 마일스톤(data.milestones — 2026-12-28 보고서에서 나눔) + 이력 기록 수정(data.editRecords) 둘 다(사용자 결정 D4, 2026-12-01)
+const canEditMs = () => histCan('data.milestones') && histCan('data.editRecords');
+const msEditOk = () => histEditOk('data.milestones') && histEditOk('data.editRecords');
 import {
     doc, collection, getDocs, setDoc, deleteDoc, onSnapshot, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -762,6 +762,7 @@ export async function renderMilestonesInsightWidget(containerEl) {
     const recentMilestones = _milestones.slice(0, 6);
     const summaries = recentMilestones.map(m => computeMilestoneSummary(m, 14));
 
+    const canOpen = histCan('data.milestones');   // 마일스톤 화면 권한이 없으면 요약만(2026-12-28)
     const cardHtml = summaries.map(s => {
         const m = s.milestone;
         const typeInfo = TYPE_LABELS[m.type] || TYPE_LABELS.memo;
@@ -783,7 +784,7 @@ export async function renderMilestonesInsightWidget(containerEl) {
         const qtyChip = s.hasEnoughData ? makeChangeChip('처리량/일', s.before.avgQtyPerDay, s.after.avgQtyPerDay, 0, true) : '';
 
         return `
-            <div class="border border-gray-200 dark:border-gray-700 rounded-xl p-3 bg-gray-50 dark:bg-gray-800/60 hover:bg-blue-50 dark:hover:bg-blue-900/20 cursor-pointer transition" data-milestone-id="${escapeHtml(m.id)}">
+            <div class="border border-gray-200 dark:border-gray-700 rounded-xl p-3 bg-gray-50 dark:bg-gray-800/60 ${canOpen ? 'hover:bg-blue-50 dark:hover:bg-blue-900/20 cursor-pointer' : ''} transition" data-milestone-id="${escapeHtml(m.id)}">
                 <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="inline-block ${escapeHtml(typeInfo.color)} border text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap">${escapeHtml(typeInfo.label)}</span>
@@ -804,12 +805,13 @@ export async function renderMilestonesInsightWidget(containerEl) {
                     <h3 class="text-sm font-bold text-gray-700 dark:text-gray-200 flex items-center gap-1.5">마일스톤별 효과 요약</h3>
                     <p class="text-[11px] text-gray-500 dark:text-gray-400">최근 6건 · 14일 전/후 평균 비교</p>
                 </div>
-                <button id="goto-milestones-tab-btn" class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline">전체 보기 →</button>
+                ${canOpen ? '<button id="goto-milestones-tab-btn" class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline">전체 보기 →</button>' : ''}
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">${cardHtml}</div>
         </div>
     `;
 
+    if (!canOpen) return;
     // 카드 클릭 → 마일스톤 탭으로 이동 + 비교 모달 자동 열기
     containerEl.querySelectorAll('[data-milestone-id]').forEach(el => {
         el.addEventListener('click', () => {

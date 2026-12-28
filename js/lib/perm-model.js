@@ -4,9 +4,9 @@
 //     모델이 없으면 저장을 막고(admin.js), 모델이 있으면 저장 전에 '손대지 않은 사람의 기능 집합이 그대로인지' 검사한다.
 // ※ 순수 모듈(DOM 없음). 이메일 키는 소문자. 테스트: tests/perm.test.js
 
-import { ALL_FEATURE_IDS, PRESET_ROLES, DEFAULT_ROLE_ID, isFeatureId, FEATURE_BY_ID, EDIT_OF, EDIT_FOR } from './feature-catalog.js?v=199071ddc1b7-6ac2ce91';
+import { ALL_FEATURE_IDS, PRESET_ROLES, DEFAULT_ROLE_ID, isFeatureId, FEATURE_BY_ID, EDIT_OF, EDIT_FOR } from './feature-catalog.js?v=2ee210c67e39-67df3282';
 import { resolve, combine, roleFeatures, overridesOf, bestRole, diffFromRole, menuNamesFor, sameSet, normEmail, featureForMenuItem,
-    PERM_SCHEMA, schemaOf, upgradeIds, adminDenyOf } from './perm.js?v=394805d3f0f2-7ac181cd';
+    PERM_SCHEMA, schemaOf, upgradeIds, adminDenyOf } from './perm.js?v=8ca976719afa-88f180a3';
 
 const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 const grantable = (id) => isFeatureId(id) && FEATURE_BY_ID[id].grantable;
@@ -44,10 +44,10 @@ const pairOn = (set, id, on) => {
  *  옛 형식만 있는 사람(source legacy·none)은 예외가 가장 적은 역할을 골라 자동 배정한다(auto=true) — 기능 집합은 그대로다. */
 export const createPermModel = (cfg, people) => {
     const c = cfg || {};
-    const old = schemaOf(c) < PERM_SCHEMA;   // 보기/편집 나누기 전 저장값 — 역할·예외를 끌어올린다(resolve 와 같은 규칙)
-    const up = (list) => (old ? upgradeIds(list) : list);
+    const from = schemaOf(c), old = from < PERM_SCHEMA;   // 옛 형식 저장값 — 역할·예외를 끌어올린다(resolve 와 같은 규칙)
+    const up = (list) => (old ? upgradeIds(list, from) : list);
     const saved = sanitizeRoles(c.permRoles);
-    if (old) Object.values(saved).forEach(r => { r.features = ALL_FEATURE_IDS.filter(x => upgradeIds(r.features).includes(x)); });
+    if (old) Object.values(saved).forEach(r => { const f = up(r.features); r.features = ALL_FEATURE_IDS.filter(x => f.includes(x)); });
     const hasRoles = Object.keys(saved).length > 0;
     const roles = hasRoles ? saved : presetCopy();
     const defaultRole = own(roles, c.permDefaultRole) ? c.permDefaultRole

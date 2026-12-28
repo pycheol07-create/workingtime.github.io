@@ -1,12 +1,12 @@
 // === js/history-flyout.js ===
-// 대시보드 왼쪽 메뉴 '데이터 관리'에 마우스를 올리면 2차 메뉴(데이터 관리 10개 화면)를 오른쪽에 펼친다(2026-11-26 사용자 요청).
+// 대시보드 왼쪽 메뉴 '데이터 관리'에 마우스를 올리면 2차 메뉴(데이터 관리 화면 목록)를 오른쪽에 펼친다(2026-11-26 사용자 요청).
 //   목록은 js/history-sections.js SECTION_GROUPS·SECTIONS 한 벌에서 만든다(레일 마크업을 복제하지 않는다).
 //   항목을 누르면 go('#tab=…[&sub=…]') — 로그인 확인·이동은 부르는 쪽(js/listeners-history.js openHistoryModalLogic)이 한다.
 //   마우스가 있는 화면에서만(hover:hover · pointer:fine). 터치 화면은 예전처럼 눌러서 데이터 관리로 간다.
 // 2026-11-27: 다른 화면의 공통 메뉴(js/app-shell.js 접힌 레일·메뉴 서랍)도 같은 2차 메뉴 — 목록·여닫기는 여기 한 벌
 //   (flyoutCss · flyoutHtml · attachFlyout). 공통 메뉴는 섀도 DOM 안이라 단추·목록이 섀도 안에 있어도 되게 짰다(초점은 getRootNode 기준).
 // ⚠️ 봇 안전: role=dialog·data-act 를 쓰지 않는다(업무마감봇 선택자). 모양 토큰은 #dash-root 것(css/dash-d.css)이라 그 안에 붙인다.
-import { SECTIONS, SECTION_GROUPS, sectionIconSvg } from './history-sections.js?v=3e1417ba8a5f-bcb7cd17';
+import { SECTIONS, SECTION_GROUPS, sectionAllowed, sectionIconSvg } from './history-sections.js?v=c72fb8de720a-48781cde';
 
 /** 2차 메뉴 모양 — sel 은 목록 요소 선택자(대시보드 '#history-flyout', 공통 메뉴 '.hf-panel'). 색은 --c-* 토큰(없으면 밝은 기본값) */
 export const flyoutCss = (sel) => `
@@ -29,9 +29,10 @@ export const sectionHash = (id) => {
     return `#tab=${encodeURIComponent(s.main)}${s.sub ? `&sub=${encodeURIComponent(s.sub)}` : ''}`;
 };
 
-/** 목록 안쪽 글(그룹 제목 + 화면 단추) */
-export const flyoutHtml = () => SECTION_GROUPS.map(g => `<div class="hf-group"><div class="hf-title">${g.title}</div>${
-    g.ids.filter(id => SECTIONS[id]).map(id => `<button type="button" class="hf-item" data-hf-id="${id}">${sectionIconSvg(id, 'hf-ico')}<span>${SECTIONS[id].label}</span></button>`).join('')
+/** 목록 안쪽 글(그룹 제목 + 화면 단추) — 권한이 있는 화면만(2026-12-28). can = (기능 id) => boolean, 없으면 빈 글(닫는 쪽). 화면이 없는 그룹은 제목도 뺀다 */
+export const flyoutHtml = (can) => SECTION_GROUPS.map(g => ({ title: g.title, ids: g.ids.filter(id => SECTIONS[id] && sectionAllowed(id, can)) }))
+    .filter(g => g.ids.length).map(g => `<div class="hf-group"><div class="hf-title">${g.title}</div>${
+    g.ids.map(id => `<button type="button" class="hf-item" data-hf-id="${id}">${sectionIconSvg(id, 'hf-ico')}<span>${SECTIONS[id].label}</span></button>`).join('')
 }</div>`).join('');
 
 /** 2차 메뉴 목록 요소 — 붙이는 곳은 부르는 쪽이 정한다.
@@ -42,12 +43,12 @@ export function createFlyoutPanel({ id = '', cls = '', tag = 'nav' } = {}) {
     if (id) panel.id = id;
     if (cls) panel.className = cls;
     panel.setAttribute('aria-label', '데이터 관리 화면');
-    panel.innerHTML = flyoutHtml();
-    return panel;
+    return panel;   // 목록은 펼칠 때마다 attachFlyout 이 그때 권한으로 채운다
 }
 
 /**
  * 단추(btn)에 마우스·초점이 오면 panel 을 옆에 펼친다. 둘 다 이미 문서(또는 같은 섀도 루트)에 붙어 있어야 한다.
+ *   can(id)       기능 권한 — 펼칠 때마다 이걸로 화면을 거른다. 볼 수 있는 화면이 하나도 없으면 펼치지 않는다
  *   go(hash, e)   항목을 눌렀을 때(목록은 먼저 닫힌다)
  *   edge()        목록 왼쪽이 붙을 x(기본: 단추가 든 <aside> 오른쪽, 없으면 단추 오른쪽)
  *   isAvailable() 지금 펼쳐도 되는지(기본: 단추가 보임 — 권한이 없어 숨은 단추는 안 펼친다)
@@ -55,7 +56,7 @@ export function createFlyoutPanel({ id = '', cls = '', tag = 'nav' } = {}) {
  *   closeDelay    마우스가 단추·목록을 벗어난 뒤 닫기까지 ms(기본 200 — 그 사이 목록으로 옮겨 가면 안 닫힌다)
  * 돌려주는 것: { open, close, dismiss(=닫고 초점이 목록에 있었으면 단추로), isOpen, destroy, panel }
  */
-export function attachFlyout(btn, panel, { go, edge, isAvailable, onToggle, closeDelay = 200 } = {}) {
+export function attachFlyout(btn, panel, { go, can, edge, isAvailable, onToggle, closeDelay = 200 } = {}) {
     if (!btn || !panel || typeof go !== 'function') return null;
     const mq = window.matchMedia ? window.matchMedia('(hover: hover) and (pointer: fine)') : null;
     const root = btn.getRootNode ? btn.getRootNode() : document;            // 섀도 안이면 그 섀도 루트
@@ -93,6 +94,8 @@ export function attachFlyout(btn, panel, { go, edge, isAvailable, onToggle, clos
         if (typeof isAvailable === 'function' ? !isAvailable() : btn.offsetParent === null) return;   // 권한이 없어 숨은 단추
         clearTimeout(timer);
         if (!isOpen()) {
+            panel.innerHTML = flyoutHtml(can);
+            if (!panel.firstElementChild) return;
             panel.classList.add('is-open');
             if (typeof onToggle === 'function') onToggle(true);
             place();
@@ -167,7 +170,7 @@ export function attachFlyout(btn, panel, { go, edge, isAvailable, onToggle, clos
 }
 
 /** 대시보드 사이드바 [데이터 관리] 단추 — 목록은 #dash-root 안에 하나만 */
-export function initHistoryFlyout(btn, { go } = {}) {
+export function initHistoryFlyout(btn, { go, can } = {}) {
     if (!btn || typeof go !== 'function' || document.getElementById('history-flyout')) return null;
     if (!document.getElementById('history-flyout-css')) {
         const st = document.createElement('style');
@@ -177,5 +180,5 @@ export function initHistoryFlyout(btn, { go } = {}) {
     }
     const panel = createFlyoutPanel({ id: 'history-flyout' });
     (document.getElementById('dash-root') || document.body).appendChild(panel);
-    return attachFlyout(btn, panel, { go });
+    return attachFlyout(btn, panel, { go, can });
 }

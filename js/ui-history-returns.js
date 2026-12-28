@@ -18,7 +18,7 @@ import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRo
     LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol, wbCell } from './lib/return-defect-stats.js?v=5af54fa3fa2b-de759749';
 import { normWaybill } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=22b382b398db-de6b3da0';
+import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=e195ba67941c-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
 import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
 
@@ -208,7 +208,7 @@ function toolbar(p) {
 export async function renderReturnsHistory(container, { force = false } = {}) {
     if (!container) return;
     wire(container);
-    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 이력·입고 이력 보기」 권한이 필요합니다.</div>'; return; }
+    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「교환반품 이력」 권한이 필요합니다.</div>'; return; }
     const my = ++seq;
     const p = period();
     loading = true;

@@ -4,17 +4,17 @@
 // admin-logic.collectConfigFromDOM 이 getPermModel() 로 권한 칸을 만든다(DOM 을 긁지 않는다).
 // ※ 봇이 읽는 div[role=dialog]·data-act 는 쓰지 않는다(관리자 페이지라 봇이 열지는 않지만 같은 규칙을 지킨다).
 
-import { FEATURES as ALL_FEATURES, FEATURE_GROUPS, FEATURE_BY_ID, RETIRED_FEATURE_IDS } from './lib/feature-catalog.js?v=199071ddc1b7-6ac2ce91';
+import { FEATURES as ALL_FEATURES, FEATURE_GROUPS, FEATURE_BY_ID, RETIRED_FEATURE_IDS, DATA_ROWS } from './lib/feature-catalog.js?v=2ee210c67e39-67df3282';
 // 권한 화면에는 없앤 기능(RETIRED_FEATURE_IDS — 기존 부족수량관리 등)을 안 보인다. 저장된 권한은 그대로 둔다(모델이 지우지 않음)
 const FEATURES = ALL_FEATURES.filter(f => !RETIRED_FEATURE_IDS.includes(f.id));
-import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=394805d3f0f2-7ac181cd';
+import { roleFeatures, visibleMenuGroups } from './lib/perm.js?v=8ca976719afa-88f180a3';
 import {
     createPermModel, autoAssignedCount, effectiveSet, resolvedOf, setAdmin, setRole, setFeature, resetToRole,
     usersOfRole, holdersOf, adminCount, addRole, renameRole, deleteRole, setRoleFeature, setDefaultRole, setEnforce,
     canRestrictAdmin, adminHoldersOf
-} from './lib/perm-model.js?v=27207681df42-fefb4bb3';
-import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=d53b94926d28-ef0ecc55';
-import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, isMoneyAdminOnly, MONEY_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=de306b0ff697-ceacc2ca';
+} from './lib/perm-model.js?v=545a97a87429-27428a72';
+import { withBuiltinMenus, SHELL_EXCLUDED_ACTIONS } from './menu-catalog.js?v=7397da7f9047-ef0ecc55';
+import { isAdminOnlyNow, DATA_ADMIN_ONLY_NOTE, isMoneyAdminOnly, MONEY_ADMIN_ONLY_NOTE, lastDayKeys, sumHits, HIT_COLLECTION } from './lib/perm-gate.js?v=97133063d4c4-9dea30d2';
 import { showConfirm, showAlert } from './utils.js?v=a4954994ca3e-a6b412f1';
 
 let model = null;
@@ -119,6 +119,7 @@ const ADMIN_ONLY_TAG = (id) => (isAdminOnlyNow(id)
     ? `<span class="ml-1 text-[10px] text-gray-400" title="${esc(DATA_ADMIN_ONLY_NOTE)}">(관리자만 효과)</span>`
     : isMoneyAdminOnly(id) ? `<span class="ml-1 text-[10px] text-gray-400" title="${esc(MONEY_ADMIN_ONLY_NOTE)}">(금액은 관리자만)</span>` : '');
 const GRANTABLE = FEATURES.filter(f => f.grantable);
+const DATA_SCREEN_IDS = DATA_ROWS.filter(r => !r.edit).flatMap(r => r.ids);
 
 const roleIdsSorted = () => Object.keys(model.roles)
     .sort((a, b) => (model.roles[a].order - model.roles[b].order) || (a < b ? -1 : 1));
@@ -159,16 +160,27 @@ const ADMIN_PENDING_TAG = (id) => (ADMIN_PENDING_IDS.has(id)
     ? '<span class="ml-1 text-[10px] text-gray-400" title="화면별 작업이 끝나면 적용됩니다">(준비 중)</span>' : '');
 
 function featureGrid(isOn, decorate, act, extraAttr, extraTag = ADMIN_PENDING_TAG) {   // 일반 직원도 보기만/편집 구분은 화면 작업 뒤에 효과
+    const cell = (f) => `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none text-xs ${esc(decorate(f).cls)}" title="${esc(f.id)}">
+                <input type="checkbox" class="w-4 h-4" data-pm-act="${act}" data-id="${esc(f.id)}" ${extraAttr} ${isOn(f.id) ? 'checked' : ''}>
+                <span>${esc(f.label)}</span>${DANGER_BADGE[f.danger] || ''}${decorate(f).tag}${ADMIN_ONLY_TAG(f.id)}${extraTag(f.id)}</label>`;
+    // 데이터 관리(2026-12-28) — 입장 한 줄 + 화면마다 하나씩(분석·예측·기록·보고) + 편집. 화면을 켜면 입장도 같이 켜지고, 입장을 끄면 화면이 모두 꺼진다(perm-model pairOn)
+    const dataRows = () => {
+        const btn = (on, label) => `<button type="button" data-pm-act="data-all" data-on="${on ? 1 : 0}" data-target="${act}" ${extraAttr} class="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline px-1.5 py-0.5 rounded">${label}</button>`;
+        const n = DATA_SCREEN_IDS.filter(isOn).length;
+        return `<div class="flex-1 space-y-1.5">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">${cell(FEATURE_BY_ID['data.view'])}
+                <span class="text-[11px] text-gray-500 dark:text-gray-400">화면 ${n}/${DATA_SCREEN_IDS.length} — 켠 화면만 목록에 보입니다</span>${btn(true, '화면 모두 켜기')}${btn(false, '모두 끄기')}</div>
+            ${DATA_ROWS.map(r => `<div class="flex flex-wrap items-start gap-x-4 gap-y-1 pl-5">
+                <span class="w-16 shrink-0 text-[11px] font-bold text-gray-500 dark:text-gray-400 pt-0.5">${esc(r.title)}</span>
+                <div class="flex flex-wrap gap-x-4 gap-y-1 flex-1">${r.ids.map(id => cell(FEATURE_BY_ID[id])).join('')}</div></div>`).join('')}
+        </div>`;
+    };
     return FEATURE_GROUPS.map(g => {
         const feats = GRANTABLE.filter(f => f.group === g.id);
         if (!feats.length) return '';
         return `<div class="flex flex-wrap items-start gap-x-4 gap-y-1 py-1.5 border-b border-gray-100 dark:border-gray-700 last:border-0">
             <span class="w-24 shrink-0 text-[11px] font-bold text-gray-500 dark:text-gray-400 pt-0.5">${esc(g.label)}</span>
-            <div class="flex flex-wrap gap-x-4 gap-y-1 flex-1">
-            ${feats.map(f => `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none text-xs ${esc(decorate(f).cls)}" title="${esc(f.id)}">
-                <input type="checkbox" class="w-4 h-4" data-pm-act="${act}" data-id="${esc(f.id)}" ${extraAttr} ${isOn(f.id) ? 'checked' : ''}>
-                <span>${esc(f.label)}</span>${DANGER_BADGE[f.danger] || ''}${decorate(f).tag}${ADMIN_ONLY_TAG(f.id)}${extraTag(f.id)}</label>`).join('')}
-            </div></div>`;
+            ${g.id === 'data' ? dataRows() : `<div class="flex flex-wrap gap-x-4 gap-y-1 flex-1">${feats.map(cell).join('')}</div>`}</div>`;
     }).join('');
 }
 
@@ -331,6 +343,17 @@ const DANGER_MSG = '되돌리기 어려운 기능입니다(덮어쓰기·삭제�
 const warnAdminOnlyNow = (id, on) => { if (on && isAdminOnlyNow(id)) showAlert(DATA_ADMIN_ONLY_NOTE); };
 const confirmDanger = async (id, on) => !on || !FEATURE_BY_ID[id] || FEATURE_BY_ID[id].danger < 2 || showConfirm(DANGER_MSG, { okText: '권한 주기', danger: true });
 
+/** 데이터 관리 [화면 모두 켜기]·[모두 끄기] — 켜기는 화면만(편집은 따로 켠다), 끄기는 입장·편집까지 */
+async function setDataAll(t) {
+    const on = t.dataset.on === '1', role = t.dataset.target === 'role-feat', key = role ? t.dataset.role : t.dataset.email;
+    const isAdm = !role && !!(model.persons[key] && model.persons[key].admin);
+    if (on && !isAdm && !(await showConfirm('직원출고 이력(금액으로 원가를 알 수 있음)·경영 지표를 포함한 화면 전부입니다. 편집은 켜지 않습니다.', { title: '데이터 관리 화면을 모두 켤까요?', okText: '모두 켜기', danger: true }))) return;
+    if (!model) return;
+    const ids = on ? ['data.view', ...DATA_SCREEN_IDS] : ['data.view', ...DATA_ROWS.flatMap(r => r.ids)];
+    for (const id of ids) { if (role) setRoleFeature(model, key, id, on); else setFeature(model, key, id, on); }
+    draw();
+}
+
 async function onClick(e) {
     const t = e.target.closest('[data-pm-act]');
     if (!t || !model) return;
@@ -340,6 +363,7 @@ async function onClick(e) {
     if (act === 'expand') { openEmail = openEmail === email ? null : email; draw(); return; }
     if (act === 'preview') { previewEmail = previewEmail === email ? null : email; draw(); return; }
     if (act === 'reset') { resetToRole(model, email); draw(); return; }
+    if (act === 'data-all') { await setDataAll(t); return; }
     if (act === 'role-add') { addRole(model, '새 역할'); draw(); return; }
     if (act === 'role-dup') { addRole(model, null, t.dataset.role); draw(); return; }
     if (act === 'role-del') {

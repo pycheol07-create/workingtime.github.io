@@ -12,9 +12,9 @@ import {
     doc, getDoc, getDocFromServer, getDocsFromServer, collection, query, where, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, onPerm } from './feature-gate.js?v=1ef7a0da55a1-cda21766';
+import { canFeature, currentPerm, onPerm } from './feature-gate.js?v=4f55f1933494-cda21766';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=1ffd5170728d-1f359335';
+import { memberNameFor } from './app-shell-data.js?v=2c7eabcd3c29-220faae5';
 import { showConfirm, getActiveTeamMembers } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS, loadLoc, locOf, tsMs, fmtDateTime } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
@@ -28,7 +28,7 @@ import { kstDate } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { cameraSession, LOST_TEXT as CAM_LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import { makeSeen } from './lib/waybill-scan.js?v=c0936d48853e-5a3d2193';
 import {
-    COL, FEATURE, QTY_MAX, UNIT_MAX, LINES_MAX, clean, splitCode, codeInNumber, isBad, won, isDate, unitOf, numIn, addLine, fillUnits, lineAmount, totals, checkSale, bodyOf, sameBody,
+    COL, FEATURE, VIEW_FEATURE, QTY_MAX, UNIT_MAX, LINES_MAX, clean, splitCode, codeInNumber, isBad, won, isDate, unitOf, numIn, addLine, fillUnits, lineAmount, totals, checkSale, bodyOf, sameBody,
     rowOf, peopleOf, findPeople, otherDepts, deptChoices
 } from './lib/staff-sale.js?v=f13975379d6e-7420f3ee';
 
@@ -37,6 +37,7 @@ const CONFIG_REF = doc(db, 'artifacts', 'team-work-logger-v2', 'config', 'mainCo
 const TIMEOUT_MS = 15000;
 const COST_OLD_MS = 3 * 86400000;
 const HIST_URL = 'history.html#tab=rawdata&sub=staffsale';
+const canHist = () => canFeature('data.view') && canFeature(VIEW_FEATURE);   // 지난 기록 보기·고치기 = 데이터 관리의 직원출고 이력(2026-12-28)
 const UNKNOWN_CODE_RE = /^S[0-9]{4,12}$/;    // 상품 DB 에 아직 없는 코드도 받는 모양(교환반품 스캔과 같음)
 
 const $ = (id) => document.getElementById(id);
@@ -685,12 +686,13 @@ async function start(user) {
     $('ss-gate').hidden = true;
     $('ss-loading').hidden = true;
     $('ss-main').hidden = false;
-    $('ss-hist').hidden = !canFeature('data.view');
+    $('ss-hist').hidden = !canHist();
     const today = kstDate(), yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4) === '-02-29' ? '-03-01' : today.slice(4)}`;
     resetForm();
     renderBasis();
     const edit = new URLSearchParams(location.search).get('edit') || '';
-    const opening = /^[A-Za-z0-9]{1,40}$/.test(edit) ? openEdit(edit) : null;
+    const wantsEdit = /^[A-Za-z0-9]{1,40}$/.test(edit), opening = wantsEdit && canHist() ? openEdit(edit) : null;
+    if (wantsEdit && !opening) { history.replaceState(null, '', location.pathname); say('ss-save-msg', '지난 기록을 고치려면 「직원출고 이력」 권한도 필요합니다.', 'warn'); }
     loadData().then((okData) => { if (okData) { commitNumber(); renderLines(); } else say('ss-find-msg', '상품 정보를 불러오지 못했습니다. 상품을 찍으면 다시 시도합니다.', 'warn'); });
     await Promise.all([
         getDoc(CONFIG_REF).then((s) => {

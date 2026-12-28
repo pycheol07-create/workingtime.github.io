@@ -1,12 +1,15 @@
 // === js/ui-history-staffing.js ===
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=96e8be54ea1e-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=96e8be54ea1e-a2851752';
+import { getStaffingOutlook, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=0a87aea58f36-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=0a87aea58f36-a2851752';
 import { getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { staffing as opsStaffing, periodSpeeds, lastDayIdOf } from './lib/ops-metrics.js?v=fe0895869e62-2394b131';
 import { D } from './d-chart.js?v=e918595219dd-dfe55644';
+import { histCan } from './history-perm.js?v=e195ba67941c-de6b3da0';
 import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660ceb';
 import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
+
+const canForecast = () => histCan('data.forecast');   // 줄을 누르면 업무 예상으로 — 그 화면 권한이 없으면 표만(2026-12-28)
 
 let staffingChartInstance = null;
 
@@ -189,8 +192,8 @@ const outlookRow = (r, maxNeed, todayStr) => {
 
     return `
     <tr class="border-t border-gray-100 dark:border-gray-700/60 ${short ? 'bg-rose-50/50 dark:bg-rose-900/10' : ''}
-               hover:bg-gray-50 dark:hover:bg-gray-900/30 cursor-pointer staffing-outlook-row" data-date="${escapeHtml(r.date)}"
-        title="누르면 업무 예상에서 이 날짜를 자세히 볼 수 있습니다">
+               ${canForecast() ? 'hover:bg-gray-50 dark:hover:bg-gray-900/30 cursor-pointer' : ''} staffing-outlook-row" data-date="${escapeHtml(r.date)}"
+        ${canForecast() ? 'title="누르면 업무 예상에서 이 날짜를 자세히 볼 수 있습니다"' : ''}>
         <td class="py-2 px-3 whitespace-nowrap font-medium text-gray-700 dark:text-gray-200">
             ${escapeHtml(fmtDay(r.date))}${r.date === todayStr ? '<span class="ml-1 text-[11px] font-bold text-indigo-500">오늘</span>' : ''}
         </td>
@@ -271,8 +274,7 @@ export function renderStaffingOutlook() {
         <p class="px-5 py-3 text-[11px] leading-relaxed text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-gray-700">
             · 막대는 <b>필요 인원</b>, 세로선은 <b>가용 인원</b>입니다. 막대가 선을 넘으면 그날 사람이 모자랍니다.<br>
             · <b class="text-gray-500 dark:text-gray-300">추정</b>인 날은 예정 물량을 아직 넣지 않아 과거 실적으로 어림한 값입니다 —
-              물량을 알고 있다면 <b>업무 예상 › 계획</b>에서 넣어 두면 이 표가 정확해집니다.<br>
-            · 줄을 누르면 업무 예상에서 그 날짜를 자세히 볼 수 있습니다.
+              물량을 알고 있다면 <b>업무 예상 › 계획</b>에서 넣어 두면 이 표가 정확해집니다.${canForecast() ? '<br>\n            · 줄을 누르면 업무 예상에서 그 날짜를 자세히 볼 수 있습니다.' : ''}
         </p>
     </div>`;
 
@@ -281,7 +283,7 @@ export function renderStaffingOutlook() {
         host.dataset.bound = 'true';
         host.addEventListener('click', (e) => {
             const row = e.target.closest('.staffing-outlook-row');
-            if (!row || !row.dataset.date) return;
+            if (!row || !row.dataset.date || !canForecast()) return;
             document.querySelector('[data-main-tab="forecast"]')?.click();
             setTimeout(() => {
                 const el = document.getElementById('sim-target-date');

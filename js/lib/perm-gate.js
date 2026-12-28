@@ -2,8 +2,8 @@
 // 페이지 입장 가드(js/page-gate.js)·페이지 안 기능 가림(js/feature-gate.js)이 같이 쓰는 순수 판정(권한 개편 5단계, 2026-10-19).
 // ※ 의존성은 perm.js·feature-catalog.js 뿐 — node --test 로 시험한다(tests/perm-gate.test.js).
 
-import { can } from './perm.js?v=394805d3f0f2-7ac181cd';
-import { FEATURES, isFeatureId } from './feature-catalog.js?v=199071ddc1b7-6ac2ce91';
+import { can } from './perm.js?v=8ca976719afa-88f180a3';
+import { FEATURES, isFeatureId } from './feature-catalog.js?v=2ee210c67e39-67df3282';
 
 /** mainConfig.permEnforce → 'warn' | 'block'. 모르는 값·없음은 'warn'(막지 않는 쪽 — 설계 4.3 기본값). */
 export const enforceModeOf = (cfg) => ((cfg && cfg.permEnforce === 'block') ? 'block' : 'warn');
@@ -41,9 +41,9 @@ export const ADMIN_ONLY_NOW_IDS = ['data.planEdit'];
 export const isAdminOnlyNow = (id) => ADMIN_ONLY_NOW_IDS.includes(String(id || ''));
 export const DATA_ADMIN_ONLY_NOTE = '운영 계획 편집은 지금 관리자만 효과가 있습니다(일반 직원에게 줘도 저장은 관리자만 됩니다).';
 // 금액은 관리자만(사용자 결정 D1) — 이 기능을 일반 직원에게 주면 인건비·예상 급여 칸은 '—' 로 보인다(js/lib/ops-report-route.js canMoney)
-export const MONEY_ADMIN_ONLY_IDS = ['data.reports'];
+export const MONEY_ADMIN_ONLY_IDS = ['data.reports', 'data.personal', 'data.management'];   // 개인 리포트·경영 지표는 2026-12-28 보고서에서 나눔
 export const isMoneyAdminOnly = (id) => MONEY_ADMIN_ONLY_IDS.includes(String(id || ''));
-export const MONEY_ADMIN_ONLY_NOTE = '인건비·예상 급여 금액은 관리자만 볼 수 있습니다(일반 직원에게 줘도 금액 칸은 — 로 보이고, 팀 결산·상세 표는 열리지 않습니다).';
+export const MONEY_ADMIN_ONLY_NOTE = '인건비·예상 급여 금액은 관리자만 볼 수 있습니다(일반 직원에게 줘도 금액 칸은 — 로 보이고, 팀 결산·상세 표는 열리지 않습니다). 관리자도 「운영 리포트 비용·보고서」를 막으면 개인 리포트·경영 지표의 금액이 같이 가려집니다.';
 
 // ── warn 기간 '막힐 뻔한 입장' 집계 (top-level permGateHits/{yyyymmdd}, 기능 id 별 건수만) ──
 // 이메일·이름은 남기지 않는다. 같은 탭·같은 기능은 하루 1회(sessionStorage).

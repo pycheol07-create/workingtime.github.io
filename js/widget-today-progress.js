@@ -5,9 +5,10 @@
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { formatHM } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { getTodayProgressSummary, ensureTodayForecastSnapshot, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=96e8be54ea1e-6bc28a33';
-import { fetchDashboardHistoryData, fetchPlannedData } from './history-data-manager.js?v=96e8be54ea1e-a2851752';
+import { getTodayProgressSummary, ensureTodayForecastSnapshot, ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=0a87aea58f36-6bc28a33';
+import { fetchDashboardHistoryData, fetchPlannedData } from './history-data-manager.js?v=0a87aea58f36-a2851752';
 import { goTo } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
+import { can } from './lib/perm.js?v=8ca976719afa-88f180a3';
 
 const EL = 'today-progress-strip';
 let timer = null;
@@ -90,7 +91,7 @@ const render = () => {
     el.classList.toggle('is-link', isAdmin());
 };
 
-const isAdmin = () => State.appState && State.appState.currentUserRole === 'admin';
+const isAdmin = () => State.appState && State.appState.currentUserRole === 'admin' && can(State.appState.perm, 'data.forecast');   // 눌러서 업무 예상으로 — 그 화면을 막은 관리자는 보기만(2026-12-28)
 
 /** 대시보드에서 한 번 호출. 이력(대부분 캐시)을 실은 뒤 그리고, 1분마다 갱신한다. */
 export const initTodayProgressStrip = async () => {

@@ -12,13 +12,13 @@ export {
     switchHistoryView,
     updateGranularityButtons,
     openHistoryQuantityModal
-} from './history-list-controller.js?v=4b767d48a762-81b2dbb2';
+} from './history-list-controller.js?v=8f9ecdda9b00-81b2dbb2';
 
 // 3. 일별 상세 렌더링 (Daily Renderer)
-export { renderHistoryDetail } from './history-daily-renderer.js?v=73d23838be36-b296e2f8';
+export { renderHistoryDetail } from './history-daily-renderer.js?v=9eb372b2475c-b296e2f8';
 
 // 4. 기록 관리 테이블 (Record Table)
 export {
     openHistoryRecordManager,
     renderHistoryRecordsTable
-} from './history-record-table.js?v=0aead8ad11b2-96740f43';
+} from './history-record-table.js?v=c495beb89f84-96740f43';

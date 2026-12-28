@@ -13,10 +13,10 @@
 //   permRev          number                            저장마다 +1
 //   permEnforce      'warn'|'block'                    페이지 가드 모드(5단계)
 //   memberMenuAccess { email: [메뉴 이름] }            파생값(옛 코드 호환)
-//   permSchema       2                                 없거나 1 = 보기/편집 나누기 전(권한 개편 2, 2026-11-30)
+//   permSchema       3                                 없거나 1 = 보기/편집 나누기 전(권한 개편 2, 2026-11-30) · 2 = 데이터 관리 화면별로 나누기 전(2026-12-28)
 //   permAdminDeny    { email: [id] }                   관리자인데 막은 기능(관리자만 · 시스템 계정 포함 2026-12-01 · 관리자 전용은 불가)
 
-import { FEATURES, FEATURE_BY_ID, ALL_FEATURE_IDS, ACTION_MENU_NAMES, isFeatureId, childFeaturesOf, EDIT_FOR } from './feature-catalog.js?v=199071ddc1b7-6ac2ce91';
+import { FEATURES, FEATURE_BY_ID, ALL_FEATURE_IDS, ACTION_MENU_NAMES, isFeatureId, childFeaturesOf, EDIT_FOR, SPLIT_V3, subFeaturesOf } from './feature-catalog.js?v=2ee210c67e39-67df3282';
 
 const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 export const normEmail = (email) => String(email || '').trim().toLowerCase();
@@ -45,27 +45,34 @@ export const featureForMenuItem = (item) => {
     return featureByMenuName(item.name);
 };
 
-// ── 보기/편집 나누기(권한 개편 2) ──
-export const PERM_SCHEMA = 2;
+// ── 저장 형식 올리기: 1 → 2 보기/편집 나누기(권한 개편 2) · 2 → 3 데이터 관리 화면별로 나누기(2026-12-28) ──
+export const PERM_SCHEMA = 3;
 export const schemaOf = (cfg) => Number(cfg && cfg.permSchema) || 1;
-/** 옛 형식(permSchema<2) 목록 끌어올리기 — 입장 id 가 있으면 짝 편집 id 를 더한다(예전엔 들어가면 고칠 수도 있었다).
- *  역할·allow·deny 세 목록에 같이 쓰면 '역할 ∪ allow − deny' 결과도 같은 규칙으로 끌어올려진다. 순서는 그대로, 중복 없음. */
-export const upgradeIds = (list) => {
+const expand = (list, more) => {
     const out = [];
-    for (const id of idList(list)) {
-        if (!out.includes(id)) out.push(id);
-        const ed = EDIT_FOR[id];
-        if (ed && !out.includes(ed)) out.push(ed);
-    }
+    for (const id of idList(list)) for (const x of [id, ...more(id)]) if (!out.includes(x)) out.push(x);
     return out;
 };
-const upIf = (cfg) => (schemaOf(cfg) < PERM_SCHEMA ? upgradeIds : idList);
+const splitV3 = (list) => expand(list, id => SPLIT_V3[id] || []);
+/** 옛 형식 목록 끌어올리기 — from = 저장된 permSchema(schemaOf). 역할·allow·deny 세 목록에 같이 쓰면 '역할 ∪ allow − deny' 결과도 같은 규칙으로 올라간다.
+ *   from < 2: 입장 id 가 있으면 짝 편집 id 를 더한다(예전엔 들어가면 고칠 수도 있었다)
+ *   from < 3: 데이터 관리에서 나눈 화면을 더한다(SPLIT_V3)
+ *  ⚠️ from 을 꼭 넘길 것 — 빼먹으면 형식 2 에서 '보기만' 으로 둔 사람에게 편집이 되살아난다. 순서는 그대로, 중복 없음. */
+export const upgradeIds = (list, from) => {
+    if (!Number.isFinite(from)) throw new Error('upgradeIds: 저장된 permSchema 를 넘겨야 합니다');
+    let out = idList(list);
+    if (from < 2) out = expand(out, id => (EDIT_FOR[id] ? [EDIT_FOR[id]] : []));
+    if (from < 3) out = splitV3(out);
+    return out;
+};
+const upIf = (cfg) => (list) => upgradeIds(list, schemaOf(cfg));
 
-/** 관리자 제한 — 관리자인데 막은 기능(grantable 만 — 관리자 전용 admin.view 는 막을 수 없다). 모양이 틀리면 빈 목록. */
+/** 관리자 제한 — 관리자인데 막은 기능(grantable 만 — 관리자 전용 admin.view 는 막을 수 없다). 모양이 틀리면 빈 목록.
+ *  화면별로 나누기 전(형식 3 미만)에 막은 것은 나눈 화면도 막는다. 편집 짝은 더하지 않는다(보기만 막는 저장은 예전에도 없었다). */
 export const adminDenyOf = (cfg, email) => {
     const all = (cfg && cfg.permAdminDeny) || {};
     const v = own(all, email) ? all[email] : null;
-    return idList(v).filter(grantable);
+    return (schemaOf(cfg) < 3 ? splitV3(v) : idList(v)).filter(grantable);
 };
 
 /** 역할 기능 ∪ allow − deny (deny 우선). 관리자 전용·모르는 id 는 버린다. */
@@ -194,7 +201,11 @@ export const visibleMenuGroups = (groups, resolved, surface = 'shell', legacyNam
                     const id = featureForMenuItem(i);
                     if (surface === 'shell' && id && SHELL_EXCLUDED_FEATURES.includes(id)) return false;
                     if (!id) return isAdmin || (!!resolved && !resolved.resigned && names.includes(i.name));
-                    return can(resolved, id);
+                    if (!can(resolved, id)) return false;
+                    // 메뉴가 하위 화면(#tab=…)으로 바로 가면 그 화면 권한도 있어야 보인다(2026-12-28 데이터 관리 화면별 권한)
+                    const link = String(i.link || ''), at = link.indexOf('#');
+                    const subs = at >= 0 ? subFeaturesOf(linkPath(link), link.slice(at)) : [];
+                    return !subs.length || subs.some(x => can(resolved, x));
                 })
                 .map(i => ({ name: i.name, link: i.link || '' }))
         }))

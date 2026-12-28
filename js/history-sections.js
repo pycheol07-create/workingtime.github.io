@@ -61,23 +61,23 @@ export const SECTION_GROUPS = [
     { title: '보고',      ids: ['management', 'milestones'] }
 ];
 
-// 화면 권한(2026-12-01 사용자 결정 — 데이터 관리를 data.view 가진 일반 직원에게도 연다). 하나라도 있으면 그 화면을 연다.
-//   운영 리포트 = 분석 또는 보고서(안쪽 탭은 js/lib/ops-report-route.js 가 다시 거른다) · 개인 리포트·경영 지표·마일스톤 = 보고서 ·
-//   업무 예상·물량 추세 = 예상 · 기록 4개 = 이력 보기 · 교환반품 이력·입고 이력 = 교환반품 이력 보기(2026-12-23 나눔). 기능 id 는 js/lib/feature-catalog.js.
+// 화면 권한 — 화면마다 기능 하나(2026-12-28 사용자 요청. 2026-12-01 부터 data.view 가진 일반 직원도 들어온다). 하나라도 있으면 그 화면을 연다.
+//   운영 리포트만 둘(분석 또는 비용·보고서) — 안쪽 탭은 js/lib/ops-report-route.js 가 다시 거른다. 기능 id 는 js/lib/feature-catalog.js.
+//   같은 표가 카탈로그의 sub(주소)로도 있다 — Ctrl+K·메뉴 링크가 쓴다(시험 history-sections.test.js 가 둘이 같은지 본다).
 export const SECTION_FEATURES = {
     ops:        ['data.analysis', 'data.reports'],
-    personal:   ['data.reports'],
+    personal:   ['data.personal'],
     forecast:   ['data.forecast'],
-    prediction: ['data.forecast'],
+    prediction: ['data.prediction'],
     work:       ['data.records'],
-    attendance: ['data.records'],
-    inspection: ['data.records'],
+    attendance: ['data.attendance'],
+    inspection: ['data.inspection'],
     returns:    ['data.returns'],
-    intake:     ['data.returns'],
-    staffsale:  ['data.staffSale', 'dash.staffSale'],   // 보기만 또는 담당자(입력 권한) — 규칙 staffSaleRead
-    leave:      ['data.records'],
-    management: ['data.reports'],
-    milestones: ['data.reports']
+    intake:     ['data.intake'],
+    staffsale:  ['data.staffSale'],   // 입력 권한(dash.staffSale)만으로는 안 열린다 — 고치기·삭제는 둘 다
+    leave:      ['data.leave'],
+    management: ['data.management'],
+    milestones: ['data.milestones']
 };
 
 /** 이 화면을 열 수 있나. can = (기능 id) => boolean. 모르는 화면·can 없음 = false(닫는 쪽). */

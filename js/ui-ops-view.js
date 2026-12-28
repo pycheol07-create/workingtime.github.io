@@ -15,9 +15,10 @@ import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660c
 import { buildOpsModel, opsModelInputs, staffMonthsOf, OPS_VIEW_LEVELS } from './lib/ops-view-model.js?v=939353bfe7a7-a7c181af';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
-import { renderStaffingOutlook } from './ui-history-staffing.js?v=0952db442389-929220f5';
-import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=96e8be54ea1e-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=96e8be54ea1e-a2851752';
+import { histCan } from './history-perm.js?v=e195ba67941c-de6b3da0';
+import { renderStaffingOutlook } from './ui-history-staffing.js?v=1b7b5da1283e-f7ed7707';
+import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=0a87aea58f36-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=0a87aea58f36-a2851752';
 import { renderFillErrorSection, destroyFillErrorCharts } from './ui-history-productivity.js?v=7684d237627b-a604e855';
 import { renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly } from './ui-history-reports.js?v=4e29f28b48f3-9b003c86';
 import { taskListOf } from './lib/task-owner.js?v=82e303e4c972-e73c99c8';
@@ -25,7 +26,7 @@ import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
 import { buildOwnerAdvice, adviceForOutput } from './lib/plan-owner-advice.js?v=875cdd255ede-7e84deed';
 import { PEOPLE_NOTE } from './lib/plan-skills.js?v=a7320a75001a-166a535f';
-import { nextWeekAvailable } from './ui-ops-plan-people.js?v=5ec693a68161-808bebb0';
+import { nextWeekAvailable } from './ui-ops-plan-people.js?v=6273de336318-808bebb0';
 
 const $ = (id) => document.getElementById(id);
 
@@ -614,6 +615,7 @@ export function renderOpsTab(tab, ctx) {
 
 /** 날짜 → 그날 업무 이력(업무 기록·처리량) 화면 주소 — 데이터 관리 해시 이동(js/view-state.js, js/hash-state.js) */
 function dayLinkHtml(id, label) {
+    if (!histCan('data.records')) return label;   // 업무 이력 권한이 없으면 글자만(2026-12-28)
     const href = `history.html#tab=rawdata&sub=work&gran=day&date=${encodeURIComponent(id)}`;
     const onHistory = !!document.getElementById('history-section-nav') && !document.getElementById('dash-root');   // 데이터 관리 페이지(대시보드 안 창이 아님)
     return `<a class="opv-day-link" href="${escapeHtml(href)}"${onHistory ? '' : ' target="_blank" rel="noopener"'} title="이 날 업무 이력(업무 기록·처리량) 보기">${label}</a>`;
@@ -758,7 +760,7 @@ function bindOnce() {
             const host = $('ops-milestones-widget');
             if (host && !host.dataset.done) {
                 host.dataset.done = '1';
-                import('./ui-history-milestones.js?v=08e7471d9304-46809d0d').then(mod => mod.renderMilestonesInsightWidget(host))
+                import('./ui-history-milestones.js?v=e4a83a2c58ca-99af0425').then(mod => mod.renderMilestonesInsightWidget(host))
                     .catch(err => { console.warn('milestones widget load failed:', err && err.message); host.innerHTML = empty('마일스톤을 불러오지 못했습니다.'); });
             }
         }

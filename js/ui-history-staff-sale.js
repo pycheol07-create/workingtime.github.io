@@ -3,7 +3,7 @@
 //   담당자(dash.staffSale)는 여기서 재고 처리 표시·삭제를 하고, [고치기]는 직원출고 화면(staff-sale.html?edit=<문서 id>)을 연다.
 //   읽기: date 범위 한 번(서버에서만 — 끊기면 '기록 없음'이 아니라 실패). 같은 기간은 [새로고침] 전까지 다시 읽지 않는다.
 //   화면: 카드 · 부서별/구매자별/월별 합계 · 상품 줄 목록(머리글 정렬·필터·찾기). 카드·합계·엑셀은 모두 필터·찾기를 거친 줄로 센다(보이는 것 = 받는 것).
-//   권한: data.staffSale(보기) 또는 dash.staffSale(담당자) — js/history-sections.js. 규칙 staffSaleRead 와 같은 조건(보기는 데이터 관리 입장 data.view 도).
+//   권한: 이 화면은 data.staffSale(+ 입장 data.view)이 있어야 보인다. 고치기·삭제·재고 처리 표시는 dash.staffSale 도(2026-12-28 — 입력 권한만으로는 안 열린다. 규칙 staffSaleRead 는 입력 화면 때문에 dash.staffSale 로도 읽힌다).
 //   ⚠️ 단가로 원가를 거꾸로 알 수 있다 — 이름·금액을 콘솔·기기 저장에 남기지 않는다. 계정이 바뀌면 비운다.
 //   ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
@@ -12,14 +12,14 @@ import { collection, doc, getDocsFromServer, query, runTransaction, serverTimest
 import { kstDate } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histEditOk } from './history-perm.js?v=22b382b398db-de6b3da0';
+import { histCan, histEditOk } from './history-perm.js?v=e195ba67941c-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { COL, FEATURE, VIEW_FEATURE, HIST_COLS, PERIODS, DEFAULT_PERIOD, periodOf, isDate, won, rowOf, saleLines, saleCell, matchLine, pickValues, tableRows,
     rowsFromLines, byDept, byBuyer, byMonth, sheetsOf, fileName } from './lib/staff-sale.js?v=f13975379d6e-7420f3ee';
 
 const LIST_MAX = 500;
 const canEdit = () => histCan(FEATURE);
-const canView = () => histCan(VIEW_FEATURE) || histCan(FEATURE);
+const canView = () => histCan(VIEW_FEATURE);
 const uidNow = () => (State.auth && State.auth.currentUser && State.auth.currentUser.uid) || '';
 const code = (e) => (e && (e.code || e.name)) || 'unknown';
 
@@ -112,7 +112,7 @@ function draw(container) {
 export async function renderStaffSaleHistory(container, { force = false } = {}) {
     if (!container) return;
     wire(container);
-    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「직원출고 이력 보기」 권한이 필요합니다.</div>'; return; }
+    if (!canView()) { container.innerHTML = '<div class="text-center text-gray-500 py-10">「직원출고 이력」 권한이 필요합니다.</div>'; return; }
     closeFloatingFilter();
     const my = ++seq, uid = owner = uidNow(), p = period(), key = keyOf(p);
     if (!force && cache && cache.key === key && cache.uid === uid) { loading = false; draw(container); return; }

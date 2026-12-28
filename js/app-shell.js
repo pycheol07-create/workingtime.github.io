@@ -1,5 +1,5 @@
 // === js/app-shell.js ===
-// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=3dbf32efa7a7-ea848efb"> 로 붙이면 스스로 돈다.
+// 공통 상단바 + 메뉴 서랍 (UI 1단계 1a, 2026-10-16). <script type="module" src="js/app-shell.js?v=76cf5ad80345-e69396b4"> 로 붙이면 스스로 돈다.
 //   <body data-shell="페이지ID">              → 위쪽에 바를 얹는다(css/app-shell.css 가 본문을 그만큼 내린다)
 //   <body data-shell="index" data-shell-bar="off"> → 바 없이 메뉴 캐시만 채운다(대시보드)
 // 페이지는 js/app-shell-bridge.js 의 setShellContext 로 로그인 상태를 알려 준다.
@@ -26,12 +26,12 @@
 //   'page' = 그 화면이 연다(registerLocalOpen — 데이터 관리) · 'host' = js/popup-host.js(채우기표·변경추천표·내 연차) · 그 밖 = 지금처럼 이동.
 //   봇·창 안·계산기는 늘 이동. 연 함수가 false 를 주거나 실패하면 이동한다.
 
-import { visibleMenuFor } from './menu-catalog.js?v=d53b94926d28-ef0ecc55';
+import { visibleMenuFor } from './menu-catalog.js?v=7397da7f9047-ef0ecc55';
 import { PAGE_DEFAULTS, HOME_FILE, resolveMenuGroups, absUrl, pageFileOf, currentTitle, shellLinkTarget, buildDestinations, menuLabel,
-         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref, localOpenPlan, parseOpenHash } from './app-shell-data.js?v=1ffd5170728d-1f359335';
+         SHELL_QUICK_EXCLUDED, shellQuickItemsFor, shellQuickHref, localOpenPlan, parseOpenHash } from './app-shell-data.js?v=2c7eabcd3c29-220faae5';
 import { rank } from './hangul-search.js?v=081b2de73c15-baed8498';
-import { currentPerm, onPerm } from './feature-gate.js?v=1ef7a0da55a1-cda21766';
-import { can } from './lib/perm.js?v=394805d3f0f2-7ac181cd';
+import { currentPerm, onPerm } from './feature-gate.js?v=4f55f1933494-cda21766';
+import { can, resolve } from './lib/perm.js?v=8ca976719afa-88f180a3';
 import { isAutomation, loadDismissed, addDismissed, pickPopup, findOpenModal, notiLink, notiLinkLabel, sortUnreadFirst } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 
 const BASE = new URL('../', import.meta.url).href;      // 앱 폴더(js/ 의 부모)
@@ -321,6 +321,7 @@ function readCache() {
     } catch (e) { /* 깨진 값·저장소 막힘 */ }
     return null;
 }
+const featsOf = (c) => (c && Array.isArray(c.feats) ? c.feats.filter(x => typeof x === 'string') : []);
 function writeCache(obj) {
     try { localStorage.setItem(MENU_CACHE_KEY, JSON.stringify(obj)); } catch (e) { /* 저장소 막힘 — 이번 화면만 */ }
 }
@@ -344,6 +345,9 @@ function start() {
     const noti = { name: null, timer: null, unsub: null, unread: 0, items: [], all: [], markRead: null, deleteNotis: null };
     // 빠른 이동(1d)의 관리자 전용 목적지용 — 컨텍스트의 role, 없으면 같은 uid 캐시의 role
     let role = noCtxPage ? ((readCache() || {}).role || null) : null;
+    // 데이터 관리 화면별 권한(2026-12-28) — 2차 메뉴·빠른 이동이 권한 있는 화면만 보인다. 페이지 판정(currentPerm)이 먼저, 없으면 메뉴 설정·캐시로 계산한 값
+    let feats = noCtxPage ? featsOf(readCache()) : [];
+    const canSub = (id) => { const p = currentPerm(); return p ? can(p, id) : feats.includes(id); };
 
     const applyCtx = (ctx) => {
         if (!ctx) return;
@@ -351,6 +355,7 @@ function start() {
             signedIn = false;
             groups = [];
             role = null;
+            feats = [];
         } else {
             signedIn = true;
             const c0 = readCache();
@@ -362,11 +367,15 @@ function start() {
             if (mc && Array.isArray(mc.dashboardMenu) && mc.dashboardMenu.length && (ctx.role === 'admin' || ctx.role === 'user')) {
                 const g = resolveMenuGroups(visibleMenuFor(ctx.menuConfig, ctx.email, ctx.role), BASE);
                 // '보이는 메뉴'만 저장한다 — memberMenuAccess(전 직원 이메일) 원본은 남기지 않는다.
-                if (ctx.uid) writeCache({ uid: ctx.uid, role: ctx.role, groups: g, at: Date.now() });
+                // feats = 데이터 관리 기능 id 만(이 사람 것)
+                feats = [...resolve(mc, ctx.email, { role: ctx.role }).set].filter(id => id.startsWith('data.'));
+                if (ctx.uid) writeCache({ uid: ctx.uid, role: ctx.role, groups: g, feats, at: Date.now() });
                 groups = g;
             } else {
                 const c = readCache();
-                groups = (c && ctx.uid && c.uid === ctx.uid) ? resolveMenuGroups(c.groups, BASE) : [];
+                const mine = !!(c && ctx.uid && c.uid === ctx.uid);
+                groups = mine ? resolveMenuGroups(c.groups, BASE) : [];
+                feats = mine ? featsOf(c) : [];
             }
         }
         renderBar();
@@ -456,7 +465,7 @@ function start() {
         if (!flyMq || !flyMq.matches) return;
         if (flyMod) { cb(flyMod); return; }
         if (!flyLoad) {
-            flyLoad = import('./history-flyout.js?v=948c8e36315e-507d0536').then(m => (flyMod = m))
+            flyLoad = import('./history-flyout.js?v=12c9cf0efb24-b6412ad2').then(m => (flyMod = m))
                 .catch(e => { console.warn('[app-shell] 데이터 관리 2차 메뉴를 불러오지 못함(링크는 그대로 씀):', e && e.message); return null; });
         }
         flyLoad.then(m => { if (m) cb(m); });
@@ -479,6 +488,7 @@ function start() {
             root.appendChild(panel);
             const fly = m.attachFlyout(a, panel, {
                 go: (hash) => goHistorySection(a, hash),
+                can: canSub,
                 isAvailable: () => a.isConnected && a.getClientRects().length > 0,
                 // 레일 링크에서 목록 아래쪽 항목으로 비스듬히 가면 다른 메뉴 위를 지난다 — 대시보드(0.2초)보다 넉넉히
                 closeDelay: 400,
@@ -1115,7 +1125,7 @@ function start() {
                 if (!reg || typeof reg.fn !== 'function') return false;
                 return (await reg.fn(what)) !== false;
             }
-            const m = await import('./popup-host.js?v=fc3d03bc1b39-352e4c35');
+            const m = await import('./popup-host.js?v=2d03eca1b969-352e4c35');
             return (await m.openHosted(what)) !== false;
         } catch (e) {
             console.warn('[app-shell] 바로 열지 못해 대시보드로 이동합니다:', what, e && e.message);
@@ -1192,7 +1202,7 @@ function start() {
     // 로그인 확인 중·로그아웃이면 '홈'만(앞 사람 캐시 메뉴가 보이지 않게). 계산기(확인 없는 화면)는 캐시 메뉴.
     function paletteDestinations() {
         const usable = signedIn === true || (noCtxPage && signedIn === null);
-        return buildDestinations(usable ? groups : [], usable ? role : null);
+        return buildDestinations(usable ? groups : [], usable ? role : null, usable ? canSub : null);
     }
 
     function paintSel() {

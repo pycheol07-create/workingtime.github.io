@@ -21,6 +21,7 @@
 //   grantable false = 관리자 전용(역할·예외로 줘도 무시)
 //   legacyAdminOnly  옛 ADMIN_ONLY_* 범위 — 옛 권한을 끌어올 때 일반 직원에게 주지 않는다(예전에도 화면이 막고 있었다)
 //   needs     켤 때 같이 켜고, 그 입장을 끄면 같이 꺼지는 기능 id(다른 묶음에 있어 빠뜨리기 쉬운 것만)
+//             데이터 관리 화면 기능은 전부 needs 'data.view' 다(2026-12-28)
 //   editOf    func: 이 기능이 '편집'인 입장 기능 id(권한 개편 2, 2026-11-30 — 보기/편집 나누기).
 //             편집이 있으면 보기도 있다(관리 화면 모델이 같이 켜고 끈다). permSchema 2 전에 저장된 권한은
 //             perm.js upgradeIds 가 '입장이 있으면 편집도'로 끌어올린다(예전엔 들어가면 다 고칠 수 있었다).
@@ -31,7 +32,7 @@ import { TASK } from './task-ids.js?v=9c41e71742ef-83b1f46d';
 export const FEATURE_GROUPS = [
     { id: 'dash',       label: '대시보드' },
     { id: 'data',       label: '데이터 관리' },
-    { id: 'returns',    label: '교환반품 관리' },
+    { id: 'returns',    label: '교환반품 스캔' },
     { id: 'location',   label: '로케이션 관리' },
     { id: 'china',      label: '중국제작 부족수량 관리' },
     { id: 'scan',       label: '입고 스캐너' },
@@ -63,7 +64,8 @@ export const FEATURES = [
     F('dash.reworkEdit', '상품재작업 편집(등록·수정·진행·완료)', 'dash', 'func', 'index.html', { editOf: 'dash.rework', rule: 'yes', legacyAdminOnly: true }),
     // 직원출고(2026-12-24) — 직원이 산 자사 상품의 금액(원가 + 부가세 10%)·구매자(이름·부서)를 정리하는 화면(staff-sale.html). 보기·쓰기를 나누지 않는다.
     //   단가로 원가를 거꾸로 알 수 있어 읽기도 규칙이 막는다. 원가 자동 채움은 location.cost 도 있어야 한다(없으면 단가 직접 입력). 직원에게 저절로 주지 않는다(legacyAdminOnly)
-    F('dash.staffSale',  '직원출고(구매자·금액 정리 — 금액으로 원가를 알 수 있음)', 'dash', 'func', 'staff-sale.html', { danger: 2, rule: 'yes', legacyAdminOnly: true, needs: 'data.view' }),   // 지난 기록·고치기·삭제가 데이터 관리에 있어 입장이 같이 있어야 한다
+    //   지난 기록 보기·고치기·삭제는 데이터 관리 '직원출고 이력'(data.staffSale)도 함께 있어야 한다(2026-12-28 — 입력 권한만으로는 데이터 관리에 아무 화면도 안 보인다)
+    F('dash.staffSale',  '직원출고 입력(금액으로 원가를 알 수 있음 · 지난 기록 보기·고치기는 데이터 관리의 직원출고 이력도 함께)', 'dash', 'func', 'staff-sale.html', { danger: 2, rule: 'yes', legacyAdminOnly: true }),
     // 교환반품 불량 기록(2026-12-10) — 휴대폰 스캔 화면(퀵메뉴로 연다). 보기(목록·엑셀 받기)와 편집(스캔 기록·수량 고치기)을 나눈다.
     //   2026-12-14 입고·불량을 한 화면 return-scan.html(교환반품 스캔)로 합쳐 이름을 바꿨다 — id 는 그대로(역할에 준 권한·규칙이 그대로 이어지게).
     //   사유 목록 설정·줄 지우기는 관리자만(기능 id 없음). 새 기능이라 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
@@ -71,23 +73,32 @@ export const FEATURES = [
     F('dash.defectEdit', '교환반품 편집(입고·불량 기록 / 이력 보기와 함께면 수선 진행·택배사 목록 올리기)', 'returns', 'func', 'return-scan.html', { editOf: 'dash.defect', rule: 'yes', legacyAdminOnly: true }),
 
     // 데이터 관리(history.html) — 옛 권한에서는 관리자 전용이었다(app.js 가 버튼을 숨겼다)
+    //   2026-12-28 화면마다 기능 하나(사용자 요청). 옛 id 는 한 화면만 뜻하게 남기고 나머지를 새 id 로 나눴다 — 이미 준 권한은 SPLIT_V3(아래)로 이어진다.
+    //   화면 기능은 모두 needs 'data.view': 켜면 입장도 켜고 입장을 끄면 같이 끈다. 화면 ↔ 기능 표는 js/history-sections.js SECTION_FEATURES.
+    //   서버 규칙으로도 막는 것은 직원출고·교환반품뿐이다(나머지 기록은 등록 직원이 읽는 자료라 화면에서만 가린다 — rule 'no').
     F('data.view',     '데이터 관리 입장',    'data', 'page', 'history.html', { menu: '데이터 관리', legacyAdminOnly: true }),
-    // 운영 리포트(2026-11-05 통합): 요약·생산성·인력 탭 = data.analysis, 비용·보고서(결산)·상세 표·업무 담당 변화 = data.reports
-    F('data.analysis', '운영 리포트(요약·생산성·인력)', 'data', 'sub', 'history.html', { legacyAdminOnly: true,
+    // 운영 리포트(2026-11-05 통합): 요약·생산성·인력 탭 = data.analysis, 비용·보고서(결산)·상세 표·업무 담당 변화 = data.reports. '운영 리포트' 자체(tab=ops)는 둘 중 하나로 열린다
+    F('data.analysis', '운영 리포트(요약·생산성·인력)', 'data', 'sub', 'history.html', { legacyAdminOnly: true, needs: 'data.view',
         sub: ['tab=ops', 'tab=ops&sub=summary', 'tab=ops&sub=productivity', 'tab=ops&sub=staffing'] }),
-    F('data.forecast', '업무 예상·물량 추세',  'data', 'sub',  'history.html', { legacyAdminOnly: true,
-        sub: ['tab=forecast', 'tab=forecast&fview=today', 'tab=forecast&fview=plan', 'tab=forecast&fview=accuracy', 'tab=prediction'] }),
-    F('data.records',  '업무·근태·검수·연차 이력 보기', 'data', 'sub', 'history.html', { legacyAdminOnly: true,
-        sub: ['tab=rawdata&sub=work', 'tab=rawdata&sub=attendance', 'tab=rawdata&sub=inspection', 'tab=rawdata&sub=leave'] }),
-    // 교환반품 이력·입고 이력(2026-12-23 data.records 에서 나눔) — 이 기능만으로 열린다(스캔 권한 없이도). 규칙도 이 기능으로 읽기를 연다(스캔 권한으로도 읽히므로 partial).
-    //   needs: 켤 때 데이터 관리 입장도 같이 켜고, 입장을 끄면 같이 끈다(perm-model.js pairOn) — 입장이 없으면 화면에 갈 수 없다
-    F('data.returns',  '교환반품 이력·입고 이력 보기(엑셀 받기·바코드 출력)', 'returns', 'sub', 'history.html', { legacyAdminOnly: true, rule: 'partial', needs: 'data.view',
-        sub: ['tab=rawdata&sub=returns', 'tab=rawdata&sub=intake'] }),
-    // 직원출고 이력(2026-12-24) — 보기·엑셀만. 입력·고치기·삭제는 dash.staffSale(담당자는 이 기능 없이도 이 화면이 열린다)
-    F('data.staffSale', '직원출고 이력 보기(엑셀 받기 — 금액으로 원가를 알 수 있음)', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 2, rule: 'partial', needs: 'data.view',
+    F('data.reports',  '운영 리포트 비용·보고서·상세 표·담당 변화', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 1, needs: 'data.view',
+        sub: ['tab=ops', 'tab=ops&sub=productivity&detail=tables', 'tab=ops&sub=productivity&owner=1', 'tab=ops&sub=cost', 'tab=ops&sub=cost&settle=1'] }),
+    F('data.personal', '개인 리포트', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 1, needs: 'data.view', sub: ['tab=rawdata&sub=personal'] }),
+    F('data.forecast', '업무 예상',  'data', 'sub',  'history.html', { legacyAdminOnly: true, needs: 'data.view',
+        sub: ['tab=forecast', 'tab=forecast&fview=today', 'tab=forecast&fview=plan', 'tab=forecast&fview=accuracy'] }),
+    F('data.prediction', '물량 추세 예측', 'data', 'sub', 'history.html', { legacyAdminOnly: true, needs: 'data.view', sub: ['tab=prediction'] }),
+    F('data.records',  '업무 이력', 'data', 'sub', 'history.html', { legacyAdminOnly: true, needs: 'data.view', sub: ['tab=rawdata&sub=work'] }),
+    F('data.attendance', '근태 이력', 'data', 'sub', 'history.html', { legacyAdminOnly: true, needs: 'data.view', sub: ['tab=rawdata&sub=attendance'] }),
+    F('data.inspection', '검수 이력', 'data', 'sub', 'history.html', { legacyAdminOnly: true, needs: 'data.view', sub: ['tab=rawdata&sub=inspection'] }),
+    // 교환반품 이력·입고 이력(2026-12-23 data.records 에서 나눔, 2026-12-28 둘로 나눔) — 스캔 권한 없이도 이 기능만으로 열린다.
+    //   서버 규칙 returnsRead 는 둘 중 하나면 읽기를 연다(이력 화면이 입고 기록도 읽는다) — 두 화면을 서로 가리는 것은 화면만이라 partial.
+    F('data.returns',  '교환반품 이력(엑셀 받기)', 'data', 'sub', 'history.html', { legacyAdminOnly: true, rule: 'partial', needs: 'data.view', sub: ['tab=rawdata&sub=returns'] }),
+    F('data.intake',   '교환반품 입고 이력(엑셀 받기·바코드 출력·택배사 목록 보기)', 'data', 'sub', 'history.html', { legacyAdminOnly: true, rule: 'partial', needs: 'data.view', sub: ['tab=rawdata&sub=intake'] }),
+    // 직원출고 이력(2026-12-24) — 보기·엑셀. 고치기·삭제·재고 처리 표시는 dash.staffSale 도 있어야 한다(입력만 받은 사람에게는 이 화면이 안 보인다 — 2026-12-28)
+    F('data.staffSale', '직원출고 이력(엑셀 받기 — 금액으로 원가를 알 수 있음)', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 2, rule: 'partial', needs: 'data.view',
         sub: ['tab=rawdata&sub=staffsale'] }),
-    F('data.reports',  '비용·보고서·상세 표·담당 변화·개인 리포트·경영 지표·마일스톤', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 1,
-        sub: ['tab=ops&sub=productivity&detail=tables', 'tab=ops&sub=productivity&owner=1', 'tab=ops&sub=cost', 'tab=ops&sub=cost&settle=1', 'tab=rawdata&sub=personal', 'tab=rawdata&sub=management', 'tab=milestones'] }),
+    F('data.leave',    '연차 관리', 'data', 'sub', 'history.html', { legacyAdminOnly: true, needs: 'data.view', sub: ['tab=rawdata&sub=leave'] }),
+    F('data.management', '경영 지표', 'data', 'sub', 'history.html', { legacyAdminOnly: true, danger: 1, needs: 'data.view', sub: ['tab=rawdata&sub=management'] }),
+    F('data.milestones', '운영 마일스톤', 'data', 'sub', 'history.html', { legacyAdminOnly: true, needs: 'data.view', sub: ['tab=milestones'] }),
     F('data.editRecords',    '이력 기록 추가·수정·삭제', 'data', 'func', 'history.html', { legacyAdminOnly: true, danger: 2 }),
     F('data.editAttendance', '출퇴근·근태 수정',         'data', 'func', 'history.html', { legacyAdminOnly: true, danger: 2 }),
     // 운영 계획(예산·목표·월별 실적 입력) 편집 — 2026-11-30 새로 나눔(예전엔 관리자면 누구나). 입장(data.view)과 짝이 아니다
@@ -157,6 +168,24 @@ export const GRANTABLE_IDS = FEATURES.filter(f => f.grantable).map(f => f.id);
 export const EDIT_OF = Object.fromEntries(FEATURES.filter(f => f.editOf).map(f => [f.id, f.editOf]));
 export const EDIT_FOR = Object.fromEntries(FEATURES.filter(f => f.editOf).map(f => [f.editOf, f.id]));
 
+// 데이터 관리 화면별로 나누기(permSchema 3, 2026-12-28) — 나누기 전에 저장된 권한에 왼쪽 id 가 있으면 오른쪽 화면도 있었다.
+//   perm.js upgradeIds 가 역할·allow·deny·관리자 제한에 똑같이 더한다(관리자가 다시 저장하면 그 결과가 저장된다).
+export const SPLIT_V3 = {
+    'data.records':  ['data.attendance', 'data.inspection', 'data.leave'],
+    'data.returns':  ['data.intake'],
+    'data.forecast': ['data.prediction'],
+    'data.reports':  ['data.personal', 'data.management', 'data.milestones']
+};
+
+// 권한 화면(js/admin-perm.js)에서 '데이터 관리' 묶음을 나눠 보이는 줄 — 화면 순서는 js/history-sections.js SECTION_GROUPS 와 같다. 입장(data.view)은 맨 위에 따로.
+export const DATA_ROWS = [
+    { title: '분석',      ids: ['data.analysis', 'data.reports', 'data.personal'] },
+    { title: '예측·계획', ids: ['data.forecast', 'data.prediction'] },
+    { title: '기록',      ids: ['data.records', 'data.attendance', 'data.inspection', 'data.returns', 'data.intake', 'data.staffSale', 'data.leave'] },
+    { title: '보고',      ids: ['data.management', 'data.milestones'] },
+    { title: '편집',      ids: ['data.editRecords', 'data.editAttendance', 'data.planEdit'], edit: true }
+];
+
 /** 예전 기본 메뉴 이름(menuAliases)이고 같은 페이지로 가는 메뉴면 지금 이름, 아니면 null. page = 링크 경로(linkPath). */
 export const renamedMenuName = (name, page) => {
     const f = FEATURES.find(x => x.kind === 'page' && x.page === page && Array.isArray(x.menuAliases) && x.menuAliases.includes(name));
@@ -179,6 +208,20 @@ export const childFeaturesOf = (pageId) => {
     return FEATURES.filter(f => (f.kind === 'sub' || f.kind === 'func') && f.page === p.page).map(f => f.id);
 };
 
+/** 페이지 파일 + 주소 뒤 해시('#' 없이) → 그 하위 화면을 여는 기능 id 들(하나라도 있으면 열린다). 하위 기능이 없는 주소면 빈 목록.
+ *  정확히 같은 것이 없으면 뒤쪽 '&칸=값' 을 하나씩 떼며 찾는다('tab=rawdata&sub=work&gran=day' → 업무 이력). */
+export const subFeaturesOf = (page, hash) => {
+    let h = String(hash || '').replace(/^#/, '');
+    while (h) {
+        const hit = FEATURES.filter(f => f.kind === 'sub' && f.page === page && f.sub.includes(h)).map(f => f.id);
+        if (hit.length) return hit;
+        const i = h.lastIndexOf('&');
+        if (i < 0) break;
+        h = h.slice(0, i);
+    }
+    return [];
+};
+
 // 역할 프리셋(설계 5.1 — 0단계 점검 결과로 확정, 2026-10-19). roleId 는 영문 고정, 이름은 관리 화면에서 바꿀 수 있다.
 // 0단계: 재직 일반 9명 전원이 대시보드·중국제작 미발계산기를, 8명이 내 연차관리를 가졌고 매뉴얼·계산기는 0명이었다.
 //   → 기본 직원은 '지금 다 가진 것'으로 잡았다(옛 권한에서 넘어올 때 예외가 가장 적고, 아무것도 새로 열리지 않게).
@@ -192,7 +235,7 @@ export const PRESET_ROLES = {
     inbound:  { name: '입고·중국 담당',    order: 4, features: [...BASIC, 'scan.view', 'scan.edit', 'products.view', 'products.edit', 'supplies.view', 'supplies.edit'] },
     // 2026-11-10 플랫폼 출고 웹 이식 — 기본 직원 + 플랫폼 출고. ⚠️ 역할을 이미 저장한 설정(mainConfig.permRoles)에는 저절로 생기지 않는다(관리 화면에서 추가)
     ship:     { name: '플랫폼 출고 담당',   order: 5, features: [...BASIC, 'ship.platform', 'ship.edit'] },
-    bot:      { name: '자동화(시스템 계정)', order: 6, features: ['data.view', 'data.forecast'] }
+    bot:      { name: '자동화(시스템 계정)', order: 6, features: ['data.view', 'data.forecast', 'data.prediction'] }
 };
 export const DEFAULT_ROLE_ID = 'basic';
 

@@ -1,6 +1,7 @@
 // === js/app-shell-data.js ===
-// 공통 상단바(js/app-shell.js)가 쓰는 고정 데이터와 경로 계산. 순수 모듈(의존은 lib 상수 mibal2-mode.js 하나, 테스트: tests/app-shell.test.js).
+// 공통 상단바(js/app-shell.js)가 쓰는 고정 데이터와 경로 계산. 순수 모듈(의존은 lib 의 mibal2-mode.js·feature-catalog.js, 테스트: tests/app-shell.test.js).
 import { MIBAL2_LIVE, MIBAL2_MENU_NAME, MIBAL2_OLD_MENU_NAME } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
+import { subFeaturesOf } from './lib/feature-catalog.js?v=2ee210c67e39-67df3282';
 
 // 메뉴의 '보이는 이름'만 바꾼 것(2026-11-04). 저장값·권한·연결(ACTION_MENU_NAMES·memberMenuAccess·dashboardMenu)은 왼쪽 옛 이름 그대로다.
 //   사이드바(js/ui-main-dashboard.js)·공통 상단바 메뉴·검색에서 보일 때만 오른쪽 이름으로 쓴다.
@@ -308,8 +309,10 @@ const fileOfRel = (rel) => String(rel || '').split('#')[0].split('?')[0];
 
 /** 빠른 이동 결과 목록 — '홈' + 보이는 메뉴(대시보드·업무 마감 제외) + 그 메뉴 화면의 하위 목적지.
  *  groups 는 resolveMenuGroups 결과({category, items:[{name, link}]}). role 이 'admin' 이 아니면 adminOnly 를 뺀다.
+ *  can = (기능 id) => boolean — 하위 화면 기능이 따로 있는 주소(데이터 관리)는 권한이 있을 때만 넣는다. can 이 없으면 뺀다(닫는 쪽, 2026-12-28).
  *  돌려주는 url 은 앱 기준 상대경로. */
-export const buildDestinations = (groups, role) => {
+export const buildDestinations = (groups, role, can = null) => {
+    const subOk = (file, hash) => { const ids = subFeaturesOf(file, hash); return !ids.length || (typeof can === 'function' && ids.some(id => !!can(id))); };
     const out = [{ kind: 'home', label: '홈', parent: '', keywords: ['대시보드', '메인'], url: HOME_FILE }];
     const parents = new Map();   // 파일 → 메뉴 이름(처음 것)
     for (const g of (groups || [])) {
@@ -324,6 +327,7 @@ export const buildDestinations = (groups, role) => {
     for (const [file, parentName] of parents) {
         for (const d of (SUB_DESTINATIONS[file] || [])) {
             if (d.adminOnly && role !== 'admin') continue;
+            if (!subOk(file, d.hash)) continue;
             out.push({ kind: 'sub', label: d.label, parent: parentName, keywords: d.keywords || [],
                        url: file + (d.hash ? '#' + d.hash : ''), adminOnly: !!d.adminOnly });
         }
