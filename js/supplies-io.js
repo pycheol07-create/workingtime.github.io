@@ -23,7 +23,8 @@ import {
     safeItems, searchItems, favoriteItems, looksLikeBarcode, hangulBarcodeHint, burstCode, cardSummary, fmt, baseUnit, SESSION_KEY,
     dropdownGroups, speechText, slotId, slotOf, countsDesc, pressSlot, unpressSlot, slotRows, otherDirCount, slotEmptiedBy, agoText, slotIsOld,
     kstDayStartMs, kstTimeText, historyRows
-} from './lib/supplies-io.js?v=bc94a259a987-f29708e5';
+} from './lib/supplies-io.js?v=65b598bfbf30-bb085af2';
+import { hangulToKeys, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { canFeature, currentPerm, denyNotice } from './feature-gate.js?v=4fdc7446f788-cda21766';
 // 편집 권한(supplies.edit, 2026-11-30) — 누름·전송·비우기·되돌리기는 이 화면 전체가 편집이다. 저장소(supplies-ledger-store.js)도 한 번 더 본다.
@@ -72,7 +73,7 @@ let asking = 0;            // 앱 확인창·안내창이 떠 있는 수 — 그
 const HIST_MAX = 300;
 let hist = { open: false, days: 2, mine: false, entries: [], loading: false, err: '', full: false, msg: '', msgOk: false };
 const reverting = new Set();   // 되돌리는 중인 기록 id — 두 번 눌러도 한 번만(서버도 rv-{id} 한 번만)
-const HANGUL_TEXT = '바코드가 한글로 들어왔습니다 — 한/영 키를 영문으로 바꾼 뒤 다시 스캔하세요.';
+const HANGUL_TEXT = '바코드를 읽지 못했습니다 — 한/영 키를 영문으로 바꾼 뒤 다시 스캔하세요.';   // 자판 자리로도 못 읽은 글자가 섞였을 때만
 
 const nameOf = (id) => (byId.get(id) ? byId.get(id).name : '(알 수 없는 비품)');
 // 사람 이름 — byEmail → memberEmails(비품관리 이력과 같은 방식). 모르면 '다른 사람'
@@ -421,14 +422,14 @@ function pick(id) {
 function handleCode(raw, fromCamera = false) {
     const code = String(raw || '').trim();
     if (!code) return;
-    const hit = findByBarcode(items, code);
+    // 키보드가 한글이면 바코드가 한글로 들어온다 — 같은 키의 영문으로 되돌려 등록된 바코드와 정확히 맞을 때만 고른다
+    const keys = fromCamera ? code : hangulToKeys(code), hit = findByBarcode(items, code) || findByBarcode(items, keys);
     if (hit) { pick(hit.id); return; }
     if (!fromCamera) {
         const hits = searchItems(items, code);
         if (hits.length === 1) { pick(hits[0].id); return; }
         if (hits.length) return;   // 여럿 — 목록에서 고른다
-        // 한글 입력 상태로 스캐너가 친 글자 — 영문으로 바꿔 맞추지 않는다(틀린 비품을 고를 수 있다). 안내만
-        if (hangulBarcodeHint(code)) { setMsg(HANGUL_TEXT); $('si-search').select(); return; }
+        if (hangulBarcodeHint(code)) { setMsg(`찾는 비품이 없습니다. 바코드(${keys.slice(0, 40)})를 찍은 것이면 비품 관리에서 비품에 연결해 주세요.`); $('si-search').select(); return; }
     }
     if (fromCamera || looksLikeBarcode(code)) {
         setMsg(`등록되지 않은 바코드(${code.slice(0, 40)}) — 비품 관리에서 비품에 연결해 주세요.`);
@@ -777,9 +778,10 @@ function wire() {
             handleCode(b.code);
             return;
         }
-        if (e.key === 'Process' || e.key.length === 1) {
+        const key = keyChar(e);
+        if (key === 'Process' || key.length === 1) {
             if (burst.length && now - burst[burst.length - 1].t > 60) burst = [];
-            burst.push({ key: e.key, t: now });
+            burst.push({ key, t: now });
             if (burst.length > 40) burst.shift();
         } else if (e.key === 'Shift' || e.key === 'CapsLock') {
             // 스캐너는 대문자마다 Shift 를 먼저 보낸다 — 모은 글자를 지우지 않는다

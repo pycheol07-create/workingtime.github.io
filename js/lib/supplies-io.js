@@ -57,13 +57,13 @@ export function dropdownGroups(items) {
 /** 바코드처럼 보이는 글자(영문·숫자·_- 4~40자, 숫자 하나 이상) — 모르는 바코드 안내에 쓴다 */
 export const looksLikeBarcode = (q) => /^[A-Za-z0-9_-]{4,40}$/.test(str(q)) && /\d/.test(str(q));
 
-/** 한글 입력 상태에서 스캐너가 친 것 같은 글자(한글 + 숫자·영문, 4자 이상) — 바꿔 맞추지 않고 '한/영 키 확인' 안내만 한다 */
+/** 한글 입력 상태에서 스캐너가 친 것 같은 글자(한글 + 숫자·영문, 4자 이상) — 등록된 바코드와 안 맞았을 때 안내에 쓴다(되돌려 맞추기는 js/lib/hangul-keys.js) */
 export const hangulBarcodeHint = (q) => { const t = str(q); return t.length >= 4 && /[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(t) && /[0-9A-Za-z]/.test(t); };
 
 export const BURST_GAP_MS = 60;   // 스캐너 글자 사이 간격 상한(사람 손은 보통 이보다 느리다)
 /**
  * 찾기 칸 밖에서 받은 키 묶음(keys = [{ key, t }], Enter 직전까지) → 스캐너 입력이면 { code, ime }, 아니면 null.
- * 4자 이상이고 글자 사이가 모두 BURST_GAP_MS 이하일 때만. ime = 한글 입력 중이라 글자 대신 'Process' 가 온 것(안내만).
+ * 4자 이상이고 글자 사이가 모두 BURST_GAP_MS 이하일 때만. ime = 한글 입력 중이라 글자 대신 'Process' 가 왔고 자판 자리로도 못 읽은 것(안내만).
  */
 export function burstCode(keys, enterAt) {
     const k = Array.isArray(keys) ? keys : [];

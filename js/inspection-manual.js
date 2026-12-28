@@ -20,14 +20,14 @@
 // 옵션 칩(2026-11-17): 색상별 묶음 + 사이즈 순서(lib groupOptions), 옵션이 MANY_OPTIONS 개 넘으면 거르기 칸·묶음별 [전체], 사라진 옵션은 접어 둔다.
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { renderTodoList, selectTodoItem } from './inspection-logic.js?v=afb1689a2617-4c39e921';
-import { toggleScanner, startInlineScanner } from './inspection-media.js?v=afb1689a2617-dbe75b51';
+import { renderTodoList, selectTodoItem } from './inspection-logic.js?v=4babaddb0b6a-4c39e921';
+import { toggleScanner, startInlineScanner } from './inspection-media.js?v=4babaddb0b6a-dbe75b51';
 import { S as PS, loadCatalog, loadLoc, locOf } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { thicknessFromHistoryDoc } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import {
     KINDS, findCandidates, manualItem, typedItem, addToList, historyId, historyCodes, pickHistoryByCode,
     totalItemOf, typedTotalItem, quickPick, groupOptions, optionMatches, MANY_OPTIONS
-} from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
+} from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { doc, getDoc, getDocs, collection, query, where, limit as fsLimit, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const PICKER_ID = 'insp-manual-picker';

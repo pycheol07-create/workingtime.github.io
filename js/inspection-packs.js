@@ -10,12 +10,12 @@
 // ⚠️ 공급처는 코드만(supplierCode). supplierName 은 빈칸(CLAUDE.md 3절).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { showToast, getTodayDateString, escapeHtml } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { renderTodoList, openInspectionListWindow } from './inspection-logic.js?v=afb1689a2617-4c39e921';
+import { renderTodoList, openInspectionListWindow } from './inspection-logic.js?v=4babaddb0b6a-4c39e921';
 import { opt1Of } from './lib/mibal2-live.js?v=7ccac6277373-d7d6b954';   // 자리의 '옵션추가항목1'만(rawDataStr 의 다른 칸 — 공급처 등 — 은 돌려주지 않는다)
-import { fetchAllHistoryData } from './history-data-manager.js?v=b9f05e6cde3f-a2851752';
+import { fetchAllHistoryData } from './history-data-manager.js?v=ea1cac943e55-a2851752';
 import { doc, getDoc, getDocs, collection, query, where, documentId, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { parseInspPacks, buildCards, previewCount, existingCount, refsFromDays, thicknessFromHistoryDoc, samplesFromLocations, locsByCode, locItemsFromZone, inspectedKeysFromHistory, packInspected } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
-import { mergePackCards } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
+import { mergePackCards } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 
 const DOC_PATH = ['artifacts', 'team-work-logger-v2', 'integrations', 'inspPacks'];
 const PICKER_ID = 'insp-pack-picker';

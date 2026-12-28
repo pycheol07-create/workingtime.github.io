@@ -3,7 +3,7 @@
 // 판정·저장 규칙은 js/inspection-logic.js 의 saveInspectionAndNext 를 그대로 옮겼다(동작을 바꾸지 않는 것이 원칙).
 // 화면 카드 HTML 은 모든 값을 escapeHtml 로 통과시킨다.
 import { escapeHtml } from '../utils.js?v=a4954994ca3e-a6b412f1';
-import { isManualOnly, inspTypeLabel } from './insp-manual.js?v=25e0bc0396d2-21f87941';
+import { isManualOnly, inspTypeLabel } from './insp-manual.js?v=e7093e5181c4-1dd53053';
 import { PHOTO_MAX, photoUrl } from './total-insp.js?v=43aae8977d51-a4419459';
 
 /** 체크리스트 키 — 화면(components/modals-form-inspection.html) 순서. 두께(thickness)는 판정에서 빠진다. */

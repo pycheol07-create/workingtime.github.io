@@ -15,13 +15,13 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/f
 import { canFeature, currentPerm, onPerm } from './feature-gate.js?v=4fdc7446f788-cda21766';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
-import { showConfirm, getActiveTeamMembers } from './utils.js?v=a4954994ca3e-a6b412f1';
+import { showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS, loadLoc, locOf, tsMs, fmtDateTime } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { loadAll as loadCosts, costOf, costMeta } from './product-cost-store.js?v=4bf010ecb46f-ca7856b7';
-import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
+import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { stockFromLoc, isEtcSpot } from './lib/total-insp.js?v=43aae8977d51-a4419459';
-import { hangulBarcodeHint } from './lib/supplies-io.js?v=bc94a259a987-f29708e5';
+import { scanCode, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { kstDate } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
@@ -29,8 +29,8 @@ import { cameraSession, LOST_TEXT as CAM_LOST_TEXT } from './lib/camera-session.
 import { makeSeen } from './lib/waybill-scan.js?v=c0936d48853e-5a3d2193';
 import {
     COL, FEATURE, VIEW_FEATURE, QTY_MAX, UNIT_MAX, LINES_MAX, clean, splitCode, codeInNumber, isBad, won, isDate, unitOf, numIn, addLine, fillUnits, lineAmount, totals, checkSale, bodyOf, sameBody,
-    rowOf, peopleOf, findPeople, recentBuyers, otherDepts, deptChoices
-} from './lib/staff-sale.js?v=b07f9eb6e33c-2edc3e85';
+    kindOf, sameLine, pastBuy, autoUnit, rowOf, peopleOf, findPeople, recentBuyers, otherDepts, deptChoices
+} from './lib/staff-sale.js?v=28f7f9953045-b4027230';
 
 const { db, auth } = initializeFirebase();
 const CONFIG_REF = doc(db, 'artifacts', 'team-work-logger-v2', 'config', 'mainConfig');
@@ -46,20 +46,24 @@ const code = (e) => (e && (e.code || e.name)) || 'unknown';
 
 let started = '';                // 시작한 계정 uid
 let me = { email: '', name: '' };
-let members = [];
 let ready = false;               // 상품·위치·원가 읽기가 끝났나(그 전에 찍은 것은 줄 세워 기다린다)
 let readyP = null;
 let costOk = false;
 let saving = false;
 let asking = 0;
 const rowsById = new Map();      // 읽은 기록(삭제 포함 안 함)
+let pastOk = false;              // 지난 기록을 읽었나 — 못 읽었으면 '산 기록 없음' 이라고 말하지 않는다
 let last = null;                 // 방금 저장한 건 { id, text } — 맨 위에 보이고 [고치기]로 다시 연다
 
 const newId = () => doc(collection(db, COL)).id;
 // 지금 만드는(고치는) 건. editing = { rev, body, back } 이면 고치는 중(back = 이력 화면에서 왔다 — 끝나면 돌아간다)
 // held = 찍었지만 넣지 못한 코드와 횟수 [{ t, n }](남아 있으면 저장을 막는다) · unsure = 저장했는데 결과를 모름
+// mode = 판매·반품·교환(고치는 중에는 못 바꾼다) · side = 교환에서 지금 찍는 쪽(in 돌려받음 | out 새로 가져감)
+// 줄의 auto = 단가를 저절로 넣음(저장하지 않는 표시) — 구매자를 바꾸거나 원가·지난 기록이 늦게 오면 다시 셈한다. 사람이 고친 단가와 저장했던 단가는 그대로 둔다
 // picked = 옵션을 골라 넣은 바코드 → 상품코드
-let cur = { id: newId(), editing: null, items: [], held: [], picked: {}, unsure: false };
+const blank = () => ({ id: newId(), editing: null, items: [], held: [], picked: {}, unsure: false, mode: 'sale', side: 'in' });
+let cur = blank();
+const backNow = () => cur.mode === 'return' || (cur.mode === 'exchange' && cur.side === 'in');   // 지금 찍는 것이 돌려받는 상품인가
 let cands = [];
 let autoDept = '';               // 이름을 고르며 저절로 채운 부서 — 이름을 바꾸면 비운다
 let day = kstDate();             // 화면이 '오늘' 로 넣어 둔 날짜 — 밤새 켜 두면 rollDay 가 새 날짜로 바꾼다
@@ -75,7 +79,7 @@ function toast(msg, t = 2800) {
 }
 const say = (id, text, kind = '') => { const el = $(id); el.textContent = text; el.className = `ss-msg ${kind}`; };
 const rowsAll = () => [...rowsById.values()];
-const people = () => peopleOf(rowsAll(), members);
+const people = () => peopleOf(rowsAll());
 const isTouch = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 /** 상품 칸으로. 휴대폰·카메라를 켠 동안은 커서를 두지 않는다(자판이 화면을 가린다) — 그래도 스캐너로 찍으면 상품 칸이 받는다 */
 function focusFind() {
@@ -85,8 +89,8 @@ function focusFind() {
 const focusName = () => { if (!isTouch()) $('ss-name').focus(); window.scrollTo(0, 0); };
 
 // ───────── 입력 ─────────
-// 재고 처리 표시(ezDone)는 데이터 관리 '직원출고 이력'에서만 바꾼다(2026-12-28) — 새 기록은 '안 함', 고칠 때는 있던 표시 그대로
-const formNow = () => ({ date: $('ss-date').value, name: $('ss-name').value, dept: $('ss-dept').value, items: cur.items, ezDone: !!(cur.editing && cur.editing.body.ezDone) });
+// ezDone(옛 재고 처리 표시)은 화면에서 없앴다(2026-12-28) — 규칙의 16칸이라 false 로 두고, 고칠 때는 있던 값 그대로
+const formNow = () => ({ date: $('ss-date').value, name: $('ss-name').value, dept: $('ss-dept').value, items: cur.items, mode: cur.mode, ezDone: !!(cur.editing && cur.editing.body.ezDone) });
 /** 날이 바뀌었으면 '오늘' 로 넣어 둔 칸만 새 날짜로(사람이 고른 다른 날짜는 그대로) */
 function rollDay() {
     const t = kstDate();
@@ -104,7 +108,7 @@ function dirty() {
 
 function resetForm({ keepDate = false } = {}) {
     stopScan();
-    cur = { id: newId(), editing: null, items: [], held: [], picked: {}, unsure: false };
+    cur = blank();
     rollDay();
     autoDept = '';
     $('ss-name').value = '';
@@ -120,10 +124,74 @@ function resetForm({ keepDate = false } = {}) {
 /** 오늘이 아닌 날짜면 알린다 — 지난 종이를 몰아 넣을 수 있게 날짜는 다음 사람에게 이어진다 */
 const renderDateNote = () => { const d = $('ss-date').value; $('ss-date-note').hidden = !isDate(d) || d === kstDate(); };
 const saveLabel = () => (cur.editing ? '고친 내용 저장' : '완료');
+const MODE_NOTE = { sale: '', return: '돌려받는 상품을 찍으면 돌려줄 금액이 나옵니다. 산 기록이 있으면 살 때 단가로 계산합니다.', exchange: '돌려받는 상품과 새로 가져가는 상품을 나눠 찍으면 차액이 나옵니다.' };
+function renderMode() {
+    const mark = (sel, k, on) => document.querySelectorAll(sel).forEach(b => { b.classList.toggle('is-on', b.dataset[k] === on); b.setAttribute('aria-pressed', String(b.dataset[k] === on)); });
+    mark('[data-mode]', 'mode', cur.mode);
+    mark('[data-side]', 'side', cur.side);
+    document.querySelectorAll('[data-mode]').forEach(b => { b.disabled = !!cur.editing && b.dataset.mode !== cur.mode; });
+    $('ss-mode-note').textContent = cur.editing ? '고치는 중에는 종류를 바꿀 수 없습니다. 잘못 골랐으면 이력에서 삭제하고 다시 넣어 주세요.' : MODE_NOTE[cur.mode];
+    $('ss-sides').hidden = cur.mode !== 'exchange';
+}
+/** 찍는 쪽이 바뀌기 전에 — 아직 넣지 못한 바코드가 다른 쪽으로 들어가지 않게 먼저 정리하게 한다 */
+function canSwitch() {
+    if (saving || asking) return false;
+    commitNumber();
+    if (!finding && !cur.held.length) return true;
+    say('ss-find-msg', finding ? '방금 찍은 상품을 넣는 중입니다. 잠시 뒤 다시 눌러 주세요.' : '아직 넣지 못한 바코드가 있습니다. 먼저 옵션을 고르거나 ✕로 지워 주세요.', 'warn');
+    return false;
+}
+function afterSwitch() {
+    // 카메라의 '방금 읽은 바코드' 는 비우지 않는다 — 아직 비추고 있는 상품이 반대쪽으로 들어간다. 맞교환은 치웠다가 다시 비춘다
+    clearFind();
+    renderMode();
+    reprice();
+    renderLines();
+    if (clean($('ss-name').value)) focusFind(); else focusName();
+}
+async function setMode(m) {
+    if (m === cur.mode || cur.editing || !canSwitch()) return;
+    const id = cur.id, back = m === 'return';
+    if (cur.mode === 'exchange') {
+        const drop = cur.items.filter(l => !!l.r !== back).length;
+        if (drop && drop < cur.items.length) {
+            if (!(await ask(`${back ? '새로 가져가는' : '돌려받는'} 상품 ${drop}가지는 빼고 ${back ? '반품' : '판매'}(으)로 바꿀까요?`, { title: '종류 바꾸기', okText: '바꾸기', cancelText: '돌아가기' })) || cur.id !== id || !canSwitch()) return;
+            cur.items = cur.items.filter(l => !!l.r === back);
+        }
+    }
+    if (m === 'exchange') cur.side = cur.items.some(l => l.r) ? 'out' : 'in';
+    else cur.items = cur.items.map(({ r, ...l }) => (back ? { ...l, r: true } : l));   // 넣은 상품은 그대로 두고 종류만 바꾼다
+    cur.mode = m;
+    afterSwitch();
+}
+function setSide(side) {
+    if (side === cur.side || !canSwitch()) return;
+    cur.side = side;
+    afterSwitch();
+}
+
+/** 돌려받은 줄 — 이 사람이 지난 기록에서 그 상품을 산 것 */
+const pastOf = (l) => (l.r ? pastBuy(rowsAll(), $('ss-name').value, $('ss-dept').value, l.c, cur.id) : null);
+const priceOf = (l) => autoUnit(l, pastOf(l), costOk ? costOf(l.c)[0] : null);
+/** 저절로 넣은 단가를 다시 셈한다 — 표를 새로 그리지 않고 칸만 고친다(옮겨 가던 커서가 사라지지 않게) */
+function reprice() {
+    const old = cur.items;
+    cur.items = old.map(l => (l.auto && !isBad(l, 'u') ? { ...l, ...priceOf(l) } : l));
+    document.querySelectorAll('#ss-lines tr[data-c]').forEach(tr => {
+        const i = cur.items.findIndex(x => sameLine(x, tr.dataset.c, tr.dataset.r)), l = cur.items[i], el = tr.querySelector('[data-k=u]');
+        if (!l) return;
+        // 치고 있는 숫자는 두고, 커서만 있으면 새 단가로
+        if (!isBad(l, 'u') && (el !== document.activeElement || el.value === (old[i].u == null ? '' : won(old[i].u)))) { el.value = l.u == null ? '' : won(l.u); el.classList.toggle('bad', l.u == null); }
+        tr.querySelector('.ss-tag').textContent = tagOf(l);
+        tr.querySelector('[data-amt]').textContent = amtOf(l);
+    });
+    renderTotal();
+}
+
 function renderEditing() {
+    renderMode();
     $('ss-editing').hidden = !cur.editing;
-    if (cur.editing) $('ss-editing-text').textContent = '지난 기록을 고치는 중입니다. 이미 넣은 상품의 단가는 저장했던 값 그대로입니다.'
-        + (cur.editing.body.ezDone ? ' 재고 처리함으로 표시된 기록이라, 수량을 바꾸면 이지어드민 재고도 직접 맞춰야 합니다.' : '');
+    if (cur.editing) $('ss-editing-text').textContent = '지난 기록을 고치는 중입니다. 이미 넣은 상품의 단가는 저장했던 값 그대로입니다.';
     $('ss-save').textContent = saveLabel();
     $('ss-save-note').hidden = !!cur.editing;
     $('ss-clear').hidden = !!cur.editing;
@@ -142,8 +210,8 @@ const recentOn = () => !clean($('ss-name').value) && !cur.editing && $('ss-depts
 const personBtn = (p) => `<button type="button" class="ss-person" data-name="${esc(p.name)}" data-dept="${esc(p.dept)}">${esc(p.name)} <small>${esc(p.dept)}</small></button>`;
 function renderPeople(show) {
     const box = $('ss-people');
-    // 이름이 비어 있으면 지난 구매자는 위 '최근 구매자'에 있으니 아직 산 적 없는 직원만(같은 사람이 두 번 나오지 않게)
-    const list = show ? findPeople(clean($('ss-name').value) || cur.editing ? people() : people().filter(p => !p.past), $('ss-name').value) : [];
+    // 이름이 비어 있으면 '최근 구매자'가 이미 보인다(같은 사람이 두 번 나오지 않게)
+    const list = show && (clean($('ss-name').value) || cur.editing) ? findPeople(people(), $('ss-name').value) : [];
     box.hidden = !list.length;
     box.innerHTML = list.map(personBtn).join('');
     showDepts(false);
@@ -158,6 +226,7 @@ function showDepts(on) {
 function pickPerson(name, dept) {
     $('ss-name').value = name;
     $('ss-dept').value = autoDept = dept;
+    reprice();
     renderPeople(false);
     focusFind();
 }
@@ -173,8 +242,8 @@ function stockText(c) {
 }
 /** 지금 원가 — 화면에만 보인다(저장·엑셀에 넣지 않음). 권한이 없거나 못 읽었으면 null */
 const costNow = (c) => { const v = costOk ? costOf(c)[0] : null; return unitOf(v) === null ? null : v; };
-const lineHtml = (l, isNew) => `<tr data-c="${esc(l.c)}"${isNew ? ' class="is-new"' : ''}>
-    <td>${esc(l.n || '상품 DB에 없는 코드')}<small>${esc([l.o, l.c].filter(Boolean).join(' · '))}</small></td>
+const lineHtml = (l, isNew) => `<tr data-c="${esc(l.c)}"${l.r ? ' data-r="1"' : ''}${isNew ? ' class="is-new"' : ''}>
+    <td>${l.r ? '<span class="ss-back">돌려받음</span>' : ''}${esc(l.n || '상품 DB에 없는 코드')}<small>${esc([l.o, l.c].filter(Boolean).join(' · '))}</small></td>
     <td class="nw">${esc(spotText(l.c))}</td>
     <td class="r">${esc(stockText(l.c))}</td>
     <td class="r"><input class="ss-input num-in q${isBad(l, 'q') ? ' bad' : ''}" data-k="q" type="text" inputmode="numeric" value="${esc(isBad(l, 'q') ? l.bad.q : l.q)}" aria-label="수량"></td>
@@ -183,7 +252,15 @@ const lineHtml = (l, isNew) => `<tr data-c="${esc(l.c)}"${isNew ? ' class="is-ne
     <td class="r nw" data-amt>${amtOf(l)}</td>
     <td class="r"><button type="button" class="d-btn d-btn-sm" data-del aria-label="이 상품 빼기">빼기</button></td></tr>`;
 const amtOf = (l) => (l.u == null || isBad(l) ? '-' : won(lineAmount(l)));
-const tagOf = (l) => (isBad(l, 'u') ? '숫자가 아님' : l.u == null ? (costNow(l.c) === null ? '원가 없음' : '단가 없음') : l.m ? '직접 입력' : costNow(l.c) !== null && unitOf(costNow(l.c)) !== l.u ? '저장한 단가' : '');
+const tagOf = (l) => (l.r ? backTag(l) : saleTag(l));
+/** 돌려받은 줄의 꼬리말 — 단가가 어디서 왔나 + 산 수량보다 많이 돌려받나(막지는 않는다: 앱에 넣기 전에 산 것일 수 있다) */
+function backTag(l) {
+    if (isBad(l, 'u') || l.u == null) return saleTag(l);
+    const p = pastOf(l), from = p && p.u === l.u ? '살 때 단가' : l.m ? '직접 입력' : '';
+    const warn = !pastOk ? '산 기록 확인 못함' : !p ? '산 기록 없음' : p.left <= 0 ? '이미 돌려받은 상품' : l.q > p.left ? `산 수량 ${won(p.left)}개보다 많음` : '';
+    return [from, warn].filter(Boolean).join(' · ');
+}
+const saleTag = (l) => (isBad(l, 'u') ? '숫자가 아님' : l.u == null ? (costNow(l.c) === null ? '원가 없음' : '단가 없음') : l.m ? '직접 입력' : costNow(l.c) !== null && unitOf(costNow(l.c)) !== l.u ? '저장한 단가' : '');
 /** 찍은 뒤 안내에 붙는 가격 — 원가로 셈한 단가가 아니면 무엇인지 같이 말한다 */
 function priceText(l) {
     const c = costNow(l.c), tag = tagOf(l);
@@ -192,15 +269,21 @@ function priceText(l) {
     if (tag || c === null) return ` — ${c === null ? '' : `원가 ${won(c)}원, `}단가 ${won(l.u)}원${tag ? `(${tag})` : ''}`;
     return ` — 원가 ${won(c)}원, 부가세 포함 ${won(l.u)}원`;
 }
-function renderLines(newCode = '') {
-    $('ss-lines').innerHTML = cur.items.length ? cur.items.map(l => lineHtml(l, l.c === newCode)).join('')
+function renderLines(newLine = null) {
+    $('ss-lines').innerHTML = cur.items.length ? cur.items.map(l => lineHtml(l, !!newLine && sameLine(l, newLine.c, newLine.r))).join('')
         : '<tr><td colspan="8" class="ss-empty">상품 바코드를 찍으면 여기에 쌓입니다</td></tr>';
     renderTotal();
 }
 function renderTotal() {
     const t = totals(cur.items);
-    $('ss-total').textContent = `${won(t.total)}원`;
-    $('ss-total-n').textContent = t.n ? `${t.n}가지 ${won(t.qty)}개${t.noPrice ? ` · 단가 없는 상품 ${t.noPrice}가지` : ''}` : '';
+    $('ss-total').textContent = `${won(Math.abs(t.total))}원`;
+    $('ss-total-n').textContent = t.n ? `${cur.mode === 'sale' ? '' : `${moneyWord(t.total)} · `}${countText(cur.items)}${t.noPrice ? ` · 단가 없는 상품 ${t.noPrice}가지` : ''}` : '';
+}
+const moneyWord = (n) => (n < 0 ? '돌려줄 금액' : n > 0 ? '받을 금액' : '차액 없음');
+/** '2가지 3개', 교환이면 '돌려받음 1개 · 새 상품 2개' */
+function countText(items) {
+    const n = (back) => won(items.filter(l => !!l.r === back).reduce((s, l) => s + l.q, 0));
+    return kindOf(items) === 'exchange' ? `돌려받음 ${n(true)}개 · 새 상품 ${n(false)}개` : `${items.length}가지 ${won(items.reduce((s, l) => s + l.q, 0))}개`;
 }
 /** 지금 치고 있는 숫자 칸 */
 const typingNumber = () => { const el = document.activeElement; return el && el.dataset && el.dataset.k && $('ss-lines').contains(el) ? el : null; };
@@ -209,7 +292,7 @@ const commitNumber = () => { const el = typingNumber(); if (el) el.blur(); };
 /** 숫자 칸 하나를 고침 — 표를 다시 그리지 않는다(다음 칸으로 옮긴 커서가 사라지지 않게) */
 function onNumber(input) {
     const tr = input.closest('tr');
-    const i = cur.items.findIndex(l => l.c === tr.dataset.c);
+    const i = cur.items.findIndex(l => sameLine(l, tr.dataset.c, tr.dataset.r));
     if (i < 0) return;
     const l = cur.items[i], k = input.dataset.k;
     const scanned = codeInNumber(input.value);
@@ -222,20 +305,20 @@ function onNumber(input) {
     const only = scanned && !text;                     // 칸에 바코드만 찍힘 — 칸은 전 상태 그대로
     if (!only) delete bad[k];
     if (only) { /* 그대로 */ }
-    else if (k === 'u' && !text) next = { ...l, u: null, m: false };
+    else if (k === 'u' && !text) next = { ...l, u: null, m: false, auto: false };
     else if (n === null) {
         bad[k] = text;                                 // 친 글자를 남긴다 — 옛 값으로 되돌리면 고친 줄 알고 저장한다
         say('ss-find-msg', /^\d{8,}$/.test(text) ? '숫자 칸에 바코드가 찍힌 것 같습니다. 칸을 고친 뒤 상품 칸에서 다시 찍어 주세요.' : k === 'q' ? `수량은 1~${QTY_MAX} 숫자로 넣어 주세요.` : '단가는 숫자로만 넣어 주세요.', 'warn');
     } else if (k === 'q') next.q = n;
     else if (n !== l.u) {
-        const old = cur.editing && cur.editing.body.items.find(x => x.c === l.c);   // 저장했던 단가로 되돌리면 구분도 저장했던 대로
-        next = { ...l, u: n, m: old && old.u === n ? !!old.m : !(costOk && unitOf(costOf(l.c)[0]) === n) };
+        const old = cur.editing && cur.editing.body.items.find(x => sameLine(x, l.c, l.r)), p = pastOf(l);   // 저장했던(살 때) 단가로 되돌리면 구분도 그때대로
+        next = { ...l, auto: false, u: n, m: old && old.u === n ? !!old.m : p && p.u === n ? p.m : !(costOk && unitOf(costOf(l.c)[0]) === n) };
     }
     next.bad = bad;
     cur.items[i] = next;
     input.value = isBad(next, k) ? bad[k] : k === 'q' ? next.q : next.u == null ? '' : won(next.u);
     input.classList.toggle('bad', isBad(next, k) || (k === 'u' && next.u == null));
-    if (k === 'u') tr.querySelector('.ss-tag').textContent = tagOf(next);
+    if (k === 'u' || next.r) tr.querySelector('.ss-tag').textContent = tagOf(next);
     tr.querySelector('[data-amt]').textContent = amtOf(next);
     if (scanned) onFind(scanned.code);
     renderTotal();
@@ -264,17 +347,18 @@ const digits = (t) => String(t).replace(/\D/g, '');
 function putItem(it, from = '', pick = false) {
     commitNumber();
     const mine = pick ? cur.held.find(h => h.t === from) : null;
-    const r = addLine(cur.items, { ...it, cost: costOk ? costOf(it.c)[0] : null }, mine ? mine.n : 1);
+    const back = backNow(), had = cur.items.some(l => sameLine(l, it.c, back));
+    const r = addLine(cur.items, { ...it, r: back, cost: costOk ? costOf(it.c)[0] : null }, mine ? mine.n : 1);
     if (r.why) { if (!pick) hold(from || it.c); say('ss-find-msg', r.why === 'full' ? `상품은 한 번에 ${LINES_MAX}가지까지 넣을 수 있습니다. 저장한 뒤 새로 넣어 주세요.` : `수량은 ${QTY_MAX}개까지입니다.`, 'warn'); return; }
-    cur.items = r.lines;
+    cur.items = had ? r.lines : r.lines.map((l, i) => (i === r.i ? { ...l, ...priceOf(l), auto: true } : l));
     if (pick && from) cur.picked[from] = it.c;
     const done = mine || cur.held.find(h => h.t === from || digits(h.t) === digits(it.c));   // 다시 찍어 들어감 — 한 번에 하나씩 줄인다
     if (done) { done.n = mine ? 0 : done.n - 1; cur.held = cur.held.filter(h => h.n > 0); }
     renderHeld();
     clearFind();
-    renderLines(it.c);
     const l = cur.items[r.i];
-    say('ss-find-msg', `${l.n || l.c} ${l.o ? `(${l.o}) ` : ''}${l.q}개${priceText(l)}`, l.u == null || isBad(l, 'u') ? 'warn' : 'ok');
+    renderLines(l);
+    say('ss-find-msg', `${l.r ? '[돌려받음] ' : cur.mode === 'exchange' ? '[새 상품] ' : ''}${l.n || l.c} ${l.o ? `(${l.o}) ` : ''}${l.q}개${priceText(l)}`, l.u == null || isBad(l, 'u') ? 'warn' : 'ok');
 }
 function renderCands() {
     const box = $('ss-cands');
@@ -288,7 +372,7 @@ function find(text, again = false, cam = false) {
     if (!t) return;
     // 카메라는 같은 상품이 화면에 다시 들어오기만 해도 읽힌다 — 이미 넣은 상품의 수량은 사람이 고친다
     const had = (c) => {
-        const l = cam && cur.items.find(x => x.c === c);
+        const l = cam && cur.items.find(x => sameLine(x, c, backNow()));
         if (l) say('ss-find-msg', `이미 넣은 상품입니다 — ${l.n || l.c}${l.o ? ` (${l.o})` : ''}. 여러 개면 수량을 고쳐 주세요.${cur.picked[t] ? ' 다른 옵션이면 아래에서 골라 주세요.' : ''}`);
         return !!l;
     };
@@ -301,7 +385,7 @@ function find(text, again = false, cam = false) {
         cands = []; renderCands();
         if (UNKNOWN_CODE_RE.test(t.toUpperCase())) { if (had(t.toUpperCase())) return; putItem({ c: t.toUpperCase(), n: '', o: '' }, t, again); return; }
         if (!again) hold(t);
-        say('ss-find-msg', hangulBarcodeHint(t) ? '키보드가 한글로 되어 있는 것 같습니다. 한/영 키를 누르고 다시 찍어 주세요.' : `찾는 상품이 없습니다: ${t}`, 'warn');
+        say('ss-find-msg', `찾는 상품이 없습니다: ${t}`, 'warn');
         return;
     }
     cands = items;
@@ -315,7 +399,7 @@ let findChain = Promise.resolve();
 let finding = 0;                 // 아직 넣지 못한 스캔 수 — 그 사이 저장하면 그 상품이 빠지므로 막는다
 /** Enter 를 누른 글자를 순서대로 처리한다(빨리 연달아 찍어도 빠지지 않게) */
 function onFind(text, cam = false) {
-    const t = text || $('ss-find').value;
+    const t = scanCode(text || $('ss-find').value);   // 키보드가 한글이어도 찍은 코드로 읽는다
     $('ss-find').value = '';
     if (!clean(t)) return;
     rollDay();
@@ -351,6 +435,7 @@ async function loadCostNow() {
     costOk = !!r.ok;
     if (costOk) {
         cur.items = fillUnits(cur.items, (c) => costOf(c)[0]);
+        reprice();
         renderLines();
     }
     renderCostMsg(costOk ? '' : '원가를 읽지 못했습니다. 다시 읽거나 단가를 직접 넣어 주세요.', true);
@@ -375,6 +460,8 @@ function renderBasis() {
 async function loadPast(from, to) {
     const snap = await withTimeout(getDocsFromServer(query(collection(db, COL), where('date', '>=', from), where('date', '<=', to))), TIMEOUT_MS, '기록 읽기');
     snap.forEach(d => { const r = rowOf(d.id, d.data()); if (r && !r.deleted && !rowsById.has(r.id)) rowsById.set(r.id, r); });   // 그 사이 저장한 건이 더 새것이다
+    pastOk = true;
+    reprice();
     renderRecent();
 }
 
@@ -395,6 +482,7 @@ function lockForm(on) {
 async function save() {
     if (saving || asking) return;
     commitNumber();                  // 아이폰은 단추를 눌러도 숫자 칸의 커서가 남는다
+    reprice();                       // 이름·부서 칸도 — 커서가 남아 change 가 안 났으면 앞 구매자 기준 단가다
     if (finding) { say('ss-save-msg', '방금 찍은 상품을 넣는 중입니다. 잠시 뒤 다시 눌러 주세요.', 'warn'); return; }
     rollDay();
     if (cur.held.length) { say('ss-save-msg', '넣지 못한 바코드가 있습니다. 바코드를 눌러 옵션을 고르거나, 살 것이 아니면 ✕로 지워 주세요.', 'warn'); return; }
@@ -430,7 +518,7 @@ async function save() {
             }
             if (!old || old.deleted) return { kind: 'gone' };
             if (old.rev !== editing.rev) return { kind: 'exists', old };
-            tx.set(ref, { ...body, deleted: false, rev: old.rev + 1, createdAt: old.createdAt, createdEmail: old.createdEmail, ...stamp() });
+            tx.set(ref, { ...body, v: Math.max(Number(old.v) || 1, body.v), deleted: false, rev: old.rev + 1, createdAt: old.createdAt, createdEmail: old.createdEmail, ...stamp() });
             return { kind: 'ok', rev: old.rev + 1 };
         });
         // 기다리기를 그만둔 뒤에 들어갔으면 알려 준다(비우고 다시 넣어 두 번 기록되지 않게)
@@ -464,7 +552,7 @@ async function save() {
     if (r.kind === 'stale') { cur.unsure = false; say('ss-save-msg', editing ? '다른 곳에서 먼저 고친 기록이라 저장하지 않았습니다. [고치기 그만]을 누른 뒤 다시 열어 주세요.'
         : '이미 저장된 뒤 다른 곳에서 고치거나 삭제한 기록입니다. 다시 저장하지 않았으니 [비우기]를 눌러 주세요.', 'warn'); return; }
     rowsById.set(id, { ...rowOf(id, body), rev: r.rev, at: Date.now(), by: me.name });
-    last = { id, text: `저장했습니다 — ${body.dept} ${body.name} · ${won(body.qty)}개 · ${won(body.total)}원${body.date === kstDate() ? '' : ` · ${body.date} 날짜로`}` };
+    last = { id, text: `${{ sale: '저장했습니다', return: '반품을 저장했습니다', exchange: '교환을 저장했습니다' }[kindOf(body.items)]} — ${body.dept} ${body.name} · ${countText(body.items).replace(/^\d+가지 /, '')} · ${body.v === 1 ? '' : `${moneyWord(body.total)} `}${won(Math.abs(body.total))}원${body.date === kstDate() ? '' : ` · ${body.date} 날짜로`}` };
     resetForm({ keepDate: !editing });
     say('ss-save-msg', lostKeys ? LOST_TEXT : '', 'warn');
     if (editing && editing.back && !lostKeys) location.href = HIST_URL;
@@ -477,7 +565,7 @@ async function startEdit(id, back = false) {
     if (!r || saving || asking) return;
     if (dirty() && !(await ask((cur.unsure ? UNSURE_TEXT : '') + '입력 화면에 저장하지 않은 내용이 있습니다.\n버리고 이 기록을 고칠까요?', { title: '저장하지 않은 내용', okText: '버리고 고치기', cancelText: '돌아가기' }))) return;
     resetForm();
-    cur = { ...cur, id: r.id, editing: { rev: r.rev, body: bodyOf(r), back }, items: r.items.map(l => ({ ...l })) };
+    cur = { ...cur, id: r.id, editing: { rev: r.rev, body: bodyOf(r), back }, items: r.items.map(l => ({ ...l })), mode: r.kind, side: 'in' };
     $('ss-name').value = r.name;
     $('ss-dept').value = r.dept;
     $('ss-date').value = r.date;
@@ -523,7 +611,7 @@ function loadQrLib() {
 let seen = makeSeen();
 function setScanUi(on) {
     $('ss-cam').setAttribute('aria-pressed', String(on));
-    $('ss-cam').textContent = on ? '카메라 끄기' : '카메라 스캔';
+    $('ss-cam').textContent = on ? '스캔 끄기' : '스캔';
     $('ss-reader-wrap').hidden = !on;
 }
 const scanCam = cameraSession({
@@ -554,7 +642,7 @@ const scanCam = cameraSession({
         if (why === 'gone' || why === 'denied') return;
         console.warn('[직원출고] 카메라 꺼짐:', code(e));
         say('ss-find-msg', why === 'lib' ? '스캐너 도구를 불러오지 못했습니다. 인터넷을 확인한 뒤 다시 눌러 주세요.'
-            : why === 'lost' ? CAM_LOST_TEXT.replace('[스캔]', '[카메라 스캔]') : '카메라를 켤 수 없습니다. 카메라 권한을 확인해 주세요. 상품코드나 상품명을 쳐서 넣을 수도 있습니다.', 'warn');
+            : why === 'lost' ? CAM_LOST_TEXT : '카메라를 켤 수 없습니다. 카메라 권한을 확인해 주세요. 상품코드나 상품명을 쳐서 넣을 수도 있습니다.', 'warn');
     },
 });
 function startScan() {
@@ -578,12 +666,15 @@ function wire() {
     const name = $('ss-name'), dept = $('ss-dept');
     name.addEventListener('focus', () => renderPeople(true));
     name.addEventListener('input', () => { name.classList.remove('bad'); if (autoDept && dept.value === autoDept) dept.value = ''; autoDept = ''; renderPeople(true); });
+    for (const el of [name, dept]) el.addEventListener('change', reprice);   // 구매자가 바뀜 — 살 때 단가를 다시 찾는다
+    document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+    document.querySelectorAll('[data-side]').forEach(b => b.addEventListener('click', () => setSide(b.dataset.side)));
     name.addEventListener('change', () => {   // 이름을 다 치고 넘어감 — 한 사람뿐이면 부서를 채운다
         const hit = people().filter(p => p.name === clean(name.value));
-        if (hit.length === 1 && !clean(dept.value)) dept.value = autoDept = hit[0].dept;
+        if (hit.length === 1 && !clean(dept.value)) { dept.value = autoDept = hit[0].dept; reprice(); }
     });
     dept.addEventListener('focus', () => showDepts(true));
-    $('ss-depts').addEventListener('click', (e) => { const b = e.target.closest('[data-dept]'); if (b) { dept.value = b.dataset.dept; autoDept = ''; dept.classList.remove('bad'); showDepts(false); focusFind(); } });
+    $('ss-depts').addEventListener('click', (e) => { const b = e.target.closest('[data-dept]'); if (b) { dept.value = b.dataset.dept; autoDept = ''; dept.classList.remove('bad'); reprice(); showDepts(false); focusFind(); } });
     dept.addEventListener('input', () => dept.classList.remove('bad'));
     // 이름·부서 칸에 바코드를 찍음 — 이름으로 저장되지 않게 비우고 상품으로 넣는다
     const enterText = (el, next) => (e) => {
@@ -592,6 +683,7 @@ function wire() {
         const sc = splitCode(el.value);
         if (sc) {
             el.value = sc.head;
+            reprice();
             renderPeople(false);
             $('ss-find').focus();
             onFind(sc.code);
@@ -620,9 +712,9 @@ function wire() {
             if (typed.length >= 6 && now - typedAt < 100) { $('ss-date').value = before; renderDateNote(); onFind(typed); }
             typed = '';
             focusFind();
-        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+        } else if (keyChar(e).length === 1 && !e.ctrlKey && !e.metaKey) {
             if (now - typedAt > 100) { typed = ''; before = $('ss-date').value; }
-            typed += e.key;
+            typed += keyChar(e);
             typedAt = now;
         }
     });
@@ -642,9 +734,9 @@ function wire() {
     $('ss-lines').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.k) { e.preventDefault(); focusFind(); } });
     $('ss-lines').addEventListener('click', (e) => {
         if (!e.target.closest('[data-del]')) return;
-        const c = e.target.closest('tr').dataset.c;
+        const { c, r } = e.target.closest('tr').dataset;
         commitNumber();
-        cur.items = cur.items.filter(l => l.c !== c);
+        cur.items = cur.items.filter(l => !sameLine(l, c, r));
         renderLines();
         focusFind();
     });
@@ -674,7 +766,7 @@ function wire() {
     }, true);
     // 커서가 칸 밖(단추·바탕)에 있을 때 찍으면 상품 칸이 받는다 — 스캐너 Enter 가 [저장]을 누르지 않게
     document.addEventListener('keydown', (e) => {
-        if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.altKey || e.metaKey || $('ss-main').hidden || asking || saving) return;
+        if (keyChar(e).length !== 1 || e.key === ' ' || e.ctrlKey || e.altKey || e.metaKey || $('ss-main').hidden || asking || saving) return;
         const el = e.target && e.target.closest ? e.target : document.body;
         if (el.closest('input:not([type=checkbox]), select, textarea, [contenteditable]') || findOpenModal(document)) return;
         $('ss-find').focus();
@@ -710,7 +802,6 @@ async function start(user) {
     await Promise.all([
         getDoc(CONFIG_REF).then((s) => {
             const cfg = s.exists() ? s.data() : {};
-            members = getActiveTeamMembers(cfg);
             me.name = memberNameFor(cfg.memberEmails, me.email) || '';
             setShellContext({ signedIn: true, uid: user.uid, ...(me.name ? { memberName: me.name } : {}) });
         }).catch((e) => console.warn('[직원출고] 설정 읽기 실패:', code(e))),

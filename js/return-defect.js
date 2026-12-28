@@ -17,13 +17,14 @@ import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
-import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
+import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
     settingsOf, normBox, normMemo, normCode, kstDate, docIdOf, checkEntry, docOf, rowOf, visibleRows, detailText, clsLabel,
     boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX, clsMapFromZones, clsForCode, repairLabel, isRepair, boxGate
 } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
 import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
+import { scanCode } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import {
     doc, getDoc, getDocs, setDoc, collection, query, where, onSnapshot, increment, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -222,7 +223,7 @@ function renderHead(warn = '') {
 const ensureCatalog = () => ensureSharedCatalog(db);
 
 async function handleCode(term) {
-    const t = String(term || '').trim();
+    const t = scanCode(term);   // PC 키보드가 한글이어도 찍은 코드로 읽는다
     if (!t) return;
     cancelAsk();   // 수선 여부 묻는 중 새 바코드 — 앞 상품은 기록하지 않는다
     $('rd-search').value = '';

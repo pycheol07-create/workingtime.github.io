@@ -1,8 +1,10 @@
 // === js/lib/insp-manual.js ===
-// 샘플검수 [+ 개별 추가]의 순수 함수 — import 없음(node --test 대상). 화면·저장은 js/inspection-manual.js.
+// 샘플검수 [+ 개별 추가]의 순수 함수(node --test 대상). 화면·저장은 js/inspection-manual.js.
 //   상품 DB(ProductCatalog — js/products-store.js S.products: pid → { name, code2, gone, o: [[상품코드, 옵션명, 바코드, 옵션상태, 사라짐]] })
 //   에서 후보를 찾고, 고른 옵션을 검수 대기 리스트 줄로 만든다. 원가·공급처는 다루지 않는다(supplierCode·supplierName 은 빈칸).
 //   개별 줄 표시: origin 'manual' + kind(KINDS id — 샘플 / 요청확인, 2026-11-17 사용자 결정). source 칸은 제작/사입 구분이라 쓰지 않는다.
+
+import { scanCode, hangulToKeys } from './hangul-keys.js?v=a55695793692-11a77aee';
 
 const str = (v) => (v == null ? '' : String(v));
 const norm = (v) => str(v).replace(/\s/g, '').toLowerCase();
@@ -58,9 +60,12 @@ const entriesOf = (products) => {
  *  @returns {{ items: Array<{pid,name,code2,gone,opts,match:'barcode'|'option'|'code'|'name',pre:string[]}>, more: boolean }}
  *    pre = 미리 골라 둘 옵션 상품코드(바코드·옵션코드로 찾았을 때). more = 상품명 후보가 limit 을 넘어 잘림. */
 export function findCandidates(products, term, { limit = 30 } = {}) {
-    const q = str(term).trim();
+    const q = scanCode(str(term));   // 한글 자판으로 찍은 'ㄴ123456' 도 상품코드로
     if (!q) return { items: [], more: false };
-    const qUp = q.toUpperCase();
+    // 한글 자판으로 찍어 글자가 합쳐진 코드('ㅎㅎㄴ907-ㅔ사109')는 코드·바코드가 정확히 같을 때만 — 이름은 친 글자 그대로 찾는다
+    const exactQ = /[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(q) && /\d/.test(q) ? hangulToKeys(q) : q;
+    const qUp = q.toUpperCase(), keyUp = exactQ.toUpperCase();
+    const same = (v) => { const u = v.toUpperCase(); return u === qUp || u === keyUp; };
     const qn = norm(q);
     const RANK = { barcode: 0, option: 1, code: 2 };
     const exact = [];
@@ -68,13 +73,13 @@ export function findCandidates(products, term, { limit = 30 } = {}) {
     entriesOf(products).forEach(([pid, p]) => {
         if (!p || typeof p !== 'object') return;
         const c = candidateOf(pid, p);
-        const byBar = c.opts.filter(o => o.barcode && o.barcode === q).map(o => o.code);
-        const byOpt = c.opts.filter(o => o.code.toUpperCase() === qUp).map(o => o.code);
+        const byBar = c.opts.filter(o => o.barcode && (o.barcode === q || o.barcode === exactQ)).map(o => o.code);
+        const byOpt = c.opts.filter(o => same(o.code)).map(o => o.code);
         let match = '';
         let pre = [];
         if (byBar.length) { match = 'barcode'; pre = byBar; }
         else if (byOpt.length) { match = 'option'; pre = byOpt; }
-        else if ((c.code2 && c.code2.toUpperCase() === qUp) || c.pid.toUpperCase() === qUp) match = 'code';
+        else if ((c.code2 && same(c.code2)) || same(c.pid)) match = 'code';
         if (match) { exact.push({ ...c, match, pre }); return; }
         if (qn && norm(c.name).includes(qn)) names.push({ ...c, match: 'name', pre: [] });
     });

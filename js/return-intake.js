@@ -29,7 +29,7 @@ import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
-import { findCandidates, quickPick } from './lib/insp-manual.js?v=25e0bc0396d2-21f87941';
+import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, typedSender,
@@ -37,7 +37,8 @@ import {
     groupByBox, dayTotals, itemText, wbPairText, ITEMS_MAX
 } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
 import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill } from './lib/waybill-scan.js?v=c0936d48853e-5a3d2193';
-import { hangulBarcodeHint } from './lib/supplies-io.js?v=bc94a259a987-f29708e5';
+import { hangulBarcodeHint } from './lib/supplies-io.js?v=65b598bfbf30-bb085af2';
+import { scanCode, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { boxGate } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
 import { deleteParcel } from './return-parcel-delete.js?v=9818b4e99fa4-14e420fa';
@@ -423,7 +424,7 @@ const ensureCatalog = () => ensureSharedCatalog(db);
 const exactProduct = (t) => PS.products.size > 0 && findCandidates(PS.products, t, { limit: 1 }).items.some(c => c.match !== 'name');
 /** 카메라로 읽은 글자. gun = PC 스캐너 칸(찍은 만큼 넣고, 글자면 상품 이름으로도 찾는다) */
 async function onCam(text, gun = false) {
-    const t = String(text || '').trim(), wb = normWaybill(t);
+    const t = gun ? scanCode(text) : String(text || '').trim(), wb = normWaybill(t);   // PC 키보드가 한글이어도 찍은 코드로 읽는다
     if (wb) {
         const act = await onWaybill(wb, gun ? 'gun' : 'cam');
         if (['saveFirst', 'newFirst', 'edit'].includes(act) || (act === 'ask' && cur.wb !== wb)) refused.add(text);
@@ -450,7 +451,7 @@ async function onCam(text, gun = false) {
     await handleCode(t, gun ? 'manual' : 'scan');
 }
 async function handleCode(term, src) {
-    const t = String(term || '').trim();
+    const t = scanCode(term);
     if (!t) return;
     if (saving) {
         scanWhileSaving = true;   // USB 스캐너·직접 입력 — 글자는 칸에 남는다(카메라는 onText 가 먼저 막는다)
@@ -1019,7 +1020,7 @@ async function onGun() {
 function onPcKey(e) {
     if (isTouch() || stage === 'form' || paneHidden() || e.ctrlKey || e.altKey || e.metaKey) return;
     const el = e.target, box = el && el.closest ? el : document.body;
-    const kind = gunKeys.key(e.key, Date.now(), !!check);   // 막아 둔 동안에도 센다 — 이어 온 Enter 를 사람이 누른 것으로 보지 않게
+    const kind = gunKeys.key(keyChar(e), Date.now(), !!check);   // 막아 둔 동안에도 센다 — 이어 온 Enter 를 사람이 누른 것으로 보지 않게
     if (asking) return;
     if (covered()) { if (box.id === 'ri-gun' && kind === 'char') e.preventDefault(); return; }   // 다른 창에 가려진 칸에 글자가 쌓이지 않게
     if (stage === 'start') {   // 처음 화면에서 바로 찍음 — [스캔 시작]만 눌리고 바코드가 사라지지 않게

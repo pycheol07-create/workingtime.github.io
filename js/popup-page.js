@@ -81,8 +81,8 @@ async function mountFragment() {
 async function openLeave(name) {
     const modal = await mountFragment();
     // 이 창에서는 진행 중 업무의 잠금 전체를 맞추지 않는다(내 기록만 읽었다 — app-sync.js 머리말)
-    (await import('./app-sync.js?v=b9f05e6cde3f-2b6d8a03')).disableLockReconcile();
-    const { setupFormAttendanceListeners } = await import('./listeners-form-attendance.js?v=2dc320da9bb6-36cbd1f9');
+    (await import('./app-sync.js?v=ea1cac943e55-2b6d8a03')).disableLockReconcile();
+    const { setupFormAttendanceListeners } = await import('./listeners-form-attendance.js?v=ee90002b2bef-36cbd1f9');
     const { renderLeaveTypeModalOptions } = await import('./ui-modals.js?v=d22748204128-57f42e5c');
     setupFormAttendanceListeners();
 
