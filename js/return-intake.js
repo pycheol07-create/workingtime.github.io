@@ -101,8 +101,20 @@ let unwatch = null;
 //   senderSrc = 보내는분을 누가 넣었나(''|hand|list) · handWb = 사람이 이름을 고쳤을 때의 송장
 //   fee = 동봉된 교환반품비(null 없음 · 0 금액 모름 · 금액)
 //   dup = 이미 기록된 같은 송장 · pairDup = 이 건의 원운송장번호를 송장으로 적은 건(원운송장번호를 따로 모르는 건) · pairOk = 그래도 저장한다고 답함 · had = 마지막으로 정했던 송장(칸을 지워도 남음)
-const newParcel = () => ({ editing: null, items: [], fee: null, wb: '', had: '', owbSrc: '', dup: null, pairDup: null, pairOk: false, senderSrc: '', handWb: '' });
+const newParcel = () => ({ editing: null, items: [], fee: null, wb: '', had: '', owbSrc: '', dup: null, pairDup: null, pairOk: false, senderSrc: '', handWb: '', skip: false, first: false, tried: [] });
 let cur = newParcel();
+/** 상품을 찍을 차례인가 — 운송장을 정했거나 [상품 먼저 찍기]로 미뤘다(skip). 운송장은 저장 전에 꼭 넣는다(2026-12-29 사용자 결정). first = 이 건은 상품부터 찍었다 — 운송장을 다시 찍어도 담은 상품을 지우지 않는다 */
+const itemTurn = () => !!cur.wb || cur.skip;
+/** 이 건에 담은 것(글자) — 없으면 '' */
+const loadText = () => [cur.items.length ? `담은 상품 ${itemsQty(cur.items)}개` : '', cur.fee === null ? '' : `동봉(${feeText(cur.fee)})`].filter(Boolean).join(', ');
+/** 운송장만 버리고 담은 것은 둘까 — 상품부터 찍은 건만. tried(저장을 눌러 본 송장)면 두지 않는다: 답이 늦었을 뿐 저장됐을 수 있어, 남기면 같은 상품이 다음 송장에 또 붙는다 */
+const keepLoad = () => cur.first && !!loadText() && !cur.tried.includes(cur.wb);
+/** 담은 것을 지우게 되는 단추 — 상품부터 찍은 건이면 묻는다 */
+async function dropOk() {
+    if (!keepLoad()) return true;
+    const seq = parcelSeq;
+    return await ask(`${loadText()} — 저장하지 않고 지울까요?`, { title: '담은 것 지우기', okText: '지우기', enterOk: false }) && seq === parcelSeq && !saving;
+}
 let cands = [];            // 상품 옵션 고르기 후보
 let saving = false;
 const refused = new Set();  // 카메라가 읽었지만 거절한 운송장(먼저 저장·새 건 안내·묻고 [취소]) — 건을 비우면 다시 받는다
@@ -439,14 +451,14 @@ async function onCam(text, gun = false) {
     if (seq !== parcelSeq) return;
     if (was !== cur.wb || check || asking || saving) { if (saving && !check) missedWhileSaving = true; seen.drop(text); if (gun && !check) setScanMsg(GUN_AGAIN, 'warn'); return; }   // 기다리는 사이 운송장을 찍었거나 다른 화면이 떴다 — 늦게 끼어들지 않는다(비추고 있으면 다시 읽힌다)
     const code = normCode(t);
-    const named = gun && cur.wb && !/^[\d\s-]+$/.test(t) && !hangulBarcodeHint(t);   // PC 에서 친 상품 이름
+    const named = gun && itemTurn() && !/^[\d\s-]+$/.test(t) && !hangulBarcodeHint(t);   // PC 에서 친 상품 이름
     if (!named && !exactProduct(t) && !(code && UNKNOWN_CODE_RE.test(code))) {   // 카메라는 이름으로 찾지 않는다 — 라벨의 다른 바코드(분류코드 등)
         if (gun && hangulBarcodeHint(t)) setScanMsg('바코드가 한글로 들어왔습니다. 한/영 키를 영문으로 바꾼 뒤 다시 찍어 주세요.', 'warn');
-        else setScanMsg(`${cur.wb ? '상품' : '운송장'} 바코드가 아닙니다(${codeShape(t)}).`, 'warn');
+        else setScanMsg(`${itemTurn() ? '상품' : '운송장'} 바코드가 아닙니다(${codeShape(t)}).`, 'warn');
         return;
     }
-    if (!gun && !cur.wb && stage === 'scan' && Date.now() < lastTextsTill && lastTexts.has(t)) return;   // 방금 저장한 건의 상품을 아직 비추는 중
-    if (!cur.wb) { setScanMsg('운송장을 먼저 찍어 주세요.', 'warn'); buzz([80, 60, 80]); speak('운송장 먼저'); return; }
+    if (!gun && !itemTurn() && stage === 'scan' && Date.now() < lastTextsTill && lastTexts.has(t)) return;   // 방금 저장한 건의 상품을 아직 비추는 중
+    if (!itemTurn()) { setScanMsg('운송장을 먼저 찍어 주세요.', 'warn'); buzz([80, 60, 80]); speak('운송장 먼저'); return; }
     if (cur.dup) { setScanMsg('이미 기록된 송장이라 상품을 넣지 않았습니다. [다음 운송장]을 눌러 주세요.', 'warn'); return; }
     setScanMsg('');
     if (!gun) camTexts.add(t);
@@ -680,6 +692,7 @@ async function save() {
     const pairRef = !editing && d.owb && d.owb !== d.wb && !cur.pairOk ? doc(db, COL, parcelIdOf(d.owb)) : null;
     const what = `${esc(d.box)} 박스 · ${esc(editing && editing.old ? fmtWaybill(d.wb) : wbPairText({ ret: d.wb, orig: d.owb }))} · ${d.nItems}줄 ${d.qty}개${cur.fee === null || (editing && cur.fee === editing.fee) ? '' : ` · 동봉 ${esc(feeText(cur.fee))}`}`;   // 안 바꾼 동봉은 쓰지 않는다 — 그 사이 다른 기기가 고친 금액과 다를 수 있다
     saving = true;
+    if (!editing) cur.tried.push(d.wb);
     renderSave();
     try {
         const r = await withTimeout(runTransaction(db, async (tx) => {
@@ -910,8 +923,8 @@ let seen = makeSeen(), twice = makeTwice();
 /** 카메라 단추 — 켜져 있으면 끄기, 꺼져 있으면 지금 차례(운송장·상품) */
 function renderScanBtn() {
     const on = $('ri-scan').getAttribute('aria-pressed') === 'true';
-    $('ri-scan').textContent = on ? '스캔 끄기' : cur.wb ? '상품 스캔' : '운송장 스캔';
-    $('ri-turn').textContent = cur.wb ? '상품 바코드를 네모 안에 비추세요.' : '운송장 바코드 전체가 네모 안에 들어오게 비추세요.';
+    $('ri-scan').textContent = on ? '스캔 끄기' : itemTurn() ? '상품 스캔' : '운송장 스캔';
+    $('ri-turn').textContent = itemTurn() ? '상품 바코드를 네모 안에 비추세요.' : '운송장 바코드 전체가 네모 안에 들어오게 비추세요.';
 }
 function setScanUi(on) {
     $('ri-scan').setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -944,7 +957,7 @@ const scanCam = cameraSession({
         if (asking) { if (seen.has(text, now)) seen(text, now, true); return; }   // 확인창이 떠 있는 동안 — 받지 않고, 비추던 것은 창을 닫아도 바로 또 넣지 않게
         if (wb && !seen.has(text, now) && !twice(text, now)) return;
         if (seen(text, now, wb || stage === 'scan')) {   // 같은 바코드를 비추는 동안은 한 번만(전체 입력 화면의 상품은 2.5초마다 한 개 더)
-            if (stage === 'scan' && cur.wb && camTexts.has(String(text).trim())) setScanMsg('방금 찍은 상품입니다. 같은 상품이 더 있으면 [담은 상품]을 눌러 수량을 늘려 주세요.');
+            if (stage === 'scan' && itemTurn() && camTexts.has(String(text).trim())) setScanMsg('방금 찍은 상품입니다. 같은 상품이 더 있으면 [담은 상품]을 눌러 수량을 늘려 주세요.');
             return;
         }
         onCam(text);
@@ -984,6 +997,7 @@ function setStage(v) {
 }
 /** 처음 화면으로 — 카메라를 끈다. 찍던 건은 그대로 두고 [이어서 스캔]으로 돌아온다 */
 function goStart(msg = '') {
+    if (!cur.wb && !loadText()) cur.skip = cur.first = false;   // 담은 것이 없으면 다음 시작은 다시 운송장부터
     check = '';
     setStage('start');
     if (scanCam.wanted()) stopScan();
@@ -1015,17 +1029,19 @@ async function startFlow() {
     if (isTouch()) startScan(); else focusGun();
     if (!(await askBox(b))) { goStart('다른 사람이 쓰는 박스입니다 — 박스번호를 바꿔 주세요.'); focusBox(); return; }
     if (stage !== 'scan') return;
-    if (cur.dup) openCheck('dup'); else if (cur.wb && cur.items.length) openItems(); else focusGun();   // 운송장이 아직 없으면 운송장부터 찍는다
+    if (cur.dup) openCheck('dup'); else if (itemTurn() && cur.items.length) openItems(); else focusGun();   // 운송장이 아직 없으면 운송장부터 찍는다
 }
 function renderStep() {
     $('ri-start-btn').textContent = cur.wb || cur.items.length ? '이어서 스캔' : '스캔 시작';
-    $('ri-step-title').textContent = cur.wb ? '상품을 찍어 주세요' : '운송장을 찍어 주세요';
-    $('ri-step-sub').textContent = `${curBox() || '-'} 박스${cur.wb ? ` · 반품 ${fmtWaybill(cur.wb)}` : cur.items.length ? ` · 담은 상품 ${itemsQty(cur.items)}개` : ''}`;
+    $('ri-step-title').textContent = itemTurn() ? '상품을 찍어 주세요' : '운송장을 찍어 주세요';
+    $('ri-step-sub').textContent = `${curBox() || '-'} 박스${cur.wb ? ` · 반품 ${fmtWaybill(cur.wb)}` : cur.skip ? ' · 운송장은 저장 전에 찍습니다' : cur.items.length ? ` · 담은 상품 ${itemsQty(cur.items)}개` : ''}`;
     $('ri-gun-row').hidden = isTouch();
     $('ri-step-cam').textContent = $('ri-scan').getAttribute('aria-pressed') === 'true' ? '카메라 끄기' : '카메라로 찍기';
-    $('ri-step-redo').hidden = !cur.wb;
-    $('ri-step-items').hidden = !cur.wb || !cur.items.length;
-    $('ri-step-items').textContent = `담은 상품 ${itemsQty(cur.items)}개 — 확인하고 저장`;
+    $('ri-step-redo').hidden = !itemTurn();
+    $('ri-step-redo').textContent = cur.wb ? '운송장 다시' : '운송장 찍기';
+    $('ri-step-skip').hidden = itemTurn();
+    $('ri-step-items').hidden = !itemTurn() || !cur.items.length;
+    $('ri-step-items').textContent = `담은 상품 ${itemsQty(cur.items)}개 — 확인하고 ${cur.wb ? '저장' : '운송장 찍기'}`;
 }
 /** 결과 확인 열기 — kind 'wb' 운송장 · 'item' 상품 · 'dup' 이미 기록됨 · 'cands' 옵션 고르기 */
 function openCheck(kind) {
@@ -1044,11 +1060,35 @@ function openItems() { lastCode = ''; openCheck('item'); }
 async function redoWb() {
     if (saving) return;
     const seq = parcelSeq, wb = cur.wb;
-    const had = [cur.items.length ? `담은 상품 ${itemsQty(cur.items)}개` : '', cur.fee === null ? '' : `동봉(${feeText(cur.fee)})`].filter(Boolean).join(', ');
+    if (keepLoad()) { dropWb(); return; }   // 상품부터 찍은 건 — 번호만 버린다
+    const had = loadText();
     if (had && !(await ask(`${had}${cur.fee === null ? '를' : '을'} 저장하지 않고 운송장부터 다시 찍을까요?`, { title: '운송장 다시', okText: '저장 안 함', enterOk: false }))) { focusGun(); return; }
     if (seq !== parcelSeq || saving) { focusGun(); return; }
     forget(wb);
     resetParcel();
+}
+/** [상품 먼저 찍기] — 운송장을 뒤로 미룬다 */
+function itemsFirst() {
+    if (saving || asking || cur.wb) return;
+    cur.skip = cur.first = true;
+    freshTurn();
+}
+/** 미뤄 둔 운송장을 찍을 차례로 — 담은 상품·동봉은 그대로 */
+function wbTurn() {
+    if (saving) return;
+    cur.skip = false;
+    freshTurn();
+    setScanMsg('운송장을 찍으면 담은 상품을 확인하고 저장할 수 있습니다. 바코드가 안 찍히면 [직접 입력]에서 번호를 적어 주세요.');
+}
+function freshTurn() { seen = makeSeen(); twice = makeTwice(); closeCheck(); renderScanBtn(); renderStep(); }   // 안내만 하고 넘긴 바코드를 계속 비추고 있어도 바로 받게
+/** 상품부터 찍은 건의 운송장만 버리고 다시 */
+function dropWb() {
+    const wb = cur.wb;
+    if (cur.senderSrc === 'hand' && cur.handWb === wb) { $('ri-sender').value = ''; cur.senderSrc = ''; }   // 그 번호를 보고 넣은 이름
+    setWb('');
+    cur.had = '';
+    wbTurn();
+    forget(wb);
 }
 /** 버린 바코드 — 잠깐 막았다가 다시 받는다 */
 function forget(text) {
@@ -1108,7 +1148,7 @@ function onPcKey(e) {
     e.preventDefault();
     if (kind === 'stray') {
         if (saving) { missedWhileSaving = true; return; }
-        checkNote = check === 'cands' ? '방금 찍은 것은 넣지 않았습니다. 옵션을 먼저 골라 주세요.' : `방금 찍은 것은 넣지 않았습니다. ${check === 'dup' ? '[다음 운송장 스캔]' : check === 'item' ? '[확인]이나 [상품 더 스캔]' : '[확인]'}을 먼저 눌러 주세요.`;
+        checkNote = check === 'cands' ? '방금 찍은 것은 넣지 않았습니다. 옵션을 먼저 골라 주세요.' : `방금 찍은 것은 넣지 않았습니다. ${check === 'dup' ? (keepLoad() ? '[운송장 다시 찍기]' : '[다음 운송장 스캔]') : check === 'item' ? `[${cur.wb ? '확인' : '운송장 찍기'}]이나 [상품 더 스캔]` : '[확인]'}을 먼저 눌러 주세요.`;
         renderCheck();
         speak('확인 먼저');
     } else if (kind === 'enter' && !e.repeat) {
@@ -1132,26 +1172,29 @@ function renderCheck() {
         body = `${top('ok', '✓', '운송장을 찍었습니다')}<div class="ri-check-in">
             <div class="ri-check-big">${esc(fmtWaybill(cur.wb))}</div><div class="ri-check-sub">반품 송장번호</div>
             <dl class="ri-check-dl"><dt>보내는분</dt><dd>${esc($('ri-sender').value.trim() || '모름')}</dd><dt>원운송장번호</dt><dd>${esc(fmtWaybill(curOrig()) || '모름')}</dd><dt>박스</dt><dd>${esc(curBox())}</dd></dl>
+            ${cur.items.length ? `<div class="ri-alert warn">담은 상품 ${itemsQty(cur.items)}개에 이 송장번호를 붙입니다. 같은 택배가 맞는지 확인해 주세요.</div>` : ''}
             ${m.hidden ? '' : `<div class="${m.classList.contains('warn') ? 'ri-alert warn' : 'ri-small t-2'}">${esc(m.textContent)}</div>`}</div>`;
-        acts = btn('ok', '확인<small>상품 스캔으로' + key + '</small>', okCls) + btn('again', '다시 스캔');
+        acts = btn('ok', '확인<small>' + (cur.items.length ? '담은 상품 확인으로' : '상품 스캔으로') + key + '</small>', okCls) + btn('again', '다시 스캔');
     } else if (check === 'dup') {
         const d = cur.dup || {};
         body = `${top('bad', '!', '이미 기록된 송장입니다')}<div class="ri-check-in">
             <div class="ri-check-big">${esc(fmtWaybill(cur.wb))}</div><div class="ri-check-sub">${esc(d.date)} · ${esc(d.box)} 박스에 저장돼 있습니다. 같은 송장은 한 번만 저장합니다.</div></div>`;
-        acts = btn('next', '다음 운송장 스캔', okCls) + (d.id && editableRow(d) && rows.some(r => r.id === d.id) ? btn('fix', '그 건 고치기') : '');
+        const keep = keepLoad();   // 상품부터 찍은 건 — 라벨을 잘못 찍었을 수 있어 담은 상품을 말없이 지우지 않는다
+        acts = (keep ? btn('again', `운송장 다시 찍기<small>${esc(loadText())} 그대로${key}</small>`, okCls) + btn('next', '담은 것 지우고 다음 운송장') : btn('next', '다음 운송장 스캔', okCls)) + (d.id && editableRow(d) && rows.some(r => r.id === d.id) ? btn('fix', '그 건 고치기') : '');
     } else if (check === 'cands') {
         body = `${top('ask', '?', '옵션을 골라 주세요')}<div class="ri-check-in"><div class="ri-cands">${$('ri-cands').innerHTML}</div></div>`;
         acts = btn('again', '다시 스캔');
     } else {
         const it = lastCode ? cur.items.find(x => x.c === lastCode) : null;   // 방금 찍은 상품(줄을 뺐으면 없음)
-        const why = $('ri-save').disabled && !saving ? $('ri-save-msg').textContent : '', bad = $('ri-result');
+        const late = !cur.wb;   // 상품부터 찍음 — [확인] 자리가 운송장 차례로 가는 단추가 된다
+        const why = $('ri-save').disabled && !saving && !(late && isOnline()) ? $('ri-save-msg').textContent : '', bad = $('ri-result');
         body = `${it ? itemTop(it) : top('ok', '✓', '담은 상품')}<div class="ri-check-in">
             <ul class="ri-items">${itemRows(cur.items)}</ul>
-            <div class="ri-small t-2">${esc(curBox())} 박스 · 반품 ${esc(fmtWaybill(cur.wb))} · ${esc($('ri-sender').value.trim() || '보내는분 모름')}</div>
+            <div class="ri-small t-2">${esc(curBox())} 박스 · ${late ? '송장번호 아직 없음' : `반품 ${esc(fmtWaybill(cur.wb))} · ${esc($('ri-sender').value.trim() || '보내는분 모름')}`}</div>
             ${bad.hidden ? '' : `<div class="${esc(bad.className)}" role="alert">${bad.innerHTML}</div>`}
             ${why ? `<div class="ri-alert warn">${esc(why)}</div>` : ''}</div>`;
         acts = btn('fee', feeLabel(), `ri-fee${cur.fee === null ? '' : ' on'}`, feeOff())
-            + btn('ok', saving ? '저장 중…' : `확인<small>저장하고 다음 운송장으로${key}</small>`, okCls, saving || $('ri-save').disabled) + (it ? btn('undo', '다시 스캔', '', saving) : '') + btn('more', '상품 더 스캔', '', saving);
+            + (late ? btn('wb', `운송장 찍기<small>송장번호를 넣어야 저장됩니다${key}</small>`, okCls, saving) : btn('ok', saving ? '저장 중…' : `확인<small>저장하고 다음 운송장으로${key}</small>`, okCls, saving || $('ri-save').disabled)) + (it ? btn('undo', '다시 스캔', '', saving) : '') + btn('more', '상품 더 스캔', '', saving);
     }
     setHtml($('ri-check-body'), body);
     setHtml($('ri-check-acts'), (checkNote ? `<div class="ri-alert warn ri-check-note" role="alert">${esc(checkNote)}</div>` : '') + acts);
@@ -1165,10 +1208,13 @@ async function onCheckTap(e) {
     if (saving) return;
     if (act === 'fee') { await typeFee(); return; }
     if (act === 'ok' && kind === 'item') { await save(); return; }   // 저장되면 resetParcel 이 이 화면을 닫고 운송장 차례가 된다. 실패하면 까닭이 여기 보인다
+    if (act === 'wb') { wbTurn(); return; }
+    if (act === 'ok' && cur.items.length) { openItems(); return; }   // 상품을 먼저 담은 건 — 이제 저장할 수 있다
     if (act === 'ok') { seen = makeSeen(); twice = makeTwice(); closeCheck(); return; }   // 상품 차례 — 앞 건과 같은 상품이어도 바로 받게
     if (act === 'more') { closeCheck(); return; }
-    if (act === 'fix') { startEdit(cur.dup.id); return; }
+    if (act === 'fix') { if (await dropOk()) startEdit(cur.dup.id); return; }
     if (act === 'next') { resetParcel(); return; }
+    if (kind === 'dup') { dropWb(); return; }
     if (kind === 'wb') { redoWb(); return; }
     // 다시 스캔 — 방금 찍은 상품 줄만 찍기 전 수량으로(다른 줄에서 고친 것은 그대로)
     if (kind === 'item') {
@@ -1223,9 +1269,11 @@ function wire() {
     $('ri-sender').addEventListener('change', () => { const v = $('ri-sender').value; if (v.trim()) $('ri-sender').value = typedSender(v); });
     $('ri-sender').addEventListener('input', () => { cur.senderSrc = 'hand'; cur.handWb = cur.wb; renderCarrierMsg(); emitState(); });
     $('ri-sender').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('ri-search').focus(); } });
-    $('ri-dup').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-dup-edit]'); if (b) { startEdit(b.dataset.dupEdit); return; }
-        if (e.target.closest('[data-dup-next]')) { resetParcel(); focusWb(); }
+    $('ri-dup').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-dup-edit]'), next = e.target.closest('[data-dup-next]');
+        if ((!b && !next) || saving || asking || !(await dropOk())) return;
+        if (b) startEdit(b.dataset.dupEdit);
+        else { resetParcel(); focusWb(); }
     });
     $('ri-scan').addEventListener('click', () => (scanCam.wanted() ? stopScan() : startScan()));
     $('ri-search').addEventListener('keydown', (e) => {
@@ -1251,7 +1299,8 @@ function wire() {
     $('ri-to-scan').addEventListener('click', startFlow);
     ['ri-to-form', 'ri-step-form'].forEach(id => $(id).addEventListener('click', () => { toForm(); focusStart(); }));
     $('ri-step-end').addEventListener('click', () => goStart());
-    $('ri-step-redo').addEventListener('click', redoWb);
+    $('ri-step-redo').addEventListener('click', () => (cur.wb ? redoWb() : wbTurn()));
+    $('ri-step-skip').addEventListener('click', itemsFirst);
     $('ri-step-items').addEventListener('click', openItems);
     $('ri-check').addEventListener('click', onCheckTap);
     $('ri-fee').addEventListener('click', typeFee);

@@ -130,6 +130,8 @@ body { margin: 0; }
 #ri-main[data-view="scan"] .ri-step-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ri-step-acts .d-btn { min-height: 48px; }
 .ri-step-acts #ri-step-redo:not([hidden]) ~ #ri-step-end { grid-column: 1 / -1; }
+.ri-step-skip { grid-column: 1 / -1; justify-self: center; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--c-text-2); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }   /* 작게 — 운송장을 찍는 것이 보통 */
+.ri-step-skip[hidden] { display: none; }
 .ri-step-acts #ri-step-items { grid-column: 1 / -1; min-height: 56px; font-size: 17px; }
 #ri-main[data-view="form"][data-steps] .ri-to-scan { display: block; min-height: 48px; }
 
