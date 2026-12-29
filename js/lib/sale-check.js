@@ -79,6 +79,8 @@ const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864000
 const md = (day, today) => (day.slice(0, 4) === today.slice(0, 4) ? '' : `${Number(day.slice(0, 4))}년 `) + `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`;
 /** 판단 자료가 마지막으로 올린 파일의 것이 아님 — 예전 화면을 켜 둔 채 올리면 시각만 새것이 된다(2026-12-28). 자료는 업로드 시각보다 조금 먼저 쓰인다 */
 export const isStale = (chk, uploadedAt) => !!chk && uploadedAt - chk.at > 10 * 60000;
+/** 마지막 파일의 자리(없으면 '') */
+export const spotOf = (chk, c) => (chk && Object.prototype.hasOwnProperty.call(chk.codes, c) && Array.isArray(chk.codes[c]) && chk.codes[c][3]) || '';
 /** 자리 문서(ZONE_*)에서 그 상품의 이름·옵션 — 상품 DB 에 아직 없는 새 상품용. 없으면 null */
 export function itemInZone(zone, spot, c) {
     const slot = zone && zone[spot];

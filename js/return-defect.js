@@ -17,6 +17,9 @@ import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
+import { itemFromLoc, rememberItem } from './loc-item-name.js?v=91b4ec341c50-a6a98558';
+import { askItemName } from './item-name-ask.js?v=0ef29c85ed42-c2f02a17';
+import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
@@ -280,20 +283,53 @@ function pick(x) {
     $('rd-cands').hidden = true;
     setFindMsg('');
     showResult('', '');
+    if (x.known === false) fillName(cur);
     renderCard();
     applyCls();
     if (!locClsMap && canFeature('dash.defectEdit')) { const want = cur; ensureLocCls().then(() => { if (cur === want) applyCls(); }); }
     try { if (navigator.vibrate) navigator.vibrate(40); } catch (_) { /* 없음 */ }
 }
 
+/** 상품 DB 에 아직 없는 새 상품(2026-12-29) — 이름·옵션을 로케이션 데이터에서 찾는 대로 채운다(cur 를 새로 만들지 않는다 — 수선 묻기가 같은 상품인지 본다) */
+function fillName(want) {
+    want.naming = itemFromLoc(db, want.code).catch(() => null).then((loc) => {
+        const row = loc ? null : rows.find(o => o.code === want.code && o.name), it = loc || (row && { n: row.name, o: row.option });   // 오늘 다른 기기에서 적은 이름
+        want.naming = null;
+        if (want.name) return;
+        if (it) Object.assign(want, { name: it.n, option: it.o, known: true, typed: !loc || !!loc.typed });   // typed = 사람이 적은 이름(다시 고칠 수 있게)
+        if (cur === want) renderName();   // 사유 단추는 다시 그리지 않는다 — 누르는 중이면 사라진다
+    });
+}
+
+let typing = false;        // 상품명 적기 창이 떠 있음 — 카메라가 읽은 것은 받지 않는다
+async function typeName() {
+    const want = cur;
+    if (!want || typing) return;
+    cancelAsk({ quiet: true });
+    typing = true;
+    let v = null;
+    try { v = await askItemName({ code: want.code, n: want.name, o: want.option }); } finally { typing = false; }
+    if (v) {
+        rememberItem(want.code, v);
+        Object.assign(want, { name: v.n, option: v.o, typed: true });
+        if (cur === want) renderName();
+    }
+    focusSearch();
+}
+
 function renderCard() {
     $('rd-card').hidden = !cur;
     if (!cur) return;
-    $('rd-card-name').textContent = cur.name || cur.code;
-    $('rd-card-sub').innerHTML = cur.known
-        ? `${esc(cur.option || '옵션 없음')} · ${esc(cur.code)}`
-        : `${esc(cur.code)} · <span class="warn">상품 DB 에 없는 코드 — 이름 없이 기록됩니다</span>`;
+    renderName();
     renderReasons();
+}
+function renderName() {
+    $('rd-card-name').textContent = cur.name || cur.code;
+    $('rd-name-btn').hidden = !cur.typed && !!(cur.name || cur.known || cur.naming);
+    $('rd-name-btn').textContent = cur.name ? '상품명 고치기' : '상품명 적기';
+    $('rd-card-sub').innerHTML = cur.known || cur.name
+        ? `${esc(cur.option || '옵션 없음')} · ${esc(cur.code)}`
+        : cur.naming ? `${esc(cur.code)} · 상품명 찾는 중` : `${esc(cur.code)} · <span class="warn">상품 DB 에 없는 코드 — 이름 없이 기록됩니다</span>`;
 }
 function renderReasons() {
     const on = reasons.filter(r => r.on);
@@ -364,13 +400,13 @@ async function record(reasonId, repair) {
     if (!cur || saving) return;
     if (!editOk('dash.defectEdit')) return;
     const r = reasons.find(x => x.id === reasonId);
-    const item = { ...cur };   // 저장이 끝나기 전에 다른 상품을 찍어도 안내는 누른 상품으로
+    const item = cur;   // 저장이 끝나기 전에 다른 상품을 찍어도 안내는 누른 상품으로
     if (!r) { showResult('bad', '그 사유가 방금 꺼졌습니다 — 사유를 다시 골라 주세요.'); return; }
     const x = entryOf(reasonId, r.label, repair);
     if (entryError(x, true)) return;
     if (x.date !== watchDate) startWatch();   // 자정을 넘김 — 새 날짜로 구독
     const id = docIdOf(x);
-    const what = `${esc(x.box || BOX_NONE)} · ${esc(item.name || item.code)}${item.option ? ' ' + esc(item.option) : ''} · ${esc(detailText(x))} · ${esc(repairLabel(x.repair))}`;
+    const what = () => `${esc(x.box || BOX_NONE)} · ${esc(x.name || x.code)}${x.option ? ' ' + esc(x.option) : ''} · ${esc(detailText(x))} · ${esc(repairLabel(x.repair))}`;
     if (x.memo && $('rd-memo').value && normMemo($('rd-memo').value) === x.memo) $('rd-memo').value = '';
     saving++;
     renderReasons();
@@ -378,18 +414,21 @@ async function record(reasonId, repair) {
     let released = false;
     const release = () => { if (released) return; released = true; saving--; renderReasons(); if (!typingElsewhere()) focusSearch(); };
     const slow = setTimeout(() => {
-        showResult('bad', `<b>연결 대기 중</b> — ${what} 1개는 연결되면 저장됩니다. 계속 기록해도 됩니다.`);
+        showResult('bad', `<b>연결 대기 중</b> — ${what()} 1개는 연결되면 저장됩니다. 계속 기록해도 됩니다.`);
         release();
     }, 4000);
     try {
+        if (item.naming) await withTimeout(item.naming, 3000, '상품명').catch(() => {});   // 이름을 찾는 중에 눌렀으면 잠깐 기다린다
+        const same = item.name ? item : rows.find(o => o.id === id && o.name) || item;   // 못 찾았으면 이미 기록된 줄의 이름을 지킨다(빈칸으로 덮지 않게)
+        x.name = same.name; x.option = same.option;
         await setDoc(doc(db, COL, id), { ...docOf(x, who()), qty: increment(1), at: serverTimestamp() }, { merge: true });
         const row = rows.find(o => o.id === id);
         const n = row ? row.qty : 1;
-        showResult('ok', `<b>기록됨</b> — ${what} <b>${n}개</b>`);
+        showResult('ok', `<b>기록됨</b> — ${what()} <b>${n}개</b>`);
         speak(`${r.label} ${repairLabel(x.repair)} ${n}개`);
     } catch (e) {
         console.warn('[교환반품] 기록 실패:', e && e.code);
-        showResult('bad', `${esc(errText(e))}<br><small>${what}</small>`);
+        showResult('bad', `${esc(errText(e))}<br><small>${what()}</small>`);
     } finally {
         clearTimeout(slow);
         release();
@@ -526,6 +565,7 @@ const scanCam = cameraSession({
     config: { fps: 10, qrbox: { width: 260, height: 140 } },
     onText: (text) => {
         const now = Date.now();
+        if (typing) { lastCode = { text, at: now }; return; }
         if (text === lastCode.text && now - lastCode.at < 2500) return;   // 같은 바코드를 비추는 동안은 한 번만
         lastCode = { text, at: now };
         handleCode(text);
@@ -567,6 +607,7 @@ function wire() {
     $('rd-reasons').addEventListener('click', (e) => { const b = e.target.closest('[data-reason]'); if (b) askRepair(b.dataset.reason); });
     $('rd-ask').addEventListener('click', (e) => { const b = e.target.closest('[data-repair]'); if (b) chooseRepair(b.dataset.repair); });
     $('rd-ask-cancel').addEventListener('click', () => { cancelAsk(); focusSearch(); });
+    $('rd-name-btn').addEventListener('click', typeName);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cancelAsk()) { e.preventDefault(); focusSearch(); } });
     $('rd-list').addEventListener('click', (e) => {
         if (e.target.closest('[data-inc], [data-dec]')) focusSearch();   // 목록이 다시 그려지면 누른 단추가 사라진다

@@ -43,7 +43,9 @@ body { margin: 0; }
 
 .ri-reader-wrap { margin-top: 8px; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-card); padding: 10px 0; }   /* 좌우 여백 없음 — 긴 운송장 바코드는 카메라 칸이 넓을수록 잘 읽힌다 */
 .ri-reader-wrap .ri-small { padding: 0 10px; }
-.ri-reader { width: 100%; min-height: 200px; border-radius: var(--r-inner); overflow: hidden; }
+/* 읽는 네모(높이 최대 170px, js qrbox) 위아래로 조금만 보인다(2026-12-29) — 영상은 그대로 두고 가운데만 보이게 자른다. 영상 크기를 줄이면 긴 바코드가 안 읽힌다 */
+.ri-reader { width: 100%; height: 218px; display: flex; align-items: center; border-radius: var(--r-inner); overflow: hidden; }
+.ri-reader > * { flex: none; height: auto !important; }   /* camera-session 이 100% 로 적는다 */
 
 .ri-msg { margin: 8px 0 0; font-size: 13px; color: var(--c-warn-text); overflow-wrap: anywhere; }
 .ri-msg.ok { color: var(--c-ok-text); }
@@ -62,6 +64,7 @@ body { margin: 0; }
 .ri-item-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ri-item-sub { font-size: 12px; color: var(--c-text-2); overflow-wrap: anywhere; }
 .ri-item-sub .warn { color: var(--c-warn-text); }
+.ri-name-btn { margin-top: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--c-line); border-radius: 999px; background: var(--c-surface); color: var(--c-text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .ri-item-qty { min-width: 28px; text-align: center; font-size: 17px; font-weight: 700; }
 .ri-item .d-btn { min-width: 40px; min-height: 40px; padding: 0 8px; flex: none; }
 .ri-empty { padding: 10px 0; font-size: 13px; color: var(--c-text-2); }
@@ -138,6 +141,11 @@ body { margin: 0; }
 .ri-check-top.ask { background: var(--c-warn-text); }
 .ri-check-mark { display: block; font-size: 56px; font-weight: 700; line-height: 1; }
 .ri-check-top h2 { margin: 10px 0 0; font-size: 24px; font-weight: 700; line-height: 1.3; }
+.ri-check-top.item { padding-top: calc(14px + env(safe-area-inset-top, 0px)); overflow-wrap: anywhere; }
+.ri-check-top.item .ri-check-mark { font-size: 34px; }
+.ri-check-top.item h2 { margin-top: 6px; font-size: 32px; }
+.ri-check-opt { margin-top: 10px; font-size: 26px; font-weight: 700; line-height: 1.3; }
+.ri-check-code { margin-top: 6px; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ri-check-in { max-width: 640px; margin: 0 auto; padding: 16px 16px 0; }
 .ri-check-big { font-size: 27px; font-weight: 700; line-height: 1.3; text-align: center; color: var(--c-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ri-check-sub { margin-top: 6px; font-size: 16px; text-align: center; color: var(--c-text-2); overflow-wrap: anywhere; }
@@ -155,3 +163,14 @@ body { margin: 0; }
 .ri-check-acts .d-btn { flex: 1 1 40%; min-height: 52px; font-size: 16px; }
 .ri-check-acts .ri-check-ok { flex: 1 0 100%; min-height: 76px; font-size: 22px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25; }
 .ri-check-ok small { font-size: 13px; font-weight: 500; opacity: .9; }
+
+/* 상품명 적기 창(js/item-name-ask.js) — 입고·불량 공용 */
+.ri-ask { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(30, 40, 60, .45); }
+.ri-ask-box { width: 100%; max-width: 400px; max-height: 100%; overflow: auto; box-sizing: border-box; padding: 20px; border-radius: 18px; background: var(--c-surface); color: var(--c-text); }
+.ri-ask-box h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.ri-ask-code { margin-top: 4px; font-size: 15px; color: var(--c-text-2); }
+.ri-ask-box label { display: block; margin-top: 14px; font-size: 14px; font-weight: 600; }
+.ri-ask-box input { display: block; width: 100%; min-height: 48px; margin-top: 6px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--c-line); border-radius: var(--r-inner); background: var(--c-surface); color: var(--c-text); font: inherit; font-size: 17px; }
+.ri-ask-msg { margin: 10px 0 0; font-size: 14px; color: var(--c-risk-text); }
+.ri-ask-acts { display: flex; gap: 8px; margin-top: 18px; }
+.ri-ask-acts .d-btn { flex: 1; min-height: 48px; font-size: 16px; }

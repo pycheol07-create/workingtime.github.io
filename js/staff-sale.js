@@ -25,8 +25,8 @@ import { stockFromLoc, isEtcSpot } from './lib/total-insp.js?v=43aae8977d51-a441
 import { scanCode, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
-import { CHECK_DOC, parseCheck, judge, isStale, itemInZone } from './lib/sale-check.js?v=971359924ae2-842e31e4';
-import { zoneDocIdOf } from './lib/locrec-apply.js?v=22769af8df27-7d023de8';
+import { CHECK_DOC, parseCheck, judge, isStale, spotOf } from './lib/sale-check.js?v=ba3a526830aa-e8ba0718';
+import { itemFromSpots, locSpots } from './loc-item-name.js?v=91b4ec341c50-a6a98558';
 import { kstDate } from './lib/return-intake.js?v=4fbcf4a5bcee-15cf9e53';
 import { cameraSession, LOST_TEXT as CAM_LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import { makeSeen } from './lib/waybill-scan.js?v=309f95847e5b-5a3d2193';
@@ -427,7 +427,7 @@ function renderCands() {
 const naming = new Map();
 function fillName(c) {
     if (naming.has(c)) return;
-    naming.set(c, nameFromLoc(c).then((it) => {
+    naming.set(c, itemFromSpots(db, c, [spotOf(chk, c), ...locSpots(c)]).then((it) => {
         const mine = it ? cur.items.filter(l => l.c === c && !l.n) : [];
         if (!mine.length) return;
         cur.items = cur.items.map(l => (mine.includes(l) ? { ...l, n: it.n, o: it.o } : l));
@@ -436,18 +436,6 @@ function fillName(c) {
             if (l) tr.querySelector('[data-nm]').innerHTML = nameHtml(l);
         });
     }).catch(() => {}).finally(() => naming.delete(c)));
-}
-async function nameFromLoc(c) {
-    const at = chk && Object.prototype.hasOwnProperty.call(chk.codes, c) ? chk.codes[c][3] : '';      // 마지막 파일의 자리 먼저, 없으면 아침 위치 요약
-    const spots = [...new Set([at, ...((locOf(c) || {}).spots || []).map(s => s && s[0])].map(s => String(s || '')).filter(Boolean))].slice(0, 3);
-    for (const spot of spots) {
-        try {
-            const s = await withTimeout(getDoc(doc(db, 'Locations', zoneDocIdOf(spot))), 5000, '자리');
-            const it = itemInZone(s.exists() ? s.data() : null, spot, c);
-            if (it) return it;
-        } catch (e) { console.warn('[직원출고] 자리에서 상품명 읽기 실패:', code(e)); return null; }
-    }
-    return null;
 }
 function find(text, again = false, cam = false) {
     const t = clean(text);

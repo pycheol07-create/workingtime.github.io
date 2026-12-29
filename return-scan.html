@@ -14,7 +14,7 @@
          권한 dash.defect(보기·받기) · dash.defectEdit(기록) — 두 모드 같은 기능. -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/return-intake.css?v=488692eca7d3-81cb157f">
+    <link rel="stylesheet" href="css/return-intake.css?v=e80b9f0eb0f7-313f2504">
     <link rel="stylesheet" href="css/return-defect.css?v=ec3a6b668542-5225ad34">
     <link rel="stylesheet" href="css/return-scan.css?v=99b8943acba6-a7a78434">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
@@ -202,6 +202,7 @@
                 <div id="rd-card" class="rd-card" hidden>
                     <div class="rd-card-name" id="rd-card-name"></div>
                     <div class="rd-card-sub t-2" id="rd-card-sub"></div>
+                    <button type="button" id="rd-name-btn" class="ri-name-btn" hidden>상품명 적기</button>
                     <nav id="rd-cls" class="d-seg rd-seg" aria-label="분류">
                         <button type="button" class="d-seg-btn" data-cls="ddm" aria-pressed="false">동대문</button>
                         <button type="button" class="d-seg-btn" data-cls="make" aria-pressed="false">제작(폐기)</button>
@@ -261,7 +262,7 @@
 
     <script src="js/connection-banner.js?v=b644eb827999-01b18b22"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/return-scan.js?v=fd95ab385aaf-032b051e"></script>
+    <script type="module" src="js/return-scan.js?v=375af5f57e12-032b051e"></script>
     <script type="module" src="js/page-gate.js?v=a93566b5c5ad-61542127" data-perm-page="dash.defect"></script>
     <script type="module" src="js/app-shell.js?v=ba3796c2af83-e69396b4"></script>
 </body>

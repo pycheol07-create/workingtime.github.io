@@ -29,6 +29,8 @@ import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
+import { itemFromLoc, rememberItem } from './loc-item-name.js?v=91b4ec341c50-a6a98558';
+import { askItemName } from './item-name-ask.js?v=0ef29c85ed42-c2f02a17';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
@@ -511,12 +513,48 @@ function pick(x) {
     lastCode = normCode(x.c);
     lastPrevQ = (cur.items.find(y => y.c === lastCode) || { q: 0 }).q;
     cur.items = r.items;
-    if (x.known === false) unknownCodes.add(normCode(x.c));
+    if (x.known === false) { unknownCodes.add(normCode(x.c)); fillName(normCode(x.c)); }
     const it = cur.items.find(y => y.c === normCode(x.c));
     setFindMsg(`${it ? itemText(it) : ''} — 넣었습니다.`, true);
     renderItems();
     buzz();
     if (stage === 'scan') { speak('상품'); openCheck('item'); }
+}
+// 상품 DB 에 아직 없는 새 상품(2026-12-29) — 줄은 코드로 바로 넣고 이름·옵션은 로케이션 데이터에서 찾는 대로 채운다. 저장은 찾기가 끝난 뒤(최대 NAME_MS)
+const naming = new Map(), NAME_MS = 6000;
+const typed = new Set();         // 사람이 이름을 적은 코드 — 다시 고칠 수 있게 단추를 남긴다
+const nameInRows = (c) => { const y = rows.flatMap(r => r.items).find(x => x.c === c && x.n); return y ? { n: y.n, o: y.o } : null; };   // 오늘 다른 건·다른 기기에서 적은 이름
+function fillName(c) {
+    if (naming.has(c) || !cur.items.some(it => it.c === c && !it.n)) return;
+    naming.set(c, itemFromLoc(db, c).catch(() => null).then((loc) => {
+        const it = loc || nameInRows(c);
+        naming.delete(c);
+        if (it && (!loc || loc.typed)) typed.add(c);   // 사람이 적은 이름 — 틀렸으면 다시 고칠 수 있게
+        if (!cur.items.some(y => y.c === c && !y.n)) return;
+        if (it) cur.items = cur.items.map(y => (y.c === c && !y.n ? { ...y, n: it.n, o: it.o } : y));
+        renderItems();
+    }));
+}
+/** [상품명 적기] — 이름을 못 찾은 줄. 창이 떠 있는 동안 찍은 것은 받지 않는다(asking) */
+async function typeName(c) {
+    const it = cur.items.find(y => y.c === c), seq = parcelSeq;
+    if (!it || saving || asking) return;
+    asking++;
+    let v = null;
+    try { v = await askItemName({ code: c, n: it.n, o: it.o }); } finally { asking--; }
+    if (v) {
+        rememberItem(c, v);
+        typed.add(c);
+        if (seq === parcelSeq && !saving) { cur.items = cur.items.map(y => (y.c === c ? { ...y, ...v } : y)); renderItems(); }
+    }
+    focusSearch();   // 전체 입력 화면이면 상품 칸, 단계 화면이면 스캐너 칸 — 이어 찍은 것이 사라지지 않게
+}
+/** 이름을 찾는 중이면 기다린다 — 그동안은 저장 중과 같다(찍은 것은 저장 뒤 안내) */
+async function waitNames() {
+    if (!naming.size) return;
+    saving = true;
+    renderSave();
+    try { await withTimeout(Promise.all(naming.values()), NAME_MS, '상품명'); } catch (_) { /* 이름 없이 저장 */ } finally { saving = false; renderSave(); }
 }
 const SAVING_PICK = '저장 중 — 끝난 뒤 찍어 주세요.';
 const SAVING_TAP = '저장 중 — 끝난 뒤 다시 눌러 주세요.';   // 줄 ±·✕ — 저장이 끝나면 화면을 비우므로 고친 것이 사라진다
@@ -531,7 +569,8 @@ const unknownCodes = new Set();   // 상품 DB 에 없던 코드(안내 표시�
 const itemRows = (list) => list.map((it, i) => `<li class="ri-item">
         <div class="ri-item-main">
             <div class="ri-item-name">${esc(it.n || it.c)}</div>
-            <div class="ri-item-sub">${esc(it.o || '옵션 없음')} · ${esc(it.c)}${unknownCodes.has(it.c) && !it.n ? ' · <span class="warn">상품 DB 에 없는 코드</span>' : ''}</div>
+            <div class="ri-item-sub">${esc(it.o || '옵션 없음')} · ${esc(it.c)}${it.n ? '' : naming.has(it.c) ? ' · 상품명 찾는 중' : unknownCodes.has(it.c) ? ' · <span class="warn">상품 DB 에 없는 코드</span>' : ''}</div>
+            ${(!it.n && !naming.has(it.c)) || typed.has(it.c) ? `<button type="button" class="ri-name-btn" data-name="${esc(it.c)}">${it.n ? '상품명 고치기' : '상품명 적기'}</button>` : ''}
         </div>
         <button type="button" class="d-btn" data-dec="${i}" aria-label="1개 빼기"${it.q <= 1 ? ' disabled' : ''}>−</button>
         <span class="ri-item-qty num">${it.q}</span>
@@ -540,8 +579,9 @@ const itemRows = (list) => list.map((it, i) => `<li class="ri-item">
     </li>`).join('');
 /** 줄의 − · + · ✕ (전체 입력 화면과 결과 확인 화면이 같이 쓴다) */
 function onItemTap(e) {
-    const b = e.target.closest('[data-inc], [data-dec], [data-del]');
+    const b = e.target.closest('[data-inc], [data-dec], [data-del], [data-name]');
     if (!b) return;
+    if (b.dataset.name) { typeName(b.dataset.name); return; }
     focusSearch();
     if (saving) { setFindMsg(SAVING_TAP); return; }
     const { inc, dec, del } = b.dataset;
@@ -584,6 +624,11 @@ function emitState() {
 async function save() {
     if (saving || !editOk('dash.defectEdit')) return;
     if (!isOnline()) { renderSave(); showResult('bad', '<b>연결 필요</b> — 인터넷이 연결되면 다시 눌러 주세요.'); return; }
+    const named = parcelSeq;
+    missedWhileSaving = false;
+    if (!$('ri-search').value.trim()) scanWhileSaving = false;   // 앞에서 저장하지 않고 돌아간 경우 — 칸에 남은 글자는 계속 지킨다
+    await waitNames();
+    if (named !== parcelSeq || saving) return;
     const editing = cur.editing;
     if (!editing) {   // 다른 사람이 오늘 같은 박스에 넣었으면 저장 전에 한 번 묻는다(박스 칸을 화면을 열 때 기억값으로 채웠으면 여기서 처음 묻게 된다)
         const box0 = curBox(), seq0 = parcelSeq;
@@ -597,10 +642,10 @@ async function save() {
     }
     if (!editing && wbPending()) { renderSave(); return; }
     if (!editing && cur.pairDup && !cur.pairOk) {
-        const seq = parcelSeq, wb0 = cur.wb, items0 = cur.items, uid0 = uidNow(), p = cur.pairDup;
+        const seq = parcelSeq, wb0 = cur.wb, sig = () => cur.items.map(it => `${it.c}:${it.q}`).join(), items0 = sig(), uid0 = uidNow(), p = cur.pairDup;
         const yes = await ask(`이 택배의 원운송장번호로 이미 기록된 건이 있습니다(${p.date} · ${p.box} 박스). 다른 반품이 맞습니까?`, { title: '이 건 저장', okText: '다른 반품 — 저장', enterOk: false });
         if (!yes) return;
-        if (seq !== parcelSeq || cur.wb !== wb0 || cur.items !== items0 || uid0 !== uidNow() || saving) {
+        if (seq !== parcelSeq || cur.wb !== wb0 || sig() !== items0 || uid0 !== uidNow() || saving) {
             showResult('bad', '확인하는 사이 내용이 바뀌어 저장하지 않았습니다 — 다시 눌러 주세요.');
             return;
         }
@@ -733,6 +778,7 @@ function startEdit(id) {
     $('ri-edit-tag').textContent = `${r.box} 박스 건 수정 중`;
     $('ri-edit-tag').hidden = false;
     setScanMsg(`송장번호와 박스(${r.box})는 바꿀 수 없습니다. 틀렸으면 관리자에게 지워 달라고 한 뒤 새로 넣어 주세요. 위 박스번호 칸은 지금 작업 박스 그대로입니다.`);
+    cur.items.forEach((it) => { if (!it.n && UNKNOWN_CODE_RE.test(it.c)) fillName(it.c); });   // 이름 없이 저장된 줄 — 고쳐 저장하면 이름이 들어간다
     renderItems();
     $('ri-parcel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -1050,6 +1096,9 @@ function onPcKey(e) {
     }
 }
 const setHtml = (el, html) => { if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; } };   // 같은 내용이면 그대로 — 누르는 사이 단추가 바뀌지 않게
+/** 방금 찍은 상품을 제목 자리에 크게 — 상품명 · 옵션 · 코드(2026-12-29 사용자 요청) */
+const itemTop = (it) => `<div class="ri-check-top ok item"><span class="ri-check-mark" aria-hidden="true">✓</span><h2 id="ri-check-title">${esc(it.n || (naming.has(it.c) ? '상품명 찾는 중' : '상품명 모름'))}</h2>
+        ${it.n || it.o ? `<div class="ri-check-opt">${esc(it.o || '옵션 없음')}</div>` : ''}<div class="ri-check-code">${esc(it.c)}</div></div>`;
 function renderCheck() {
     $('ri-check').hidden = !check;
     if (!check) { setHtml($('ri-check-body'), ''); setHtml($('ri-check-acts'), ''); return; }
@@ -1075,8 +1124,7 @@ function renderCheck() {
     } else {
         const it = lastCode ? cur.items.find(x => x.c === lastCode) : null;   // 방금 찍은 상품(줄을 뺐으면 없음)
         const why = $('ri-save').disabled && !saving ? $('ri-save-msg').textContent : '', bad = $('ri-result');
-        body = `${top('ok', '✓', it ? '상품을 찍었습니다' : '담은 상품')}<div class="ri-check-in">
-            ${it ? `<div class="ri-check-big">${esc(it.n || it.c)}</div><div class="ri-check-sub">${esc(it.o || '옵션 없음')} · ${esc(it.c)}</div>` : ''}
+        body = `${it ? itemTop(it) : top('ok', '✓', '담은 상품')}<div class="ri-check-in">
             <ul class="ri-items">${itemRows(cur.items)}</ul>
             <div class="ri-small t-2">${esc(curBox())} 박스 · 반품 ${esc(fmtWaybill(cur.wb))} · ${esc($('ri-sender').value.trim() || '보내는분 모름')}</div>
             ${bad.hidden ? '' : `<div class="${esc(bad.className)}" role="alert">${bad.innerHTML}</div>`}
