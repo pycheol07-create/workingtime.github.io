@@ -7,7 +7,7 @@
 //     합계 3칸(박스·건수·상품 수)은 날짜마다 그날 첫 줄에. 박스번호는 날마다 다시 쓰이므로 날짜를 섞어 묶지 않는다.
 // 기록한 사람(email·by)은 화면·엑셀에 내지 않는다.
 import { detailText, optionCell, repairLabel } from './return-defect.js?v=5aabb4b09e8f-12214634';
-import { groupByBox, dayTotals, itemText, fmtWaybill } from './return-intake.js?v=4fbcf4a5bcee-15cf9e53';
+import { groupByBox, dayTotals, itemText, fmtWaybill, feeText, feeTotals } from './return-intake.js?v=94dfafb553b2-e9074704';
 import { makeColTable, textCmp } from './col-table.js?v=9c0887492aed-b281858d';
 
 const str = (v) => (v == null ? '' : String(v));
@@ -36,7 +36,7 @@ export function lineRows(rows) {
     const out = [];
     for (const d of byDay(rows)) for (const g of d.groups) for (const r of g.parcels) {
         (r.items.length ? r.items : [null]).forEach(it => out.push({
-            pid: r.id, date: r.date, box: r.box, ret: r.ret, orig: r.orig, sender: r.sender,
+            pid: r.id, date: r.date, box: r.box, ret: r.ret, orig: r.orig, sender: r.sender, fee: r.fee ?? null,
             code: it ? it.c : '', name: it ? it.n : '', option: it ? it.o : '', qty: it ? it.q : 0,
             bad: !!it && it.g === 'd', result: resultText(r, it), repair: it && it.g === 'd' ? repairLabel(it.rp) : '',
         }));
@@ -64,21 +64,25 @@ export const isGraded = (rows) => { const t = totalsOf(rows); return t.ok + t.ba
 export const LIST_COLS = Object.freeze([
     { k: 'date', label: '날짜' }, { k: 'box', label: '박스번호' }, { k: 'ret', label: '반품 송장번호' }, { k: 'orig', label: '원운송장번호' }, { k: 'sender', label: '보내는분' },
     { k: 'name', label: '상품명' }, { k: 'option', label: '옵션' }, { k: 'code', label: '상품코드' }, { k: 'qty', label: '수량', num: true },
-    { k: 'result', label: '결과' }, { k: 'repair', label: '수선' },
+    { k: 'result', label: '결과' }, { k: 'repair', label: '수선' }, { k: 'fee', label: '동봉', num: true },
 ].map(Object.freeze));
 export const GRADE_COLS = Object.freeze(['result', 'repair']);
-/** 보일 열 — 정상·불량이 없는 기간이면 결과·수선을 뺀다 */
-export const colsFor = (graded) => (graded ? LIST_COLS : LIST_COLS.filter(c => !GRADE_COLS.includes(c.k)));
+/** 보일 열 — 정상·불량이 없는 기간이면 결과·수선을, 동봉이 없는 기간이면 동봉을 뺀다 */
+export const colsFor = (graded, fee = false) => LIST_COLS.filter(c => (graded || !GRADE_COLS.includes(c.k)) && (fee || c.k !== 'fee'));
+/** 이 기간에 동봉(교환반품비)을 적은 건이 있나 */
+export const hasFee = (rows) => feeTotals(rows).n > 0;
 export function cellOf(x, k) {
     switch (k) {
         case 'ret': case 'orig': return fmtWaybill(x[k]);
         case 'option': return optionCell(x.option);
         case 'qty': return Number(x.qty) || 0;
+        case 'fee': return feeText(x.fee);
         default: return str(x[k]);
     }
 }
+const won = (s) => Number(str(s).replace(/\D/g, '')) || 0;   // '5,000원' → 5000 · '금액 모름' → 0
 /** 줄(lineRows) → 필터 값 목록·보일 줄 */
-export const { pickValues, tableRows } = makeColTable({ cols: LIST_COLS, cellOf, cmpOf: (k) => (k === 'qty' ? (a, b) => a - b : textCmp) });
+export const { pickValues, tableRows } = makeColTable({ cols: LIST_COLS, cellOf, cmpOf: (k) => (k === 'qty' ? (a, b) => a - b : k === 'fee' ? (a, b) => won(a) - won(b) : textCmp) });
 /** 검색 — 송장(하이픈 있게 치면 네 자리 묶음부터 그 모양 그대로 — 박스 10-4 를 찾을 때 숫자 104 가 든 송장이 섞이지 않게, 숫자만이면 이어진 숫자로)·보내는분·상품·박스·결과·수선. 빈 검색어는 전부 */
 export function matchSearch(x, q) {
     const flat = (v) => str(v).toLowerCase().replace(/\s+/g, '');
@@ -104,23 +108,25 @@ export function cutPartialDay(dates, limit = PARCEL_LIMIT) {
 // ───────── 엑셀 ─────────
 export const SHEET_HEAD = Object.freeze(['날짜', '박스번호', '구분', '반품 송장번호', '원운송장번호', '상품정보', '상품코드', '총 박스수량', '총 건수', '총 상품수']);
 export const SHEET_GRADE_HEAD = Object.freeze(['결과', '수선']);   // 정상·불량을 같이 적은 건이 있는 기간에만
+export const SHEET_FEE_HEAD = '동봉금액';   // 동봉을 적은 건이 있는 표에만 맨 뒤에(없는 박스는 NAS 에 이미 올린 파일과 같은 표) — 건의 첫 줄에만(열을 더하면 합계), 모르면 글자 '금액 모름'
 const WIDTHS = [11, 10, 12, 18, 18, 40, 14, 10, 8, 10], GRADE_WIDTHS = [22, 9];   // 열 폭(글자 수)
 /**
  * 엑셀 표 → { aoa, widths(열 폭 — 글자 수), textCols(글자 칸 — 0부터) }.
  */
 export function periodSheet(rows) {
     const days = byDay(rows);
-    const graded = isGraded(rows);
-    const head = [...SHEET_HEAD, ...(graded ? SHEET_GRADE_HEAD : [])], widths = [...WIDTHS, ...(graded ? GRADE_WIDTHS : [])];
+    const graded = isGraded(rows), fee = hasFee(rows);
+    const head = [...SHEET_HEAD, ...(graded ? SHEET_GRADE_HEAD : []), ...(fee ? [SHEET_FEE_HEAD] : [])], widths = [...WIDTHS, ...(graded ? GRADE_WIDTHS : []), ...(fee ? [11] : [])];
     const aoa = [head];
     for (const d of days) {
         const t = dayTotals(d.rows);
         let first = true;
         for (const g of d.groups) for (const r of g.parcels) {
-            for (const it of (r.items.length ? r.items : [null])) {
+            for (const [i, it] of (r.items.length ? r.items : [null]).entries()) {
                 aoa.push([r.date, r.box, r.sender, fmtWaybill(r.ret), fmtWaybill(r.orig), it ? itemText(it) : '', it ? it.c : '',
                     first ? t.boxes : '', first ? t.parcels : '', first ? t.qty : '',
-                    ...(graded ? [resultText(r, it), it && it.g === 'd' ? repairLabel(it.rp) : ''] : [])]);
+                    ...(graded ? [resultText(r, it), it && it.g === 'd' ? repairLabel(it.rp) : ''] : []),
+                    ...(fee ? [i ? '' : r.fee || feeText(r.fee)] : [])]);
                 first = false;
             }
         }

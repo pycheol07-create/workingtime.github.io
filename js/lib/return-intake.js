@@ -2,7 +2,7 @@
 // 반품 박스를 열 때 건(택배 한 개)마다 운송장 바코드(반품 송장번호)를 찍고, 든 상품을 바코드로 찍어 한 건으로 저장한다.
 //   wb = 반품 송장번호(문서 이름·중복 기준), owb = 원운송장번호(택배사 반품 목록에서 찾음). 2026-12-23 전에는 라벨 사진 글자를 읽어 원운송장번호를 wb 에 적었다.
 // 저장: ReturnParcels/{parcelIdOf(송장)} — 문서 이름에 송장번호를 넣지 않는다(16자리 hex). 한 건 = 송장 하나(같은 송장은 두 번 못 넣음).
-//   칸 13개(PARCEL_KEYS) + owb·photos(PARCEL_OPT_KEYS) — firestore.rules 'ReturnParcels' 의 rpShapeOk 와 같은 목록·모양(tests/return-intake.test.js · 규칙테스트.js).
+//   칸 13개(PARCEL_KEYS) + owb·photos·fee(PARCEL_OPT_KEYS) — firestore.rules 'ReturnParcels' 의 rpShapeOk 와 같은 목록·모양(tests/return-intake.test.js · 규칙테스트.js).
 //   보내는분은 가린 이름(maskName)만, 숫자는 넣지 않는다(전화번호가 섞이지 않게 — 규칙도 숫자를 막는다). 공급처·원가 칸은 없다.
 //   expireAt(90일 뒤)는 TTL 정책용 — 콘솔에서 TTL 을 켜야 실제로 지워진다.
 // 입고·불량을 합쳐 쓴 때(2026-12-21 오후 ~ 12-22, 앱 2026.12.21c~12.22)의 건은 v 2 — 줄마다 g 'n'(정상)|'d'(불량) + 불량 줄은 r 사유 id · rl 사유 이름 · m 메모 · rp 수선 · cl 분류.
@@ -26,7 +26,9 @@ export const SOURCES = Object.freeze(['scan', 'manual', 'ocr']);   // 줄을 어
 export const PARCEL_KEYS = Object.freeze(['v', 'date', 'box', 'wb', 'sender', 'items', 'nItems', 'qty', 'createdAt', 'at', 'email', 'by', 'expireAt']);
 // 있을 수도 없을 수도 있는 칸 — photos: 옛 건(2026-12-16 ~ 12-23)의 사진 이름(규칙이 새로 넣기·바꾸기를 막고 화면은 읽지 않는다)
 //   owb: 원운송장번호(12자리, 모르면 ''). 새 건은 모를 때도 '' 로 꼭 넣는다 — 이 칸이 없으면 wb 에 원운송장번호를 적던 옛 건이다(2026-12-23 전)
-export const PARCEL_OPT_KEYS = Object.freeze(['photos', 'owb']);
+export const PARCEL_OPT_KEYS = Object.freeze(['photos', 'owb', 'fee']);
+//   fee: 상자에 동봉된 교환반품비(원, 2026-12-29) — 칸이 없음 = 없거나 안 적음 · 0 = 동봉은 있는데 금액 모름 · 1~FEE_MAX = 금액. 화면·엑셀에는 0 을 내지 않는다(feeText)
+export const FEE_MAX = 1000000;
 export const ITEM_KEYS = Object.freeze(['c', 'n', 'o', 'q', 's']);
 
 const str = (v) => (v == null ? '' : String(v));
@@ -154,6 +156,23 @@ export function bumpItem(items, idx, delta) {
 }
 /** 줄 빼기 → 새 목록 */
 export const removeItem = (items, idx) => (Array.isArray(items) ? items : []).filter((_, i) => i !== idx).map(it => ({ ...it }));
+// ───────── 동봉(교환반품비) ─────────
+const feeOk = (v) => Number.isInteger(v) && v >= 0 && v <= FEE_MAX;
+/** 사람이 적은 금액 → 1~FEE_MAX 정수, 아니면 null. 숫자와 쉼표(끝의 '원')만 — 글자를 빼고 읽으면 찍힌 상품코드(S123456)가 금액이 된다 */
+export function parseFee(v) {
+    const t = str(v).normalize('NFKC').replace(/\s+/g, '').replace(/원$/, '');
+    if (!/^[\d,]+$/.test(t)) return null;
+    const n = Number(t.replace(/,/g, ''));
+    return n >= 1 && feeOk(n) ? n : null;
+}
+/** 동봉 글자 — 없음(null) '' · 0 '금액 모름' · '5,000원' */
+export const feeText = (fee) => (!feeOk(fee) ? '' : fee === 0 ? '금액 모름' : `${fee.toLocaleString('en-US')}원`);
+/** 건 목록의 동봉 → { n(건수), sum(아는 금액 합), unknown(금액 모름 건수) } */
+export function feeTotals(rows) {
+    const t = { n: 0, sum: 0, unknown: 0 };
+    for (const r of (Array.isArray(rows) ? rows : [])) if (r && feeOk(r.fee)) { t.n++; t.sum += r.fee; if (!r.fee) t.unknown++; }
+    return t;
+}
 /** 줄 수량 합 */
 export const itemsQty = (items) => (Array.isArray(items) ? items : []).reduce((s, it) => s + (Number(it && it.q) || 0), 0);
 
@@ -165,6 +184,7 @@ export function checkParcel(x) {
     if (!BOX_RE.test(str(x.box))) return '박스번호를 먼저 적어 주세요(예: 10-4).';
     if (!normWaybill(x.wb)) return '반품 송장번호 12자리를 넣어 주세요(0000-0000-0000).';
     if (str(x.owb).trim() && !normWaybill(x.owb)) return '원운송장번호는 12자리로 넣거나 비워 두세요.';
+    if (x.fee != null && !feeOk(x.fee)) return `동봉 금액은 1원부터 ${FEE_MAX.toLocaleString('en-US')}원까지입니다.`;
     const items = Array.isArray(x.items) ? x.items : [];
     if (!items.length) return '상품을 하나 이상 넣어 주세요.';
     if (items.length > ITEMS_MAX) return `한 건에 상품은 ${ITEMS_MAX}줄까지입니다.`;
@@ -178,7 +198,7 @@ export function checkParcel(x) {
     return '';
 }
 /**
- * 저장할 칸(createdAt·at·expireAt 제외 — 화면이 serverTimestamp·Timestamp 를 넣는다). PARCEL_KEYS 중 10개 + owb.
+ * 저장할 칸(createdAt·at·expireAt 제외 — 화면이 serverTimestamp·Timestamp 를 넣는다). PARCEL_KEYS 중 10개 + owb(+ 동봉이 있으면 fee).
  * 검사(checkParcel)에 걸리면 Error 를 던진다 — 틀린 문서를 만들지 않게.
  */
 export function parcelDocOf(x, { by = '', email = '' } = {}) {
@@ -197,6 +217,7 @@ export function parcelDocOf(x, { by = '', email = '' } = {}) {
         qty: itemsQty(items),
         email: str(email).toLowerCase(),
         by: oneLine(by).slice(0, BY_MAX),
+        ...(x.fee != null ? { fee: x.fee } : {}),
     };
 }
 /**
@@ -244,7 +265,7 @@ export function parcelRowOf(id, d) {
     const old = d.owb === undefined;
     return {
         id: str(id), v: Number(d.v) || 1, date: str(d.date), box: str(d.box), wb, old, ret: old ? '' : wb, orig: old ? wb : normWaybill(d.owb), sender: str(d.sender),   // v 2 = 입고·불량을 합쳐 쓴 때의 건(줄에 g)
-        items, nItems: items.length, qty: itemsQty(items),
+        items, nItems: items.length, qty: itemsQty(items), fee: feeOk(d.fee) ? d.fee : null,
         email: str(d.email), by: str(d.by),
         createdMs: tsMs(d.createdAt), atMs: tsMs(d.at),
     };

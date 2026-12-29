@@ -13,15 +13,15 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { kstDate, DATE_RE } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
-import { fromOfRange } from './lib/return-defect-stats.js?v=c32748e525a9-c9639bc6';
-import { parcelRowOf, wbPairText, EXPIRE_DAYS } from './lib/return-intake.js?v=4fbcf4a5bcee-15cf9e53';
+import { fromOfRange } from './lib/return-defect-stats.js?v=2fec5f3bbfd1-c9639bc6';
+import { parcelRowOf, wbPairText, feeTotals, EXPIRE_DAYS } from './lib/return-intake.js?v=94dfafb553b2-e9074704';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
-import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
-    cutPartialDay, periodSheet, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=6fa063c4f37e-f2ecc099';
+import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, hasFee, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
+    cutPartialDay, periodSheet, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=f390f06af73e-bfb5a68d';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
-import { deleteParcel } from './return-parcel-delete.js?v=6db7c8dec025-14e420fa';
+import { deleteParcel } from './return-parcel-delete.js?v=3b2285fcaa02-14e420fa';
 import { watchNas, paintNas, stopNas, sendNas } from './return-nas-save.js?v=7823c69ea252-8e2c90ff';
 import { groupByCode } from './lib/product-label.js?v=9401103adfca-f19613f7';
 
@@ -116,13 +116,14 @@ function headTh(c) {
                 title="${esc(c.label)} 필터" aria-label="${esc(c.label)} 필터">▼${fOn ? `<span class="ml-0.5 font-bold">${filterCount(filters[c.k])}</span>` : ''}</button>
         </span></th>`;
 }
-const cols = () => colsFor(!!(cache && cache.graded));   // 정상·불량을 같이 적은 건(12/21~22)이 없는 기간이면 결과·수선 열이 없다
+const cols = () => colsFor(!!(cache && cache.graded), !!(cache && cache.fee));   // 동봉을 적은 건이 없으면 동봉 열도 없다 · 정상·불량을 같이 적은 건(12/21~22)이 없는 기간이면 결과·수선 열이 없다
 /** 결과·수선 열이 없는 기간 — 그 열에 걸린 필터·정렬을 푼다(안 보이는 필터로 목록이 비지 않게) */
 function setCols() {
     cache.graded = isGraded(cache.parcels);   // 그릴 때마다 — 지우고 나면 달라질 수 있다
-    if (cache.graded) return;
-    if (GRADE_COLS.some(k => filters[k])) filters = Object.fromEntries(Object.entries(filters).filter(([k]) => !GRADE_COLS.includes(k)));
-    if (sort && GRADE_COLS.includes(sort.k)) sort = null;
+    cache.fee = hasFee(cache.parcels);
+    const gone = [...(cache.graded ? [] : GRADE_COLS), ...(cache.fee ? [] : ['fee'])];
+    if (gone.some(k => filters[k])) filters = Object.fromEntries(Object.entries(filters).filter(([k]) => !gone.includes(k)));
+    if (sort && gone.includes(sort.k)) sort = null;
 }
 const filterOn = () => cols().some(c => filterOnCol(filters, c.k));
 const narrowed = () => !!search.trim() || filterOn();
@@ -134,7 +135,7 @@ function listHtml(list) {
         ${td(`<input type="checkbox" class="rih-pick w-4 h-4 align-middle" data-rih-pid="${esc(x.pid)}" aria-label="이 건 고르기" ${off} ${picked.has(x.pid) ? 'checked' : ''}>`)}
         ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'ret') || '-'), 'tabular-nums')}${td(esc(cellOf(x, 'orig') || '-'), 'tabular-nums')}${td(esc(x.sender))}
         ${td(esc(x.name || '-'), 'max-w-[18rem] truncate')}${td(esc(cellOf(x, 'option')))}${td(esc(x.code))}${td(n(x.qty), 'text-right font-bold')}
-        ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}
+        ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}${cache.fee ? td(esc(cellOf(x, 'fee')), 'text-right') : ''}
     </tr>`).join('');
     const empty = narrowed() ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 입고 기록이 없습니다.';
     return `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full">
@@ -166,10 +167,12 @@ function toolbar(p) {
     <div id="rih-nas-msg" class="text-xs text-gray-500" role="status"></div>`;
 }
 function cardsHtml(t) {
+    const f = feeTotals(cache.parcels);
     return card('입고 건수', `${n(t.parcels)}건`) + card('상품 수량', `${n(t.qty)}개`)
         + (cache.graded ? card('정상', `${n(t.ok)}개`, 'text-green-700') + card('불량', `${n(t.bad)}개`, 'text-red-600')
             + (t.none ? card(RESULT_NONE, `${n(t.none)}개`, 'text-gray-500', '불량을 따로 적은 기록') : '') : '')
-        + card('박스', `${n(t.boxes)}개`, 'text-gray-800', '날짜마다 따로 셈') + card('기록한 날', `${n(t.days)}일`);
+        + card('박스', `${n(t.boxes)}개`, 'text-gray-800', '날짜마다 따로 셈') + card('기록한 날', `${n(t.days)}일`)
+        + (f.n ? card('동봉(교환반품비)', `${n(f.n)}건`, 'text-gray-800', `합계 ${n(f.sum)}원${f.unknown ? ` · 금액 모름 ${n(f.unknown)}건` : ''}`) : '');
 }
 
 /** 화면 그리기 — container = #intake-history-view-container */

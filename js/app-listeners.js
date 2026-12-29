@@ -1,13 +1,13 @@
 // === js/app-listeners.js ===
 
-import { setupMainScreenListeners } from './listeners-main.js?v=a094da18b137-38606e8d';
-import { setupHistoryModalListeners } from './listeners-history.js?v=a094da18b137-a96c5172';
+import { setupMainScreenListeners } from './listeners-main.js?v=3e285f108b0e-38606e8d';
+import { setupHistoryModalListeners } from './listeners-history.js?v=3e285f108b0e-a96c5172';
 import { setupGeneralModalListeners } from './listeners-modals.js?v=974e82263d13-6b98da4f';
-import { setupConfirmationModalListeners } from './listeners-modals-confirm.js?v=a094da18b137-41773993';
-import { setupFormModalListeners } from './listeners-modals-form.js?v=a094da18b137-11e89e07';
+import { setupConfirmationModalListeners } from './listeners-modals-confirm.js?v=3e285f108b0e-41773993';
+import { setupFormModalListeners } from './listeners-modals-form.js?v=3e285f108b0e-11e89e07';
 import { setupAuthListeners } from './listeners-auth.js?v=624221709f36-b7f394a4';
 // ✅ [신규] 분리된 메인 현황판 리스너 임포트
-import { setupMainBoardListeners } from './listeners-main-board.js?v=a094da18b137-74893e9b';
+import { setupMainBoardListeners } from './listeners-main-board.js?v=3e285f108b0e-74893e9b';
 // ✅ [신규] 전량 검수 리스너 임포트
 import { setupTotalInspectionListeners } from './listeners-form-total-inspection.js?v=56e4120aad44-34687bd4';
 // 상품재작업 매니저(2026-12-03)
