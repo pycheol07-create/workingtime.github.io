@@ -55,6 +55,21 @@ const TH = 'px-3 py-2 text-xs font-bold text-gray-600 whitespace-nowrap';
 const td = (s, cls = '') => `<td class="px-3 py-2 text-sm whitespace-nowrap ${cls}">${s}</td>`;
 const NUM = 'text-right tabular-nums';
 
+// 내보내기 묶음(2026-12-29) — 파일 받기·시트 보내기를 [내보내기 ▾] 하나로. 받을 것이 엑셀뿐인 사람(보기만)은 단추 그대로
+const ITEM = 'w-full text-left text-sm text-gray-700 hover:bg-gray-50 font-bold px-3 rounded min-h-[44px] whitespace-nowrap disabled:opacity-50';
+function exportMenu() {
+    const no = loading || !cache ? 'disabled' : '', excelBtn = (cls) => `<button id="rss-excel" type="button" ${no} class="${cls}">엑셀 받기</button>`;
+    if (!canEdit()) return excelBtn(BTN);
+    const was = document.getElementById('rss-menu');   // 열어 둔 채 다 읽히면 그대로 열어 둔다
+    return `<details id="rss-menu" class="relative" ${was && was.open ? 'open' : ''}><summary class="${BTN} list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none" style="border-radius:var(--r-pill)">내보내기 ▾</summary>
+        <div class="absolute left-0 top-full z-30 mt-1 min-w-[13rem] bg-white border border-gray-200 rounded-lg shadow-lg p-1">
+            ${excelBtn(ITEM)}
+            ${[['', '출고용', '판매한 상품과 교환으로 새로 가져간 상품'], ['1', '입고용', '반품·교환으로 돌려받은 상품']].map(([b, w, t]) => `<button type="button" data-rss-ezfile="${b}" ${no} class="${ITEM}" title="${t} — 상품코드 · 수량 · 재고메모(부서 이름)">이지어드민 ${w} 받기</button>`).join('')}
+            <div class="border-t border-gray-200 my-1"></div>
+            <button id="rss-sheet" type="button" class="${ITEM}" title="화면의 기간·필터와 상관없이 전체 기록을 종합·구매자-월별·내역 시트에 넣습니다">구글 시트로 보내기</button>
+        </div></details>`;
+}
+const closeMenu = () => { const m = document.getElementById('rss-menu'); if (m && m.open) { m.open = false; return m; } return null; };
 function toolbar(p) {
     const off = loading ? 'disabled' : '', today = kstDate();
     return `<div class="flex flex-wrap items-center gap-2">
@@ -63,10 +78,8 @@ function toolbar(p) {
             <input id="rss-from" type="date" value="${esc(p.from)}" max="${esc(today)}" class="${FIELD}" aria-label="시작일"><span class="text-gray-400">~</span>
             <input id="rss-to" type="date" value="${esc(p.to)}" max="${esc(today)}" class="${FIELD}" aria-label="끝일"></span>
         <button id="rss-refresh" type="button" ${off} class="${BTN}">새로고침</button>
-        <button id="rss-excel" type="button" ${loading || !cache ? 'disabled' : ''} class="${BTN}">엑셀 받기</button>
-        ${canEdit() ? [['', '출고용', '판매한 상품과 교환으로 새로 가져간 상품'], ['1', '입고용', '반품·교환으로 돌려받은 상품']].map(([b, w, t]) => `<button type="button" data-rss-ezfile="${b}" ${loading || !cache ? 'disabled' : ''} class="${BTN}" title="${t} — 상품코드 · 수량 · 재고메모(부서 이름)">이지어드민 ${w} 받기</button>`).join('') : ''}
-        ${canEdit() ? `<button id="rss-sheet" type="button" class="${BTN}" title="화면의 기간·필터와 상관없이 전체 기록을 종합·구매자-월별·내역 시트에 넣습니다">구글 시트로 보내기</button>` : ''}
-        ${canEdit() ? `<button id="rss-input" type="button" class="${BTN}">직원출고 입력</button>` : ''}
+        ${exportMenu()}
+        ${canEdit() ? `<button id="rss-input" type="button" class="${BTN}">스캐너 열기</button>` : ''}
         <span class="text-xs text-gray-500">기준: ${esc(p.from)} ~ ${esc(p.to)}</span>
         <span id="rss-loc-up" class="text-xs text-gray-500"></span></div>
         ${canEdit() ? '<div class="flex flex-wrap items-center gap-2"><span id="rss-sheet-msg" class="text-xs text-gray-500" role="status"></span><a id="rss-sheet-link" hidden target="_blank" rel="noopener noreferrer" class="text-xs text-blue-600 underline">시트 열기</a></div>' : ''}
@@ -288,6 +301,16 @@ function wire(container) {
             container.innerHTML = '<div class="text-center text-gray-500 py-10">계정이 바뀌어 화면을 비웠습니다. 메뉴에서 다시 열어 주세요.</div>';
         });
     } catch (_) { /* 로그인 전이면 화면도 없다 */ }
+    // 내보내기 메뉴 — 고르거나 바깥을 누르거나 Esc 면 닫고, 오른쪽이 잘리면 왼쪽으로 편다
+    document.addEventListener('click', (e) => { if (!e.target.closest('#rss-menu > summary')) closeMenu(); });
+    container.addEventListener('keydown', (e) => { const m = e.key === 'Escape' && closeMenu(); if (m) { e.stopPropagation(); m.querySelector('summary').focus(); } });
+    container.addEventListener('toggle', (e) => {
+        if (e.target.id !== 'rss-menu' || !e.target.open) return;
+        const box = e.target.querySelector('div');
+        box.style.left = '0px';
+        const over = box.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+        if (over > 0) box.style.left = `${-over}px`;
+    }, true);
     container.addEventListener('change', (e) => {
         const t = e.target;
         if (t.dataset.rssPick) { if (t.checked) picks.add(t.dataset.rssPick); else picks.delete(t.dataset.rssPick); redrawPick(`[data-rss-pick="${CSS.escape(t.dataset.rssPick)}"]`, t); return; }
