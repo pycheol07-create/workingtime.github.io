@@ -4,7 +4,7 @@
 //   사진은 2026-12-23 부터 저장하지 않는다. 그 전에 올린 파일(Storage returnParcels/)은 여기서 지우지 않는다 — 한꺼번에 따로 지운다.
 import { doc, getDocs, collection, query, where, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
-import { parcelRowOf, defectPlan } from './lib/return-intake.js?v=94dfafb553b2-e9074704';
+import { parcelRowOf, defectPlan } from './lib/return-intake.js?v=ca6b7b2f637b-3fc07680';
 
 const COL = 'ReturnParcels';
 const DEFECT_COL = 'ReturnDefects';

@@ -7,8 +7,8 @@ import { getWeekOfYear } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { renderPredictionTab, renderForecastTab } from './ui-history-prediction.js?v=ea1cac943e55-6bc28a33';
 import { fetchAndRenderInspectionHistory } from './listeners-history-inspection.js?v=1498ee47ab49-8f8b0e13';
 import * as UILeave from './ui-history-leave.js?v=e5780424b93c-adf4ec81';
-import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=3e285f108b0e-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=3e285f108b0e-81b2dbb2';
+import { switchHistoryView, renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=25519f9b2a10-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=25519f9b2a10-81b2dbb2';
 import { confirmDiscardManagementEdits } from './ui-history-management.js?v=7d572ace732d-0bea53a2';
 import { historyLoadFailed } from './history-data-manager.js?v=ea1cac943e55-a2851752';
 import { SECTIONS, LEGACY_SECTIONS, TREELESS_SUBS, sectionIdFor, sectionIconSvg, sectionAllowed, firstAllowedSection } from './history-sections.js?v=c72fb8de720a-48781cde';
@@ -18,7 +18,7 @@ import { saveView } from './view-state.js?v=8331254f97b8-0da8b754';
 import { setShellSub } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
 import { initPageNav } from './page-nav.js?v=2d9f4a86d931-b8f40ef7';
 import { OPS_MAIN, legacyTarget } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
-import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=3e285f108b0e-8a474c51';
+import { initOpsReport, openOpsReport, renderOpsReport, leaveOpsReport } from './ui-history-ops-report.js?v=25519f9b2a10-8a474c51';
 
 // 좌측 트리 단위(globalGranularity) → 각 로우데이터 서브탭의 뷰 이름 매핑
 const SUBTAB_VIEW = {
@@ -72,14 +72,14 @@ const loadTreelessSubTab = (subTabName) => {
     if (subTabName === 'inspection') fetchAndRenderInspectionHistory();
     else if (subTabName === 'returns') {   // 교환반품 이력(2026-12-11) — 처음 들어올 때 모듈을 받는다
         const panel = document.getElementById(SUB_PANELS.returns);
-        import('./ui-history-returns.js?v=5044a29d4e12-597c9a6e').then(m => { clearPanelLoadError(panel); m.renderReturnsHistory(document.getElementById('returns-history-view-container')); })
+        import('./ui-history-returns.js?v=9d0ce64c1ed4-597c9a6e').then(m => { clearPanelLoadError(panel); m.renderReturnsHistory(document.getElementById('returns-history-view-container')); })
             .catch(err => { console.error('returns module load failed:', err); showPanelLoadError(panel); });
     }
     else if (subTabName === 'intake') {   // 교환반품 입고 이력(2026-12-22)
         const panel = document.getElementById(SUB_PANELS.intake);
-        import('./ui-history-intake.js?v=2c72ca7226c9-109c8d0c').then(m => { clearPanelLoadError(panel); m.renderIntakeHistory(document.getElementById('intake-history-view-container')); })
+        import('./ui-history-intake.js?v=5dc6e9a4b43d-9f5b2761').then(m => { clearPanelLoadError(panel); m.renderIntakeHistory(document.getElementById('intake-history-view-container')); })
             .catch(err => { console.error('intake module load failed:', err); showPanelLoadError(panel); });
-        import('./ui-return-carrier.js?v=475083a9dc80-941c8f9d').then(m => m.renderReturnCarrier(document.getElementById('return-carrier-box')))   // 택배사 반품 목록(2026-12-23) — 못 받아도 입고 이력은 그대로
+        import('./ui-return-carrier.js?v=20b440edd31e-941c8f9d').then(m => m.renderReturnCarrier(document.getElementById('return-carrier-box')))   // 택배사 반품 목록(2026-12-23) — 못 받아도 입고 이력은 그대로
             .catch(err => console.error('return-carrier module load failed:', err && err.message));
     }
     else if (subTabName === 'staffsale') {   // 직원출고 이력(2026-12-24)
