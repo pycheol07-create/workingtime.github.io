@@ -1,7 +1,7 @@
 // === js/return-defect.js — 교환반품 불량 기록(return-scan.html 의 [불량] 칸, 2026-12-10 · 2026-12-14 한 화면으로) ===
 // 교환반품 스캔(return-scan.html, js/return-scan.js)이 [불량]을 처음 고를 때만 불러온다 — 입고만 쓰는 사람은 로케이션(ZONE_) 분류표를 읽지 않는다.
 //   바꿀 때 leaveMode(수선 묻기는 조용히 취소 — 기록 없음, 카메라 끔)·돌아올 때 enterMode. 상품 DB 는 입고 칸과 같이 받는다(js/return-catalog.js).
-// 박스번호를 정해 두고 불량 상품 바코드를 찍은 뒤 사유 단추 → 수선 여부(수선가능/수선불가)를 누르면 1개 기록한다. 분류(동대문/제작)는 상품마다 로케이션관리 공급처로 자동(2026-12-11).
+// 박스번호(비워도 됨 — 2026-12-29)를 정해 두고 불량 상품 바코드를 찍은 뒤 사유 단추 → 수선 여부(수선가능/수선불가)를 누르면 1개 기록한다. 분류(동대문/제작)는 상품마다 로케이션관리 공급처로 자동(2026-12-11).
 //   수선 여부(2026-12-11 2단계): 사유를 누르면 모달 없이 그 자리가 [수선가능][수선불가][취소]로 바뀐다. 둘 중 하나를 눌러야 기록(자동 기록 없음).
 //     묻는 중 새 바코드·검색 입력·다른 상품 고르기·Esc → 기록 없이 취소. 옛 기록(수선 여부 없음)은 ±1 해도 그대로 14칸.
 //   저장: ReturnDefects/{날짜}_{상품코드}_{8자리}(js/lib/return-defect.js docIdOf) — setDoc(merge) + qty increment(+1). 동시에 눌러도 잃지 않는다.
@@ -21,8 +21,8 @@ import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
     settingsOf, normBox, normMemo, normCode, kstDate, docIdOf, checkEntry, docOf, rowOf, visibleRows, detailText, clsLabel,
-    boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX, clsMapFromZones, clsForCode, repairLabel, isRepair, boxGate
-} from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
+    boxSummary, DATE_RE, ETC_ID, REASONS_MAX, LABEL_MAX, clsMapFromZones, clsForCode, repairLabel, isRepair, boxGate, BOX_NONE, BOX_BAD
+} from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
 import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
 import { scanCode } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import {
@@ -119,6 +119,7 @@ function speak(text) {
 
 // ───────── 박스·분류 ─────────
 const curBox = () => normBox($('rd-box').value);
+const badBox = () => !!$('rd-box').value.trim() && !curBox();   // 적었는데 모양이 틀림 — 빈칸으로 조용히 저장하지 않는다
 function setCls(id) {
     document.querySelectorAll('#rd-cls [data-cls]').forEach(b => {
         const on = b.dataset.cls === id;
@@ -198,8 +199,9 @@ function chooseCls(id) {
 function commitBox(ask = false) {
     const raw = $('rd-box').value;
     const b = normBox(raw);
-    if (b) { $('rd-box').value = b; lsSet(BOX_KEY, b); }
-    renderHead(raw && !b ? '박스번호는 영문·숫자·하이픈 20자까지입니다(예: 10-4).' : '');
+    if (b) $('rd-box').value = b;
+    if (b || !raw.trim()) lsSet(BOX_KEY, b);   // 비우면 기억도 지운다
+    renderHead();
     renderList();
     if (ask && b && canFeature('dash.defectEdit')) checkBox(b);
 }
@@ -213,8 +215,8 @@ async function checkBox(b) {
 function focusBox() { const el = $('rd-box'); try { el.focus(); el.select(); } catch (_) { /* 표시만 */ } }
 function renderHead(warn = '') {
     const box = curBox();
-    $('rd-box').classList.toggle('empty', !box);
-    $('rd-head-msg').textContent = warn || (!box ? '박스번호를 먼저 적어 주세요.'
+    $('rd-box').classList.toggle('empty', badBox());
+    $('rd-head-msg').textContent = warn || (badBox() ? BOX_BAD : !box ? '박스번호 없이 기록됩니다. 필요할 때만 적어 주세요. 분류(동대문/제작)는 상품을 찍으면 자동으로 골라집니다.'
         : `${box} 박스 — 바꿀 때까지 이대로 기록됩니다. 분류(동대문/제작)는 상품을 찍으면 자동으로 골라집니다.`);
 }
 
@@ -309,10 +311,10 @@ function renderReasons() {
 const entryOf = (reasonId, label, repair) => ({ date: kstDate(), code: cur.code, box: curBox(), cls: cur.cls, reasonId, reasonLabel: label,
     memo: normMemo($('rd-memo').value), name: cur.name, option: cur.option, repair });
 function entryError(x, needRepair) {
-    const err = checkEntry(x, { needRepair });
+    const err = badBox() ? BOX_BAD : checkEntry(x, { needRepair });
     if (!err) return false;
     showResult('bad', esc(err));
-    if (!x.box) $('rd-box').focus(); else if (x.reasonId === ETC_ID && !x.memo) $('rd-memo').focus(); else focusSearch();
+    if (badBox()) $('rd-box').focus(); else if (x.reasonId === ETC_ID && !x.memo) $('rd-memo').focus(); else focusSearch();
     return true;
 }
 /** 사유 단추 — 먼저 박스·분류·메모를 보고(수선 여부 없이), 통과하면 그 자리를 수선 여부 묻기로 바꾼다 */
@@ -368,7 +370,7 @@ async function record(reasonId, repair) {
     if (entryError(x, true)) return;
     if (x.date !== watchDate) startWatch();   // 자정을 넘김 — 새 날짜로 구독
     const id = docIdOf(x);
-    const what = `${esc(x.box)} · ${esc(item.name || item.code)}${item.option ? ' ' + esc(item.option) : ''} · ${esc(detailText(x))} · ${esc(repairLabel(x.repair))}`;
+    const what = `${esc(x.box || BOX_NONE)} · ${esc(item.name || item.code)}${item.option ? ' ' + esc(item.option) : ''} · ${esc(detailText(x))} · ${esc(repairLabel(x.repair))}`;
     if (x.memo && $('rd-memo').value && normMemo($('rd-memo').value) === x.memo) $('rd-memo').value = '';
     saving++;
     renderReasons();
@@ -439,23 +441,23 @@ function setListOpen(on) {
 function renderList() {
     const box = curBox();
     const all = visibleRows(rows);
-    const shown = (scope === 'box' ? all.filter(r => r.box === box) : all).sort((a, b) => b.atMs - a.atMs);
+    const shown = (scope === 'box' ? all.filter(r => !badBox() && r.box === box) : all).sort((a, b) => b.atMs - a.atMs);
     const sum = boxSummary(all);
     const total = all.reduce((s, r) => s + r.qty, 0);
     const rno = all.reduce((s, r) => s + (r.repair === 'no' ? r.qty : 0), 0);
     $('rd-sum').textContent = all.length
-        ? `오늘 ${total}개(수선불가 ${rno}) · ${sum.map(s => `${s.box} 박스 ${s.qty}개`).join(' · ')}`
+        ? `오늘 ${total}개(수선불가 ${rno}) · ${sum.map(s => `${s.box ? `${s.box} 박스` : BOX_NONE} ${s.qty}개`).join(' · ')}`
         : '오늘 기록이 아직 없습니다.';
     $('rd-list').innerHTML = shown.length ? shown.map(r => `<li class="rd-item">
         <div class="rd-item-main">
             <div class="rd-item-name">${esc(r.name || r.code)}${r.option ? ` <span class="t-2">${esc(r.option)}</span>` : ''}</div>
-            <div class="rd-item-sub">${[esc(r.box), esc(clsLabel(r.cls)), esc(detailText(r)),
+            <div class="rd-item-sub">${[esc(r.box || BOX_NONE), esc(clsLabel(r.cls)), esc(detailText(r)),
                 r.repair ? `<span class="${r.repair === 'no' ? 'rno' : 'rok'}">${esc(repairLabel(r.repair))}</span>` : '', esc(r.code), r.p ? '입고에서 기록' : ''].filter(Boolean).join(' · ')}</div>
         </div>
         ${r.p ? '' : `<button type="button" class="d-btn" data-dec="${esc(r.id)}" aria-label="1개 빼기">−1</button>`}
         <span class="rd-item-qty num">${r.qty}</span>
         ${r.p ? '' : `<button type="button" class="d-btn" data-inc="${esc(r.id)}" aria-label="1개 더하기">+1</button>`}
-    </li>`).join('') : `<li class="rd-empty">${scope === 'box' ? (box ? '이 박스 기록이 없습니다.' : '박스번호를 적으면 그 박스 기록만 보입니다.') : '오늘 기록이 없습니다.'}</li>`;
+    </li>`).join('') : `<li class="rd-empty">${scope === 'box' ? (badBox() ? BOX_BAD : box ? '이 박스 기록이 없습니다.' : '박스번호 없이 적은 기록이 없습니다.') : '오늘 기록이 없습니다.'}</li>`;
 }
 
 // ───────── 사유 목록(관리자) ─────────

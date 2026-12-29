@@ -11,7 +11,7 @@ import { zoneQuery } from './zone-feed.js?v=734b0f70aac0-00071a5b';
 import { buildLocIndex } from './lib/mibal2-rows.js?v=30e12dd2ac3c-4e782542';
 import { locItemsFromZone, isReserveLoc } from './lib/insp-packs.js?v=607199138b7a-98d936eb';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
-import { kstDate } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
+import { kstDate } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
 import { labelSvg, locText, printDate, copiesOf, paperOf, printHtml, TOTAL_MAX, COPIES_MAX } from './lib/product-label.js?v=9401103adfca-f19613f7';
 
 const PAPER_KEY = 'productLabel.paper.v1';

@@ -12,6 +12,8 @@ import { isCodeLike, normHeader } from './sensitive-cols.js?v=e134acbb436b-50d4f
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const CODE_RE = /^[A-Za-z0-9-]{1,40}$/;       // 문서 이름에 들어간다 — 규칙과 같은 글자
 export const BOX_RE = /^[A-Za-z0-9-]{1,20}$/;
+export const BOX_NONE = '박스번호 없음';   // 박스번호를 비우고 적은 불량 줄(box '')
+export const BOX_BAD = '박스번호는 영문·숫자·하이픈 20자까지입니다(예: 10-4). 고치거나 비워 주세요.';
 export const REASON_ID_RE = /^[a-z0-9_]{1,30}$/;
 export const SUP_CODE_RE = /^[A-Z]{2}[0-9]{4}$/;    // js/lib/rework.js 와 같은 모양
 export const MEMO_MAX = 60;
@@ -123,7 +125,7 @@ export function lineDocIdOf({ date, code, p, cls, reasonId, memo, repair }) {
 export function checkEntry(x, { needRepair = false } = {}) {
     if (!DATE_RE.test(str(x && x.date))) return '날짜가 이상합니다.';
     if (!CODE_RE.test(str(x.code))) return '상품코드 모양이 이상합니다(영문·숫자·하이픈 40자까지).';
-    if (!BOX_RE.test(str(x.box))) return '박스번호를 먼저 정해 주세요(예: 10-4).';
+    if (str(x.box) && !BOX_RE.test(str(x.box))) return BOX_BAD;   // 비워도 된다(2026-12-29 사용자 요청) — 입고는 필수(lib/return-intake.js checkParcel)
     if (!CLS.some(c => c.id === x.cls)) return '분류(동대문/제작)를 골라 주세요.';
     if (!REASON_ID_RE.test(str(x.reasonId))) return '사유를 골라 주세요.';
     if (x.reasonId === ETC_ID && !normMemo(x.memo)) return '기타는 메모에 사유를 적어 주세요.';

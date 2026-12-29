@@ -3,11 +3,11 @@
 //   결과(정상·불량 사유)·수선은 입고·불량을 한 화면에서 적은 건(v 2, 2026-12-21 오후 ~ 12-22)에만 있다. 그 밖의 건(v 1 — 불량은 [불량] 칸에 따로)은 '미기록' — 정상으로 세지 않는다.
 //     기간에 v 2 건이 없으면(isGraded) 결과·수선 열과 카드를 아예 내지 않는다(화면 colsFor · 엑셀 periodSheet).
 //   엑셀: 스캔 화면에 있던 하루치 엑셀(2026-12-16, 12-21 뺌)의 8열에서 송장번호를 두 열(반품 송장번호·원운송장번호, 2026-12-23)로 나누고 앞에 날짜, 뒤에 결과·수선 열(사진은 2026-12-23 부터 저장하지 않는다).
-//     [박스별로 받기](2026-12-23): 날짜·박스마다 같은 표 하나씩(boxSheets) — 합계는 그 박스만. 자동 저장 프로그램(앱\반품입고저장)도 boxSheets·bookOf 를 node 로 부른다(내용·파일 이름이 화면과 같게).
+//     [박스별로 받기](2026-12-23): 날짜·박스마다 같은 표 하나씩(boxSheets) — 합계는 그 박스만. NAS 업로드 프로그램(앱\반품입고저장)도 boxSheets·bookOf 를 node 로 부른다(내용·파일 이름이 화면과 같게).
 //     합계 3칸(박스·건수·상품 수)은 날짜마다 그날 첫 줄에. 박스번호는 날마다 다시 쓰이므로 날짜를 섞어 묶지 않는다.
 // 기록한 사람(email·by)은 화면·엑셀에 내지 않는다.
-import { detailText, optionCell, repairLabel } from './return-defect.js?v=b6379ebcbc5a-461a8392';
-import { groupByBox, dayTotals, itemText, fmtWaybill } from './return-intake.js?v=d879450a1ffa-15cf9e53';
+import { detailText, optionCell, repairLabel } from './return-defect.js?v=5aabb4b09e8f-12214634';
+import { groupByBox, dayTotals, itemText, fmtWaybill } from './return-intake.js?v=4fbcf4a5bcee-15cf9e53';
 import { makeColTable, textCmp } from './col-table.js?v=9c0887492aed-b281858d';
 
 const str = (v) => (v == null ? '' : String(v));

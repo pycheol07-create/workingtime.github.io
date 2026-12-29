@@ -6,8 +6,8 @@
 // 기록한 사람(email·by)은 화면·엑셀 어디에도 내지 않는다. 거래처는 supOf 가 준 공급처 코드(AA9999 모양)만.
 // 송장번호·보내는분(2026-12-21 입고·불량 합치기): 입고 건 연결 줄(p)이면 화면이 건 문서에서 읽어 줄에 wb·sender 를 붙인다
 //   (옛 줄 = 빈칸, 건 문서가 없음(90일 만료·삭제) = '-'). 계산은 여기, 읽기는 js/ui-history-returns.js.
-import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf } from './return-defect.js?v=b6379ebcbc5a-461a8392';
-import { fmtWaybill } from './return-intake.js?v=d879450a1ffa-15cf9e53';
+import { visibleRows, sortRows, clsLabel, detailText, optionCell, EXPORT_HEAD, SUP_CODE_RE, CLS, REPAIR, repairLabel, FIX, fixLabelOf, BOX_NONE } from './return-defect.js?v=5aabb4b09e8f-12214634';
+import { fmtWaybill } from './return-intake.js?v=4fbcf4a5bcee-15cf9e53';
 import { makeColTable, textCmp, filterOnCol, nextSort } from './col-table.js?v=9c0887492aed-b281858d';
 export { filterOnCol, nextSort };   // 정렬·필터 규칙은 js/lib/col-table.js 한 벌(2026-12-22 — 입고 이력과 같이 씀)
 
@@ -69,7 +69,7 @@ export function groupRows(rows, by) {
             if (by === 'day') g.label = r.date;
             else if (by === 'product') { g.label = r.name || r.code; g.sub = [r.option, r.code].filter(Boolean).join(' · '); }
             else if (by === 'reason') g.label = r.reasonLabel || r.reasonId;
-            else if (by === 'box') { g.label = r.box; g.sub = r.date; }
+            else if (by === 'box') { g.label = r.box || BOX_NONE; g.sub = r.date; }
             else if (by === 'cls') g.label = clsLabel(r.cls) || r.cls;
             else if (by === 'repair') g.label = repairLabel(r.repair) || REPAIR_NONE;
         }
@@ -86,7 +86,7 @@ export function groupRows(rows, by) {
 export function matchSearch(r, q) {
     const t = str(q).toLowerCase().replace(/\s+/g, '');
     if (!t) return true;
-    if ([r.code, r.name, r.option, r.box, r.reasonLabel, r.memo, repairLabel(r.repair), fixLabel(r), r.sender].some(v => str(v).toLowerCase().replace(/\s+/g, '').includes(t))) return true;
+    if ([r.code, r.name, r.option, r.box || BOX_NONE, r.reasonLabel, r.memo, repairLabel(r.repair), fixLabel(r), r.sender].some(v => str(v).toLowerCase().replace(/\s+/g, '').includes(t))) return true;
     // 송장번호 — 하이픈·공백 없이 숫자로도, 0000-0000 처럼 하이픈을 넣어도
     const d = t.replace(/-/g, '');
     return /^\d{3,}$/.test(d) && /^\d{12}$/.test(str(r.wb)) && str(r.wb).includes(d);

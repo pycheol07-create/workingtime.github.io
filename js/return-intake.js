@@ -35,15 +35,15 @@ import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, typedSender,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
     groupByBox, dayTotals, itemText, wbPairText, ITEMS_MAX
-} from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
-import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill } from './lib/waybill-scan.js?v=c0936d48853e-5a3d2193';
+} from './lib/return-intake.js?v=4fbcf4a5bcee-15cf9e53';
+import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill } from './lib/waybill-scan.js?v=309f95847e5b-5a3d2193';
 import { hangulBarcodeHint } from './lib/supplies-io.js?v=65b598bfbf30-bb085af2';
 import { scanCode, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
-import { boxGate } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
-import { deleteParcel } from './return-parcel-delete.js?v=9818b4e99fa4-14e420fa';
-import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=1c839c7b48a8-eb415d81';
-import { watchCarrier, sweepExpired } from './return-carrier-store.js?v=7ee929bd7ebd-a577d6ca';
+import { boxGate } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
+import { deleteParcel } from './return-parcel-delete.js?v=6db7c8dec025-14e420fa';
+import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=7458e8480196-eb415d81';
+import { watchCarrier, sweepExpired } from './return-carrier-store.js?v=082e539046db-a577d6ca';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import {
     doc, getDoc, getDocs, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp

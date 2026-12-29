@@ -13,10 +13,10 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc, updateDoc, serverTimestamp, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE, FIX } from './lib/return-defect.js?v=b6379ebcbc5a-461a8392';
+import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE, FIX, BOX_NONE } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
 import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange,
-    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol, wbCell } from './lib/return-defect-stats.js?v=5af54fa3fa2b-de759749';
-import { normWaybill } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
+    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol, wbCell } from './lib/return-defect-stats.js?v=c32748e525a9-c9639bc6';
+import { normWaybill } from './lib/return-intake.js?v=4fbcf4a5bcee-15cf9e53';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
@@ -169,7 +169,7 @@ function listHtml(rows) {
     const body = shown.map(r => `<tr class="border-t border-gray-100${adm && picked.has(r.id) ? ' bg-red-50' : ''}">
         ${adm ? td(`<input type="checkbox" class="rdh-pick w-4 h-4 align-middle" data-rdh-id="${esc(r.id)}" aria-label="이 기록 고르기" ${picked.has(r.id) ? 'checked' : ''}>`) : ''}
         ${td(esc(r.date))}${td(esc(clsLabel(r.cls)))}${td(esc(r.name || '-'), 'max-w-[18rem] truncate')}${td(esc(optionCell(r.option)))}
-        ${td(esc(r.code))}${td(n(r.qty), 'text-right font-bold')}${td(esc(r.box))}${td(esc(detailText(r)))}
+        ${td(esc(r.code))}${td(n(r.qty), 'text-right font-bold')}${td(esc(r.box || BOX_NONE))}${td(esc(detailText(r)))}
         ${td(esc(repairLabel(r.repair)), r.repair === 'no' ? 'text-red-600 font-bold' : '')}
         ${fixCell(r)}
         ${td(esc(wbCell(r)), 'tabular-nums')}${td(esc(r.sender || ''))}

@@ -9,7 +9,7 @@
 //   2026-12-22 사용자 요청으로 다시 [입고]/[불량] 두 칸으로 나눴다 — 새 건은 v 1(g 없음). v 2 건은 읽기·지우기만 한다(입고 이력, 지울 때 불량 줄 defectPlan).
 //   v 2 건을 입고 화면에서 고치면 불량 정보가 빠지므로 못 고친다(editableRow — 규칙도 v 를 못 내림).
 import { fnv1a32 } from './product-bucket.js?v=842897a6efab-a72f5a26';
-import { normBox, normCode, kstDate, DATE_RE, BOX_RE, CLS, REASON_ID_RE, LABEL_MAX, isRepair, normMemo, docOf as defectDocOf, lineDocIdOf } from './return-defect.js?v=b6379ebcbc5a-461a8392';
+import { normBox, normCode, kstDate, DATE_RE, BOX_RE, CLS, REASON_ID_RE, LABEL_MAX, isRepair, normMemo, docOf as defectDocOf, lineDocIdOf } from './return-defect.js?v=5aabb4b09e8f-12214634';
 
 export { normBox, normCode, kstDate, DATE_RE, BOX_RE };
 

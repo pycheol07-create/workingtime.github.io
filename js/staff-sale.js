@@ -27,9 +27,9 @@ import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { CHECK_DOC, parseCheck, judge, isStale, itemInZone } from './lib/sale-check.js?v=971359924ae2-842e31e4';
 import { zoneDocIdOf } from './lib/locrec-apply.js?v=22769af8df27-7d023de8';
-import { kstDate } from './lib/return-intake.js?v=d879450a1ffa-15cf9e53';
+import { kstDate } from './lib/return-intake.js?v=4fbcf4a5bcee-15cf9e53';
 import { cameraSession, LOST_TEXT as CAM_LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
-import { makeSeen } from './lib/waybill-scan.js?v=c0936d48853e-5a3d2193';
+import { makeSeen } from './lib/waybill-scan.js?v=309f95847e5b-5a3d2193';
 import {
     COL, FEATURE, VIEW_FEATURE, QTY_MAX, UNIT_MAX, LINES_MAX, clean, splitCode, codeInNumber, isBad, won, isDate, unitOf, numIn, addLine, fillUnits, lineAmount, totals, checkSale, bodyOf, sameBody,
     kindOf, sameLine, pastBuy, autoUnit, rowOf, peopleOf, findPeople, recentBuyers, otherDepts, deptChoices
