@@ -19,6 +19,8 @@ import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { itemFromLoc, rememberItem } from './loc-item-name.js?v=91b4ec341c50-a6a98558';
 import { askItemName } from './item-name-ask.js?v=f728a45bd560-9425a192';
+import { scanMark, beep } from './scan-mark.js?v=56ab22214856-378bc077';
+import { makeSeen } from './lib/waybill-scan.js?v=8d999adea9a9-5a3d2193';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
@@ -227,9 +229,59 @@ function renderHead(warn = '') {
 // 상품 DB 는 입고 칸과 한 번만 받는다(loadCatalog 가 목록을 비우고 다시 채우므로 — js/return-catalog.js)
 const ensureCatalog = () => ensureSharedCatalog(db);
 
+// 카메라로 찍은 뒤(2026-12-30 사용자 요청 — 찍혔는지 몰라 여러 번 찍음): 카메라 칸을 크게 덮고, 사유를 골라 기록하거나 [다시 스캔]을 누를 때까지 다른 바코드를 받지 않는다.
+//   held: '' 받는 중 · 'find' 찾는 중 · 'item' 상품을 찍음 · 'cands' 옵션 고르기 · 'done' 기록한 직후(잠깐)
+const DONE_MS = 1300, DONE_WHY = '방금 기록한 상품입니다. 하나 더 있으면 아래 사유를 한 번 더 눌러 주세요.';
+let held = '', doneTimer = null, recNo = 0;
+const mark = scanMark($('rd-reader-wrap'), rescan);
+const camOn = () => scanCam.wanted();
+const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (_) { /* 없음 */ } };
+function release() { clearTimeout(doneTimer); held = ''; mark.hide(); }
+/** 카메라 칸의 상품 표시(이름을 늦게 찾으면 다시) */
+function markItem() {
+    if (!camOn() || held !== 'item' || !cur) return;
+    mark.show({ kind: 'ok', title: cur.name || (cur.naming ? '상품명 찾는 중' : '상품명 모름'), sub: `${cur.option ? cur.option + ' · ' : ''}${cur.code}`, note: '찍혔습니다. 아래에서 사유를 골라 주세요.', btn: '다시 스캔' });
+}
+function hold(kind) {
+    clearTimeout(doneTimer);
+    held = kind;
+    if (kind === 'item') markItem();
+    else mark.show({ kind: 'ask', title: '옵션을 골라 주세요', note: '아래 목록에서 고르면 됩니다.', btn: '다시 스캔' });
+    if (isTouch()) $('rd-reader-wrap').scrollIntoView({ block: 'start' });   // 표시와 아래 사유가 한 화면에
+}
+/** [다시 스캔] — 찍은 상품을 기록하지 않고 버린다 */
+function rescan() {
+    if (saving) return;
+    cancelAsk({ quiet: true });
+    const from = held === 'item' && cur ? cur.from : got;
+    cur = null;
+    cands = [];
+    $('rd-cands').hidden = true;
+    $('rd-memo').value = '';
+    setFindMsg('');
+    showResult('', '');
+    renderCard();
+    release();
+    whys.set(from, '방금 취소한 바코드입니다. 잠깐 뗐다가 다시 비춰 주세요.');
+}
+/** 카메라로 읽은 바코드 */
+async function onCam(text) {
+    held = 'find';
+    if (!PS.meta || !PS.products.size) mark.show({ kind: 'wait', title: '상품을 찾는 중입니다' });
+    const why = await handleCode(text);
+    if (held !== 'find') return;   // 상품·옵션 고르기가 떴다(또는 그 사이 카메라를 껐다)
+    release();
+    if (!why || !camOn()) return;
+    whys.set(text, why);
+    mark.show({ kind: 'warn', title: why, ms: 2500 });
+    buzz([80, 60, 80]);
+    beep(false);
+}
+
+/** 상품 찾기 → 못 넣은 까닭(넣었거나 옵션을 고르는 중이면 '') */
 async function handleCode(term) {
     const t = scanCode(term);   // PC 키보드가 한글이어도 찍은 코드로 읽는다
-    if (!t) return;
+    if (!t) return '';
     cancelAsk();   // 수선 여부 묻는 중 새 바코드 — 앞 상품은 기록하지 않는다
     $('rd-search').value = '';
     $('rd-cands').hidden = true;
@@ -262,7 +314,8 @@ async function handleCode(term) {
                 <small>${esc(x.option || '옵션 없음')} · ${esc(x.code)}${x.gone ? ' · 사라진 상품' : ''}</small></button>`).join('');
             $('rd-cands').hidden = false;
             setFindMsg(`${list.length}개${list.length >= 80 || r.more ? ' (더 있음 — 글자를 더 넣으세요)' : ''} — 옵션을 고르세요.`, true);
-            return;
+            if (camOn()) hold('cands');
+            return '';
         }
     }
     // 상품 DB 에 없음 — 상품코드 모양(S+숫자)일 때만 이름 없이 기록할 수 있게(엑셀에서 사람이 채움).
@@ -271,14 +324,15 @@ async function handleCode(term) {
     if (code && UNKNOWN_CODE_RE.test(code)) return pick({ code, name: '', option: '', known: false });
     setFindMsg(catOk ? '찾는 상품이 없습니다 — 상품코드(S…)나 바코드를 넣어 주세요.'
         : '상품 DB 를 읽지 못해 바코드·이름으로 찾을 수 없습니다 — 상품코드(S…)를 그대로 넣으면 이름 없이 기록할 수 있습니다.');
+    return catOk ? '찾는 상품이 없습니다. 상품 라벨의 바코드를 비춰 주세요.' : '상품 목록을 읽지 못했습니다. 연결을 확인한 뒤 다시 찍어 주세요.';
 }
 
 function pick(x) {
     const code = normCode(x.code);
-    if (!code) { setFindMsg('이 상품코드는 기록할 수 없는 모양입니다(영문·숫자·하이픈만).'); return; }
+    if (!code) { setFindMsg('이 상품코드는 기록할 수 없는 모양입니다(영문·숫자·하이픈만).'); return '기록할 수 없는 상품코드입니다.'; }
     cancelAsk();
     if (!cur || cur.code !== code) $('rd-memo').value = '';   // 다른 상품 — 앞 상품 메모가 붙지 않게
-    cur = { ...x, code, sibs: Array.isArray(x.sibs) ? x.sibs : [], cls: '', clsHow: '' };
+    cur = { ...x, code, sibs: Array.isArray(x.sibs) ? x.sibs : [], cls: '', clsHow: '', from: got };   // from = 카메라로 찍은 글자(아니면 '')
     cands = [];
     $('rd-cands').hidden = true;
     setFindMsg('');
@@ -287,7 +341,10 @@ function pick(x) {
     renderCard();
     applyCls();
     if (!locClsMap && canFeature('dash.defectEdit')) { const want = cur; ensureLocCls().then(() => { if (cur === want) applyCls(); }); }
-    try { if (navigator.vibrate) navigator.vibrate(40); } catch (_) { /* 없음 */ }
+    if (camOn()) hold('item');
+    buzz(150);
+    beep();
+    return '';
 }
 
 /** 상품 DB 에 아직 없는 새 상품(2026-12-29) — 이름·옵션을 로케이션 데이터에서 찾는 대로 채운다(cur 를 새로 만들지 않는다 — 수선 묻기가 같은 상품인지 본다) */
@@ -324,6 +381,7 @@ function renderCard() {
     renderReasons();
 }
 function renderName() {
+    markItem();
     $('rd-card-name').textContent = cur.name || cur.code;
     $('rd-name-btn').hidden = !cur.typed && !!(cur.name || cur.known || cur.naming);
     $('rd-name-btn').textContent = cur.name ? '상품명 고치기' : '상품명 적기';
@@ -370,6 +428,7 @@ async function askRepair(reasonId) {
     }
     if (cur !== item0 || saving || curBox() !== x0.box) return;   // 묻는 사이 상품·박스가 바뀜 — 다시 고르게
     asking = { reasonId, label: r.label, item: cur, at: Date.now() };
+    if (camOn()) { clearTimeout(doneTimer); held = 'item'; markItem(); }   // 묻는 동안 다른 바코드가 끼어들지 않게(같은 상품을 하나 더 기록할 때)
     showResult('', '');
     renderReasons();
     try { if (navigator.vibrate) navigator.vibrate(40); } catch (_) { /* 없음 */ }
@@ -412,10 +471,21 @@ async function record(reasonId, repair) {
     renderReasons();
     // 연결이 끊기면 setDoc 은 오류 없이 연결될 때까지 기다린다(오프라인 캐시) — 쓰기는 대기열에 있으니 4초 뒤 단추를 다시 연다
     let released = false;
-    const release = () => { if (released) return; released = true; saving--; renderReasons(); if (!typingElsewhere()) focusSearch(); };
+    const mine = ++recNo;
+    // 카메라를 다시 받게 — 그 사이 다른 상품을 찍었거나 카메라를 껐으면 그대로 둔다
+    const next = (title) => {
+        if (!camOn() || held === 'find' || held === 'cands' || cur !== item || asking || mine !== recNo) return;   // 늦게 끝난 앞 저장이 지금 묻는(저장하는) 것의 잠금을 풀지 않게
+        clearTimeout(doneTimer);
+        held = 'done';
+        whys.set(item.from, DONE_WHY);
+        mark.show({ kind: 'ok', title, sub: `${r.label} · ${repairLabel(x.repair)}`, note: '다음 상품을 찍어 주세요.' });
+        doneTimer = setTimeout(release, DONE_MS);
+    };
+    const done = () => { if (released) return; released = true; saving--; renderReasons(); if (!typingElsewhere()) focusSearch(); };
     const slow = setTimeout(() => {
         showResult('bad', `<b>연결 대기 중</b> — ${what()} 1개는 연결되면 저장됩니다. 계속 기록해도 됩니다.`);
-        release();
+        next('연결되면 저장됩니다');
+        done();
     }, 4000);
     try {
         if (item.naming) await withTimeout(item.naming, 3000, '상품명').catch(() => {});   // 이름을 찾는 중에 눌렀으면 잠깐 기다린다
@@ -426,12 +496,13 @@ async function record(reasonId, repair) {
         const n = row ? row.qty : 1;
         showResult('ok', `<b>기록됨</b> — ${what()} <b>${n}개</b>`);
         speak(`${r.label} ${repairLabel(x.repair)} ${n}개`);
+        next('기록했습니다');
     } catch (e) {
         console.warn('[교환반품] 기록 실패:', e && e.code);
         showResult('bad', `${esc(errText(e))}<br><small>${what()}</small>`);
     } finally {
         clearTimeout(slow);
-        release();
+        done();
     }
 }
 
@@ -546,8 +617,11 @@ const loadQrLib = () => {
     });
     return qrLibP;
 };
-let lastCode = { text: '', at: 0 };
+// 같은 바코드를 비추는 동안은 한 번만(뗐다가 2.5초 뒤 다시 비추면 받는다) — 글자마다 기억한다(라벨에 바코드가 둘일 때)
+let seen = makeSeen(), got = '';   // got = 지금 상품을 찍은 글자
+const whys = new Map();            // 계속 비추고 있으면 보일 말
 function setScanUi(on) {
+    release();
     $('rd-scan').setAttribute('aria-pressed', on ? 'true' : 'false');
     $('rd-scan').textContent = on ? '스캔 끄기' : '스캔';
     $('rd-reader-wrap').hidden = !on;
@@ -565,10 +639,18 @@ const scanCam = cameraSession({
     config: { fps: 10, qrbox: { width: 260, height: 140 } },
     onText: (text) => {
         const now = Date.now();
-        if (typing) { lastCode = { text, at: now }; return; }
-        if (text === lastCode.text && now - lastCode.at < 2500) return;   // 같은 바코드를 비추는 동안은 한 번만
-        lastCode = { text, at: now };
-        handleCode(text);
+        if (typing || held) {   // 찍은 상품을 처리하는 중 — 다른 바코드를 받지 않는다. 그 상품은 잠깐 뗐다 다시 비췄어도 끝난 뒤 저절로 또 찍히지 않게 이어 막는다
+            if (typing || text === got || (cur && text === cur.from) || seen.has(text, now)) seen(text, now, true);
+            return;
+        }
+        if (seen(text, now, true)) {
+            const why = whys.get(text);   // 아래 카드가 다른 상품으로 바뀌었으면 '아래 사유를 한 번 더' 라고 하지 않는다
+            if (why) mark.show({ kind: 'warn', title: why === DONE_WHY && !(cur && cur.from === text) ? '방금 기록한 상품입니다. 또 기록하려면 잠깐 뗐다가 다시 비춰 주세요.' : why, ms: 1500 });
+            return;
+        }
+        whys.delete(text);
+        got = text;
+        onCam(text);
     },
     onOff: (why, err) => {
         setScanUi(false);
@@ -581,6 +663,7 @@ const scanCam = cameraSession({
 });
 function startScan() {
     if (scanCam.wanted()) return;
+    seen = makeSeen(); got = ''; whys.clear();
     setScanUi(true);
     scanCam.start();
 }
@@ -601,6 +684,7 @@ function wire() {
     $('rd-search').addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' || e.isComposing) return;
         e.preventDefault();
+        got = '';   // 카메라로 찍은 것이 아니다
         handleCode($('rd-search').value);
     });
     $('rd-cands').addEventListener('click', (e) => { const b = e.target.closest('[data-cand]'); if (b && cands[Number(b.dataset.cand)]) pick(cands[Number(b.dataset.cand)]); });

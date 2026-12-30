@@ -33,8 +33,10 @@ body { margin: 0; }
 .rd-alert { border-radius: var(--r-sm); padding: 10px 14px; font-size: 13px; line-height: 1.6; }
 .rd-alert.risk { background: var(--c-risk-soft); color: var(--c-risk-text); white-space: pre-line; }
 
-.rd-reader-wrap { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-card); padding: 10px; }
-.rd-reader { width: 100%; min-height: 200px; border-radius: var(--r-inner); overflow: hidden; }
+/* 높이 고정(2026-12-30) — 찍힌 표시(css/return-scan.css .sm-mark)와 아래 사유가 한 화면에 들어오고, 표시가 바뀌어도 단추가 밀리지 않게. 카메라 그림은 가운데만 보인다(입고와 같음) */
+.rd-reader-wrap { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-card); padding: 10px; height: 232px; box-sizing: border-box; overflow: hidden; }
+.rd-reader { width: 100%; height: 184px; display: flex; align-items: center; border-radius: var(--r-inner); overflow: hidden; }
+.rd-reader > * { flex: none; height: auto !important; }   /* camera-session 이 100% 로 적는다 */
 
 .rd-msg { margin: 8px 0 0; font-size: 13px; color: var(--c-warn-text); }
 .rd-msg.ok { color: var(--c-ok-text); }

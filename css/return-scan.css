@@ -15,3 +15,19 @@
 /* 아래 퀵메뉴 단추(오른쪽 아래 고정, js/quick-menu.js — 48px + 아래 24px)가 맨 끝 칸(사유 목록 [펼치기]·저장 등)을 가리지 않게
    본문 끝에 그만큼 빈칸을 둔다(2026-12-21 사용자 요청 — 휴대폰에서 [펼치기]가 퀵메뉴와 겹침) */
 #ri-main.ri-wrap, #rd-main.rd-wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+/* 카메라로 찍힌 표시(js/scan-mark.js, 2026-12-30) — 초록은 '받았다' 는 뜻으로만. 스캔 도구의 테두리는 받지 않은 바코드에도 초록이 되어 흰색으로 묶는다 */
+#ri-reader #qr-shaded-region > div, #rd-reader #qr-shaded-region > div { background-color: #fff !important; }
+.sm-wrap { position: relative; scroll-margin-top: 72px; }
+.sm-mark { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; box-sizing: border-box; padding: 10px 14px; text-align: center; border-radius: var(--r-card);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--c-bg, #fff); overflow-wrap: anywhere; word-break: keep-all; }
+.sm-mark[hidden] { display: none; }
+.sm-mark.ok, .sm-mark.ask { top: 0; }
+.sm-mark.ok { background: var(--c-ok-text); }
+.sm-mark.ask, .sm-mark.warn { background: var(--c-warn-text); }
+.sm-mark.wait { background: var(--c-text-2); }
+.sm-sign { font-size: 34px; font-weight: 700; line-height: 1; }
+.sm-title { margin-top: 4px; font-size: 22px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sm-mark.warn .sm-title, .sm-mark.wait .sm-title { margin: 0; font-size: 17px; -webkit-line-clamp: 3; }
+.sm-sub { margin-top: 2px; font-size: 18px; font-weight: 600; line-height: 1.3; }
+.sm-note { margin-top: 6px; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.sm-btn { margin-top: 8px; min-height: 44px; padding: 0 20px; font: inherit; font-size: 15px; font-weight: 700; color: inherit; background: transparent; border: 1.5px solid currentColor; border-radius: 999px; cursor: pointer; }
