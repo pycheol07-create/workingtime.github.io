@@ -1,6 +1,6 @@
-// === js/item-name-ask.js — 이름을 못 찾은 상품의 상품명·옵션을 사람이 적는 창(교환반품 스캔 입고·불량)과 동봉 금액 창(입고) — 2026-12-29 사용자 요청 ===
+// === js/item-name-ask.js — 이름을 못 찾은 상품의 상품명·옵션을 사람이 적는 창(교환반품 스캔 입고·불량)과 동봉 금액·주문번호 창(입고) — 2026-12-29 사용자 요청 ===
 import { escapeHtml as esc } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { normWaybill, parseFee, FEE_MAX } from './lib/return-intake.js?v=9d8be459094a-1420d050';
+import { normWaybill, parseFee, FEE_MAX, normOrderNo, ORDER_BAD } from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
 import { scanCode } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 
 const LEN = 100;
@@ -85,5 +85,17 @@ export const askFee = ({ fee = null, sub = '' } = {}) => openAsk({
     read: (f) => {
         const el = f.elements.fee, v = parseFee(el.value);
         return v ? { v: { fee: v } } : { bad: el, text: tidy(el.value) ? `금액은 숫자로 1원부터 ${FEE_MAX.toLocaleString('en-US')}원까지 적어 주세요.` : '금액을 적거나 [금액 모름]을 눌러 주세요.' };
+    },
+});
+
+/** 주문번호(타택배 송장, 2026-12-30) → { ono: 글자 | ''(지움) } | null(취소) */
+export const askOrder = ({ ono = '', sub = '' } = {}) => openAsk({
+    title: '주문번호 적기', sub,
+    fields: `<label>주문번호<input name="ono" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="예: 20261230-0000123" value="${esc(ono)}"></label>`,
+    acts: ono ? '<div class="ri-ask-acts"><button type="button" class="d-btn" data-give="none">주문번호 지우기</button></div>' : '',
+    give: { none: { ono: '' } },
+    read: (f) => {
+        const el = f.elements.ono, v = normOrderNo(el.value);
+        return v ? { v: { ono: v } } : { bad: el, text: tidy(el.value) ? ORDER_BAD : '주문번호를 적어 주세요. 모르면 [취소]를 누르세요.' };
     },
 });

@@ -5,8 +5,8 @@
 //   기기에 남기지 않는다: 두 화면 모두 메모리 캐시(config.js initializeFirebase 기본값). 오프라인 사본을 켜는 화면(로케이션)에서는 부르지 말 것.
 //   콘솔에는 오류 코드만.
 import { doc, collection, getDocs, onSnapshot, query, where, documentId, deleteDoc, runTransaction, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { COL_CARRIER, KEEP_DAYS, MAX_ROWS, encode, decode, dataOk, mergeDay, union, indexOf, lookup, fillOf } from './lib/return-carrier.js?v=64385d0c94c9-eb415d81';
-import { kstDate, parcelIdOf, parcelRowOf } from './lib/return-intake.js?v=9d8be459094a-1420d050';
+import { COL_CARRIER, KEEP_DAYS, MAX_ROWS, encode, decode, dataOk, mergeDay, union, indexOf, lookup, fillOf } from './lib/return-carrier.js?v=8df369e01af8-eb415d81';
+import { kstDate, parcelIdOf, parcelRowOf } from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 
 const READ_MS = 20000, SAVE_MS = 30000;

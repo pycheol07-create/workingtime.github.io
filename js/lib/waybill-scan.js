@@ -1,10 +1,12 @@
 // === js/lib/waybill-scan.js — 교환반품 [입고] 운송장·상품 바코드 가려 받기(2026-12-23) 순수 함수 ===
 // 카메라·USB 스캐너 하나로 운송장(숫자 12자리 = 반품 송장번호)과 상품 바코드를 이어 찍는다. 읽은 글자를 어떻게 할지 여기서만 정한다(화면 js/return-intake.js).
 //   12자리보다 길거나 글자가 붙은 바코드에서 12자리를 잘라 쓰지 않는다 — 분류코드나 13자리 상품 바코드가 송장번호가 된다.
-import { normWaybill } from './return-intake.js?v=9d8be459094a-1420d050';
+import { normWaybill } from './return-intake.js?v=855433dffb7c-077cd1e2';
 
 export const SEEN_MS = 2500;    // 같은 글자를 다시 받지 않는 시간
 export const TWICE_MS = 1000;   // 운송장은 이 안에 같은 번호가 두 번 읽혀야 받는다(긴 바코드가 일부만 읽힌 것을 거름)
+
+export const OTHER_READS = 4;   // 타택배 송장(12자리가 아닌 번호)은 더 여러 번 — CJ 바코드가 잘려 읽히거나 라벨의 다른 바코드가 스친 것을 거름
 
 const str = (v) => (v == null ? '' : String(v));
 
@@ -30,13 +32,13 @@ export function makeSeen(ms = SEEN_MS) {
     f.has = (text, now) => at.has(text) && now - at.get(text) < ms;
     return f;
 }
-/** 잇따라 두 번 같은 글자가 읽혔나 — 처음이면 false */
-export function makeTwice(ms = TWICE_MS) {
-    let last = '', t0 = 0;
+/** 잇따라 n번(보통 두 번) 같은 글자가 읽혔나 — 그 전이면 false */
+export function makeTwice(ms = TWICE_MS, n = 2) {
+    let last = '', t0 = 0, c = 0;
     return (text, now) => {
-        const ok = text === last && now - t0 <= ms;
+        c = text === last && now - t0 <= ms ? c + 1 : 1;
         last = text; t0 = now;
-        return ok;
+        return c >= n;
     };
 }
 

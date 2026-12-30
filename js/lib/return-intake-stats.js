@@ -7,7 +7,7 @@
 //     합계 3칸(박스·건수·상품 수)은 날짜마다 그날 첫 줄에. 박스번호는 날마다 다시 쓰이므로 날짜를 섞어 묶지 않는다.
 // 기록한 사람(email·by)은 화면·엑셀에 내지 않는다.
 import { detailText, optionCell, repairLabel } from './return-defect.js?v=5aabb4b09e8f-12214634';
-import { groupByBox, dayTotals, itemText, fmtWaybill, feeText, feeTotals } from './return-intake.js?v=9d8be459094a-1420d050';
+import { groupByBox, dayTotals, itemText, fmtWaybill, feeText, feeTotals } from './return-intake.js?v=855433dffb7c-077cd1e2';
 import { makeColTable, textCmp } from './col-table.js?v=9c0887492aed-b281858d';
 
 const str = (v) => (v == null ? '' : String(v));
@@ -36,7 +36,7 @@ export function lineRows(rows) {
     const out = [];
     for (const d of byDay(rows)) for (const g of d.groups) for (const r of g.parcels) {
         (r.items.length ? r.items : [null]).forEach(it => out.push({
-            pid: r.id, date: r.date, box: r.box, ret: r.ret, orig: r.orig, sender: r.sender, fee: r.fee ?? null, kd: r.kd === true, slip: r.slip === true,
+            pid: r.id, date: r.date, box: r.box, ret: r.ret, orig: r.orig, sender: r.sender, fee: r.fee ?? null, kd: r.kd === true, slip: r.slip === true, ono: str(r.ono),
             code: it ? it.c : '', name: it ? it.n : '', option: it ? it.o : '', qty: it ? it.q : 0,
             bad: !!it && it.g === 'd', result: resultText(r, it), repair: it && it.g === 'd' ? repairLabel(it.rp) : '',
         }));
@@ -61,21 +61,23 @@ export function totalsOf(rows) {
 export const isGraded = (rows) => { const t = totalsOf(rows); return t.ok + t.bad > 0; };
 
 // ───────── 목록 ─────────
-export const KD_LABEL = '까대기불량', KD_MARK = '불량', SLIP_LABEL = '반품서', SLIP_MARK = '동봉';
+export const KD_LABEL = '까대기불량', KD_MARK = '불량', SLIP_LABEL = '반품서', SLIP_MARK = '동봉', ORDER_LABEL = '주문번호';
 export const LIST_COLS = Object.freeze([
-    { k: 'date', label: '날짜' }, { k: 'box', label: '박스번호' }, { k: 'ret', label: '반품 송장번호' }, { k: 'orig', label: '원운송장번호' }, { k: 'sender', label: '보내는분' },
+    { k: 'date', label: '날짜' }, { k: 'box', label: '박스번호' }, { k: 'ret', label: '반품 송장번호' }, { k: 'orig', label: '원운송장번호' }, { k: 'ono', label: ORDER_LABEL }, { k: 'sender', label: '보내는분' },
     { k: 'name', label: '상품명' }, { k: 'option', label: '옵션' }, { k: 'code', label: '상품코드' }, { k: 'qty', label: '수량', num: true },
     { k: 'result', label: '결과' }, { k: 'repair', label: '수선' }, { k: 'slip', label: SLIP_LABEL }, { k: 'fee', label: '동봉', num: true }, { k: 'kd', label: KD_LABEL },
 ].map(Object.freeze));
 export const GRADE_COLS = Object.freeze(['result', 'repair']);
-/** 보일 열 — 정상·불량이 없는 기간이면 결과·수선을 뺀다. 반품서·동봉·까대기불량은 적은 건이 없어도 늘 보인다(2026-12-29 사용자 요청 — 여부를 이력에서 봐야 한다) */
-export const colsFor = (graded) => LIST_COLS.filter(c => graded || !GRADE_COLS.includes(c.k));
+/** 보일 열 — 정상·불량이 없는 기간이면 결과·수선을 뺀다. 반품서·동봉·까대기불량은 적은 건이 없어도 늘 보인다(2026-12-29 사용자 요청 — 여부를 이력에서 봐야 한다). 주문번호(타택배)는 적은 건이 있는 기간에만 */
+export const colsFor = (graded, order = false) => LIST_COLS.filter(c => (graded || !GRADE_COLS.includes(c.k)) && (order || c.k !== 'ono'));
 /** 이 기간에 동봉(교환반품비)을 적은 건이 있나 */
 export const hasFee = (rows) => feeTotals(rows).n > 0;
 /** 까대기불량으로 체크한 건수 */
 export const kdCount = (rows) => list(rows).filter(r => r.kd === true).length;
 /** 반품서가 들어 있는 건수 */
 export const slipCount = (rows) => list(rows).filter(r => r.slip === true).length;
+/** 주문번호를 적은 건이 있나(타택배, 2026-12-30) */
+export const hasOrder = (rows) => list(rows).some(r => !!r.ono);
 export function cellOf(x, k) {
     switch (k) {
         case 'ret': case 'orig': return fmtWaybill(x[k]);
@@ -96,6 +98,8 @@ export function matchSearch(x, q) {
     const t = flat(q);
     if (!t) return true;
     if ([x.box, x.sender, x.name, x.option, x.code, x.result, x.repair].some(v => flat(v).includes(t))) return true;
+    if (t.length >= 6 && flat(x.ono).includes(t)) return true;   // 짧은 글자는 주문번호에서 찾지 않는다 — 박스 10-4 가 주문번호 속 '10-4' 와 섞인다
+    if (!/^(\d{12})?$/.test(str(x.ret)) && t.replace(/-/g, '').length >= 6 && flat(x.ret).includes(t.replace(/-/g, ''))) return true;   // 타택배 송장번호 — 글자가 섞였거나 하이픈을 넣어 찾아도
     if (t.includes('-')) return /^\d{4}-[\d-]*$/.test(t) && [x.ret, x.orig].some(v => fmtWaybill(v).includes(t));
     return /^\d{3,}$/.test(t) && [x.ret, x.orig].some(v => str(v).includes(t));
 }
@@ -115,15 +119,15 @@ export function cutPartialDay(dates, limit = PARCEL_LIMIT) {
 // ───────── 엑셀 ─────────
 export const SHEET_HEAD = Object.freeze(['날짜', '박스번호', '구분', '반품 송장번호', '원운송장번호', '상품정보', '상품코드', '총 박스수량', '총 건수', '총 상품수']);
 export const SHEET_GRADE_HEAD = Object.freeze(['결과', '수선']);   // 정상·불량을 같이 적은 건이 있는 기간에만
-export const SHEET_FEE_HEAD = '동봉금액';   // 동봉을 적은 건이 있는 표에만 맨 뒤에(없는 박스는 NAS 에 이미 올린 파일과 같은 표) — 건의 첫 줄에만(열을 더하면 합계), 모르면 글자 '금액 모름'. 까대기불량(KD_LABEL)도 같은 방식
+export const SHEET_FEE_HEAD = '동봉금액';   // 동봉을 적은 건이 있는 표에만 맨 뒤에(없는 박스는 NAS 에 이미 올린 파일과 같은 표) — 건의 첫 줄에만(열을 더하면 합계), 모르면 글자 '금액 모름'. 까대기불량(KD_LABEL)·주문번호(ORDER_LABEL, 모든 줄에)도 적은 건이 있는 표에만
 const WIDTHS = [11, 10, 12, 18, 18, 40, 14, 10, 8, 10], GRADE_WIDTHS = [22, 9];   // 열 폭(글자 수)
 /**
  * 엑셀 표 → { aoa, widths(열 폭 — 글자 수), textCols(글자 칸 — 0부터) }. all = 열을 정할 때 볼 건들(시트를 나눠도 두 시트의 열이 같게)
  */
 export function periodSheet(rows, all = rows) {
     const days = byDay(rows);
-    const graded = isGraded(all), fee = hasFee(all), kd = kdCount(all) > 0;
-    const head = [...SHEET_HEAD, ...(graded ? SHEET_GRADE_HEAD : []), ...(fee ? [SHEET_FEE_HEAD] : []), ...(kd ? [KD_LABEL] : [])], widths = [...WIDTHS, ...(graded ? GRADE_WIDTHS : []), ...(fee ? [11] : []), ...(kd ? [11] : [])];
+    const graded = isGraded(all), fee = hasFee(all), kd = kdCount(all) > 0, order = hasOrder(all);
+    const head = [...SHEET_HEAD, ...(graded ? SHEET_GRADE_HEAD : []), ...(fee ? [SHEET_FEE_HEAD] : []), ...(kd ? [KD_LABEL] : []), ...(order ? [ORDER_LABEL] : [])], widths = [...WIDTHS, ...(graded ? GRADE_WIDTHS : []), ...(fee ? [11] : []), ...(kd ? [11] : []), ...(order ? [22] : [])];
     const aoa = [head];
     for (const d of days) {
         const t = dayTotals(d.rows);
@@ -133,12 +137,12 @@ export function periodSheet(rows, all = rows) {
                 aoa.push([r.date, r.box, r.sender, fmtWaybill(r.ret), fmtWaybill(r.orig), it ? itemText(it) : '', it ? it.c : '',
                     first ? t.boxes : '', first ? t.parcels : '', first ? t.qty : '',
                     ...(graded ? [resultText(r, it), it && it.g === 'd' ? repairLabel(it.rp) : ''] : []),
-                    ...(fee ? [i ? '' : r.fee || feeText(r.fee)] : []), ...(kd ? [!i && r.kd ? KD_MARK : ''] : [])]);
+                    ...(fee ? [i ? '' : r.fee || feeText(r.fee)] : []), ...(kd ? [!i && r.kd ? KD_MARK : ''] : []), ...(order ? [str(r.ono)] : [])]);
                 first = false;
             }
         }
     }
-    return { aoa, widths, textCols: [3, 4] };
+    return { aoa, widths, textCols: [3, 4, ...(order ? [head.length - 1] : [])] };
 }
 export const SHEET_ONE = 'Sheet1', SHEET_SLIP = '반품서 동봉', SHEET_NOSLIP = '반품서 없음';
 /**

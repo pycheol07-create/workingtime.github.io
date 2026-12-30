@@ -26,7 +26,8 @@ export const SOURCES = Object.freeze(['scan', 'manual', 'ocr']);   // 줄을 어
 export const PARCEL_KEYS = Object.freeze(['v', 'date', 'box', 'wb', 'sender', 'items', 'nItems', 'qty', 'createdAt', 'at', 'email', 'by', 'expireAt']);
 // 있을 수도 없을 수도 있는 칸 — photos: 옛 건(2026-12-16 ~ 12-23)의 사진 이름(규칙이 새로 넣기·바꾸기를 막고 화면은 읽지 않는다)
 //   owb: 원운송장번호(12자리, 모르면 ''). 새 건은 모를 때도 '' 로 꼭 넣는다 — 이 칸이 없으면 wb 에 원운송장번호를 적던 옛 건이다(2026-12-23 전)
-export const PARCEL_OPT_KEYS = Object.freeze(['photos', 'owb', 'fee', 'kd', 'slip']);
+export const PARCEL_OPT_KEYS = Object.freeze(['photos', 'owb', 'fee', 'kd', 'slip', 'ono']);
+//   ono: 주문번호(2026-12-30) — 다른 택배사(타택배) 송장이라 택배사 목록으로 못 찾는 건에 사람이 적는다. 적은 건에만 있다(normOrderNo)
 //   kd: 까대기불량으로 체크한 건(2026-12-29) — true 만 저장한다. 칸이 없음 = 아님(또는 이 기능 전의 건)
 //   slip: 반품서가 들어 있는 건(2026-12-30) — kd 와 같은 방식(true 만). 엑셀은 이 칸으로 시트를 나눈다(return-intake-stats.js sheetsOf)
 //   fee: 상자에 동봉된 교환반품비(원, 2026-12-29) — 칸이 없음 = 없거나 안 적음 · 0 = 동봉은 있는데 금액 모름 · 1~FEE_MAX = 금액. 화면·엑셀에는 0 을 내지 않는다(feeText)
@@ -42,6 +43,24 @@ export function normWaybill(v) {
     const s = str(v).replace(/[\s\-‐‑‒–—−]/g, '');
     return WB_RE.test(s) ? s : '';
 }
+/**
+ * 다른 택배사(타택배) 송장번호 — 영문·숫자 9~20자에 숫자가 8개 넘게(공백·하이픈 무시, 대문자로). CJ 모양(12자리)·상품코드(S…)는 '' .
+ *   상품 바코드(13자리)도 이 모양이라 화면이 상품인지 먼저 보고, 사람이 맞다고 눌러야 송장으로 쓴다(js/return-intake.js)
+ */
+export function normOtherWb(v) {
+    const s = str(v).replace(/[\s\-‐‑‒–—−]/g, '').toUpperCase();
+    return /^[A-Z0-9]{9,20}$/.test(s) && !WB_RE.test(s) && !/^S\d+$/.test(s) && s.replace(/\D/g, '').length >= 8 ? s : '';
+}
+/** 저장할 수 있는 송장번호 — CJ 12자리 또는 타택배 */
+export const normAnyWb = (v) => normWaybill(v) || normOtherWb(v);
+// 주문번호 — firestore.rules rpShapeOk 의 ono 와 같은 글자(시험이 맞춰 본다). 전화번호 모양(0 으로 시작하는 숫자 9~12개)은 받지 않는다
+export const ORDER_SRC = '[A-Za-z0-9][A-Za-z0-9-]{3,29}', PHONE_SRC = '0[0-9-]{8,14}';
+const ORDER_RE = new RegExp(`^(?:${ORDER_SRC})$`), PHONE_RE = new RegExp(`^(?:${PHONE_SRC})$`);
+/** 사람이 적은 주문번호 → 저장할 글자, 못 쓰는 모양이면 ''. 찍힌 상품코드(S123456)도 받지 않는다 */
+export function normOrderNo(v) {
+    const s = str(v).normalize('NFKC').replace(/\s+/g, '').replace(/[‐‑‒–—−]/g, '-');
+    return ORDER_RE.test(s) && !PHONE_RE.test(s) && !/^S\d{4,12}$/i.test(s) && /\d/.test(s) ? s : '';
+}
 /** 숫자 12자리 → '0000-0000-0000'. 12자리가 아니면 받은 글자 그대로 */
 export function fmtWaybill(v) {
     const n = normWaybill(v);
@@ -55,9 +74,9 @@ export function fmtWaybillTyping(v) {
     return [d.slice(0, 4), d.slice(4, 8), d.slice(8, 12)].filter(Boolean).join('-');
 }
 
-/** 송장번호(숫자 12자리) → 문서 이름 16자리 hex(fnv1a32 두 번). 송장번호를 이름에 드러내지 않는다. 모양이 틀리면 '' */
+/** 송장번호(12자리 또는 타택배) → 문서 이름 16자리 hex(fnv1a32 두 번). 송장번호를 이름에 드러내지 않는다. 모양이 틀리면 '' */
 export function parcelIdOf(wb) {
-    const n = normWaybill(wb);
+    const n = normAnyWb(wb);
     if (!n) return '';
     const h = (s) => fnv1a32(s).toString(16).padStart(8, '0');
     return h('rp1:' + n) + h('rp2:' + n);
@@ -179,13 +198,15 @@ export function feeTotals(rows) {
 export const itemsQty = (items) => (Array.isArray(items) ? items : []).reduce((s, it) => s + (Number(it && it.q) || 0), 0);
 
 // ───────── 한 건 ─────────
+export const ORDER_BAD = '주문번호는 영문·숫자·하이픈 4~30자로 적거나 비워 두세요(전화번호는 넣지 않습니다).';
 /** 저장 전 검사 → 오류 글(없으면 '') */
 export function checkParcel(x) {
     if (!x || typeof x !== 'object') return '입력이 없습니다.';
     if (!DATE_RE.test(str(x.date))) return '날짜가 이상합니다.';
     if (!BOX_RE.test(str(x.box))) return '박스번호를 먼저 적어 주세요(예: 10-4).';
-    if (!normWaybill(x.wb)) return '반품 송장번호 12자리를 넣어 주세요(0000-0000-0000).';
+    if (!normAnyWb(x.wb)) return '반품 송장번호 12자리를 넣어 주세요(0000-0000-0000).';
     if (str(x.owb).trim() && !normWaybill(x.owb)) return '원운송장번호는 12자리로 넣거나 비워 두세요.';
+    if (str(x.ono).trim() && !normOrderNo(x.ono)) return ORDER_BAD;
     if (x.fee != null && !feeOk(x.fee)) return `동봉 금액은 1원부터 ${FEE_MAX.toLocaleString('en-US')}원까지입니다.`;
     const items = Array.isArray(x.items) ? x.items : [];
     if (!items.length) return '상품을 하나 이상 넣어 주세요.';
@@ -200,7 +221,7 @@ export function checkParcel(x) {
     return '';
 }
 /**
- * 저장할 칸(createdAt·at·expireAt 제외 — 화면이 serverTimestamp·Timestamp 를 넣는다). PARCEL_KEYS 중 10개 + owb(+ 동봉이 있으면 fee · 까대기불량이면 kd · 반품서가 있으면 slip).
+ * 저장할 칸(createdAt·at·expireAt 제외 — 화면이 serverTimestamp·Timestamp 를 넣는다). PARCEL_KEYS 중 10개 + owb(+ 동봉이 있으면 fee · 까대기불량이면 kd · 반품서가 있으면 slip · 주문번호를 적었으면 ono).
  * 검사(checkParcel)에 걸리면 Error 를 던진다 — 틀린 문서를 만들지 않게.
  */
 export function parcelDocOf(x, { by = '', email = '' } = {}) {
@@ -211,7 +232,7 @@ export function parcelDocOf(x, { by = '', email = '' } = {}) {
         v: 1,
         date: str(x.date),
         box: str(x.box),
-        wb: normWaybill(x.wb),
+        wb: normAnyWb(x.wb),
         owb: normWaybill(x.owb),
         sender: normSender(x.sender),
         items,
@@ -222,6 +243,7 @@ export function parcelDocOf(x, { by = '', email = '' } = {}) {
         ...(x.fee != null ? { fee: x.fee } : {}),
         ...(x.kd === true ? { kd: true } : {}),
         ...(x.slip === true ? { slip: true } : {}),
+        ...(normOrderNo(x.ono) ? { ono: normOrderNo(x.ono) } : {}),
     };
 }
 /**
@@ -263,19 +285,19 @@ const tsMs = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : (typ
 /** 문서 → 화면 줄(모양이 틀리면 null). ret = 반품 송장번호 · orig = 원운송장번호(모르면 '') · old = wb 에 원운송장번호를 적던 옛 건(ret '') */
 export function parcelRowOf(id, d) {
     if (!d || typeof d !== 'object') return null;
-    const wb = normWaybill(d.wb);
+    const wb = normAnyWb(d.wb);
     if (!wb || !Array.isArray(d.items)) return null;
     const items = d.items.map(normItem).filter(Boolean);
     const old = d.owb === undefined;
     return {
         id: str(id), v: Number(d.v) || 1, date: str(d.date), box: str(d.box), wb, old, ret: old ? '' : wb, orig: old ? wb : normWaybill(d.owb), sender: str(d.sender),   // v 2 = 입고·불량을 합쳐 쓴 때의 건(줄에 g)
-        items, nItems: items.length, qty: itemsQty(items), fee: feeOk(d.fee) ? d.fee : null, kd: d.kd === true, slip: d.slip === true,
+        items, nItems: items.length, qty: itemsQty(items), fee: feeOk(d.fee) ? d.fee : null, kd: d.kd === true, slip: d.slip === true, ono: normOrderNo(d.ono),
         email: str(d.email), by: str(d.by),
         createdMs: tsMs(d.createdAt), atMs: tsMs(d.at),
     };
 }
-/** 두 번호를 한 줄로 — '반품 0000-0000-0000 · 원 0000-0000-0000'(모르는 번호는 뺀다) */
-export const wbPairText = (r) => [r && r.ret ? `반품 ${fmtWaybill(r.ret)}` : '', r && r.orig ? `원 ${fmtWaybill(r.orig)}` : ''].filter(Boolean).join(' · ');
+/** 두 번호를 한 줄로(타택배는 '타택배 …') — '반품 0000-0000-0000 · 원 0000-0000-0000'(모르는 번호는 뺀다) */
+export const wbPairText = (r) => [r && r.ret ? `${normOtherWb(r.ret) ? '타택배' : '반품'} ${fmtWaybill(r.ret)}` : '', r && r.orig ? `원 ${fmtWaybill(r.orig)}` : ''].filter(Boolean).join(' · ');
 /** 고칠 수 있는 줄인가 — 같은 한국 날짜 + 처음 저장 뒤 36시간 안(저장 시각을 아직 모르면 같은 날짜만) */
 export function editableRow(row, nowMs = Date.now()) {
     if (!row || row.date !== kstDate(nowMs) || Number(row.v) >= 2) return false;   // v 2(합친 화면에서 저장)는 불량 정보가 있어 여기서 못 고친다

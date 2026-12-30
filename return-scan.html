@@ -14,7 +14,7 @@
          권한 dash.defect(보기·받기) · dash.defectEdit(기록) — 두 모드 같은 기능. -->
     <link rel="stylesheet" href="css/suit.css?v=46e3de7a3d1d-51b336f8">
     <link rel="stylesheet" href="css/d-theme.css?v=953f526a14fe-f287cc85">
-    <link rel="stylesheet" href="css/return-intake.css?v=66dfa6da283d-ac4834db">
+    <link rel="stylesheet" href="css/return-intake.css?v=34063738c3ea-623019b2">
     <link rel="stylesheet" href="css/return-defect.css?v=17e0f1b2bdc4-2b5eb331">
     <link rel="stylesheet" href="css/return-scan.css?v=a1d05054770c-f8d9bca4">
     <link rel="stylesheet" href="css/app-shell.css?v=5966338d2f36-2dcf6c28">
@@ -97,7 +97,13 @@
                 <label for="ri-wb" class="ri-field-label">반품 송장번호 <span class="t-2">(라벨의 바코드)</span></label>
                 <input id="ri-wb" class="ri-input ri-wb" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
                        maxlength="40" placeholder="스캔하거나 12자리 입력" enterkeyhint="next">
+                <button type="button" id="ri-wb-other" class="d-btn d-btn-primary ri-wb-other" hidden>타택배 송장번호로 넣기</button>
                 <div id="ri-dup" class="ri-alert risk" role="alert" hidden></div>
+                <!-- 타택배 송장(CJ 12자리가 아니거나 목록에 없음)일 때만 보인다(2026-12-30) -->
+                <div id="ri-ono-row" hidden>
+                    <label for="ri-ono" class="ri-field-label">주문번호 <span class="t-2">(타택배일 때 — 모르면 비워 두세요)</span></label>
+                    <input id="ri-ono" class="ri-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="예: 20261230-0000123" enterkeyhint="done">
+                </div>
 
                 <label for="ri-owb" class="ri-field-label">원운송장번호 <span class="t-2">(택배사 목록에서 자동)</span></label>
                 <input id="ri-owb" class="ri-input" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
@@ -268,7 +274,7 @@
 
     <script src="js/connection-banner.js?v=b644eb827999-01b18b22"></script>
     <script src="js/modal-esc.js?v=0458b4470d9a-71e98692"></script>
-    <script type="module" src="js/return-scan.js?v=71dfe4733595-032b051e"></script>
+    <script type="module" src="js/return-scan.js?v=335eb49156cd-032b051e"></script>
     <script type="module" src="js/page-gate.js?v=a93566b5c5ad-61542127" data-perm-page="dash.defect"></script>
     <script type="module" src="js/app-shell.js?v=ba3796c2af83-e69396b4"></script>
 </body>

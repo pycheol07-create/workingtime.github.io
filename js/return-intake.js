@@ -30,23 +30,23 @@ import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { itemFromLoc, rememberItem } from './loc-item-name.js?v=91b4ec341c50-a6a98558';
-import { askItemName, askFee } from './item-name-ask.js?v=f728a45bd560-9425a192';
+import { askItemName, askFee, askOrder } from './item-name-ask.js?v=7fae86450d38-8b4fec17';
 import { scanMark, beep } from './scan-mark.js?v=56ab22214856-378bc077';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, typedSender,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
-    groupByBox, dayTotals, itemText, wbPairText, feeText, ITEMS_MAX
-} from './lib/return-intake.js?v=9d8be459094a-1420d050';
-import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill } from './lib/waybill-scan.js?v=8d999adea9a9-5a3d2193';
+    groupByBox, dayTotals, itemText, wbPairText, feeText, ITEMS_MAX, normOtherWb, normAnyWb, normOrderNo, ORDER_BAD
+} from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
+import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill, TWICE_MS, OTHER_READS } from './lib/waybill-scan.js?v=844bc4ff60a9-35a6c37d';
 import { hangulBarcodeHint } from './lib/supplies-io.js?v=65b598bfbf30-bb085af2';
 import { scanCode, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { boxGate } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
-import { deleteParcel } from './return-parcel-delete.js?v=a93011e2cc5c-14e420fa';
-import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=64385d0c94c9-eb415d81';
-import { watchCarrier, sweepExpired } from './return-carrier-store.js?v=7237b2c7aae4-a577d6ca';
+import { deleteParcel } from './return-parcel-delete.js?v=602f4180dd9b-14e420fa';
+import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=8df369e01af8-eb415d81';
+import { watchCarrier, sweepExpired } from './return-carrier-store.js?v=99428d2fa1f7-a577d6ca';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import {
     doc, getDoc, getDocs, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp, deleteField
@@ -111,7 +111,7 @@ const FLAGS = [{ k: 'slip', id: 'ri-form', label: '반품서 동봉' }, { k: 'kd
 /** 켜 둔 체크를 글로 */
 const flagText = (x) => FLAGS.filter(f => x[f.k]).map(f => f.label).join(', ');
 /** 이 건에 담은 것(글자) — 없으면 '' */
-const loadText = () => [cur.items.length ? `담은 상품 ${itemsQty(cur.items)}개` : '', flagText(cur), cur.fee === null ? '' : `동봉(${feeText(cur.fee)})`].filter(Boolean).join(', ');
+const loadText = () => [cur.items.length ? `담은 상품 ${itemsQty(cur.items)}개` : '', curOno() ? '주문번호' : '', flagText(cur), cur.fee === null ? '' : `동봉(${feeText(cur.fee)})`].filter(Boolean).join(', ');
 /** 상품 말고 이 건에 표시한 것이 있나 */
 const marked = () => cur.fee !== null || FLAGS.some(f => cur[f.k]);
 /** 운송장만 버리고 담은 것은 둘까 — 상품부터 찍은 건만. tried(저장을 눌러 본 송장)면 두지 않는다: 답이 늦었을 뿐 저장됐을 수 있어, 남기면 같은 상품이 다음 송장에 또 붙는다 */
@@ -198,7 +198,8 @@ const mark = scanMark($('ri-reader-wrap'));
 const markForm = (o) => { if (stage !== 'scan' && scanCam.wanted()) mark.show({ ms: 1800, ...o }); };
 
 // ───────── 박스 ─────────
-const boxOf = (v) => (normWaybill(v) ? '' : normBox(v));   // 박스 칸에 찍은 운송장은 박스번호가 아니다(기기에도 남기지 않는다)
+const wbLike = (v) => !!normWaybill(v) || (!String(v || '').includes('-') && !!normOtherWb(v));   // 타택배 송장도(줄표가 있으면 사람이 적은 박스번호)
+const boxOf = (v) => (wbLike(v) ? '' : normBox(v));   // 박스 칸에 찍은 운송장은 박스번호가 아니다(기기에도 남기지 않는다)
 const curBox = () => boxOf($('ri-box').value);
 // ask = Enter 로 정했을 때만 겹침을 묻는다 — 칸을 벗어날 때(change)는 묻지 않는다: 바로 [이 건 저장]을 누르면 그 탭 사이에 창이 끼어 저장 탭이 사라져서(12/21 리뷰). 저장 전에 다시 본다
 let boxWarn = '';   // 박스 칸에 운송장을 찍었다는 안내 — 칸을 비우면서 생기는 change 가 지우지 않게, 새로 칠 때까지 둔다
@@ -206,7 +207,7 @@ function commitBox(ask = false) {
     const raw = $('ri-box').value;
     const b = boxOf(raw);
     if (b) { $('ri-box').value = b; lsSet(BOX_KEY, b); }
-    if (normWaybill(raw)) { $('ri-box').value = ''; boxWarn = `운송장 번호입니다 — 박스번호를 먼저 적고 운송장은 ${stage === 'start' ? '[스캔 시작]을 누른 뒤' : '아래 송장 칸에'} 찍어 주세요.`; }
+    if (wbLike(raw)) { $('ri-box').value = ''; boxWarn = `운송장 번호입니다 — 박스번호를 먼저 적고 운송장은 ${stage === 'start' ? '[스캔 시작]을 누른 뒤' : '아래 송장 칸에'} 찍어 주세요.`; }
     renderHead(boxWarn || (raw && !b ? '박스번호는 영문·숫자·하이픈 20자까지입니다(예: 10-4).' : ''));
     renderSave();
     if (ask && b && canEdit()) checkBox(b);
@@ -232,28 +233,38 @@ function renderHead(warn = '') {
 
 // ───────── 송장번호·보내는분 ─────────
 const curOrig = () => normWaybill($('ri-owb').value);
-const wbPending = () => normWaybill($('ri-wb').value) !== cur.wb || (!cur.wb && !!$('ri-wb').value.trim());   // 칸의 글자가 아직 정해지지 않음
+const curOno = () => $('ri-ono').value.trim();
+/** 이 건의 송장이 다른 택배사 것인가 — CJ 12자리 모양이 아님 */
+const isOther = () => !!normOtherWb(cur.wb);
+/** 읽은 글자 → 송장번호. 타택배는 이 건에 이미 정한 번호일 때만(처음 받는 길은 onCam·[타택배 송장번호로 넣기]) */
+const wbOf = (t) => normWaybill(t) || (isOther() && normOtherWb(t) === cur.wb ? cur.wb : '');
+/** 주문번호 칸을 보일까 — 타택배이거나, 12자리여도 택배사 목록에 없는 번호(다른 택배사도 12자리를 쓴다)이거나, 이미 적은 건 */
+const wantOrder = () => !!curOno() || isOther() || (!!cur.wb && !(cur.editing && cur.editing.old) && !!carIdx && !!carIdx.size && !carrierLookup(carIdx, cur.wb));
+const wbPending = () => normAnyWb($('ri-wb').value) !== cur.wb || (!cur.wb && !!$('ri-wb').value.trim());   // 칸의 글자가 아직 정해지지 않음
 /** 반품 송장번호를 정한다(''면 비움) */
 function setWb(wb, keep = false) {   // keep = 같은 택배의 번호만 고침 — 손으로 넣은 원운송장번호는 둔다
     clearTimeout(typeTimer);
     if (cur.wb && wb !== cur.wb) {   // 다른 택배 — 앞 번호에 딸린 값은 남기지 않는다(이름은 applyCarrier 가 정리)
         if (cur.owbSrc && !(keep && cur.owbSrc === 'hand')) { $('ri-owb').value = ''; cur.owbSrc = ''; }
         cur.pairOk = false;
+        if (!keep && wb) $('ri-ono').value = '';   // 번호만 비울 때는 둔다 — 라벨을 다시 찍는 중이다(다른 택배를 찍으면 묻는다)
     }
     cur.wb = wb;
+    offer = offered = '';
     if (wb) cur.had = wb;
     $('ri-wb').value = fmtWaybill(wb);
     onWbChange();
 }
-/** 읽은 숫자 12자리 처리. by = 'cam' 카메라 · 'gun' PC 스캐너 칸 · 'field' 송장 칸 · 'search' 상품 칸. → 상품으로 넘길 것이면 'product' */
+/** 읽은 송장번호(12자리, 확인한 타택배 번호) 처리. by = 'cam' 카메라 · 'gun' PC 스캐너 칸 · 'field' 송장 칸 · 'search' 상품 칸. → 상품으로 넘길 것이면 'product' */
 async function onWaybill(wb, by) {
     const cam = by === 'cam';
     const hit = carrierLookup(carIdx, wb), now = carrierLookup(carIdx, cur.wb);
     const fix = !now || now.by !== 'o' ? false : hit && hit.by === 'r' ? hit.orig === cur.wb : !hit && !now.many;   // 원운송장번호가 먼저 들어간 건
-    const act = scanAction({ wb, cam, typed: by === 'field', saving, editing: !!cur.editing, listed: !!hit, product: exactProduct(wb), had: cur.had, fix, hand: cur.senderSrc === 'hand' || cur.owbSrc === 'hand' || marked(),
-        ret: cur.wb, orig: curOrig(), items: cur.items.length || (marked() ? 1 : 0), last: lastSaved });   // 동봉·체크만 적은 건도 상품이 있는 건처럼 — 다음 건에 섞이거나 말없이 사라지지 않게
+    const act = scanAction({ wb, cam, typed: by === 'field', saving, editing: !!cur.editing, listed: !!hit, product: exactProduct(wb), had: cur.had, fix, hand: cur.senderSrc === 'hand' || cur.owbSrc === 'hand' || marked() || !!curOno(),
+        ret: cur.wb, orig: curOrig(), items: cur.items.length || (marked() || curOno() ? 1 : 0), last: lastSaved });   // 동봉·체크만 적은 건도 상품이 있는 건처럼 — 다음 건에 섞이거나 말없이 사라지지 않게
     if (act === 'product') return act;
-    if (by === 'field' && act !== 'take' && act !== 'ask') $('ri-wb').value = fmtWaybill(cur.wb);
+    const back = () => { $('ri-wb').value = fmtWaybill(cur.wb); offer = offered = ''; };   // 치던 글자를 버리고 지금 번호로
+    if (by === 'field' && act !== 'take' && act !== 'ask') back();
     if (act === 'same') { if (!cam) focusSearch(); if (by === 'gun') setScanMsg('같은 운송장입니다. 이제 상품을 찍어 주세요.'); return act; }
     const redo = stage === 'scan' ? '[운송장 다시]를' : '[새 건]을';
     const no = (text, say) => { setScanMsg(text, 'warn'); buzz([80, 60, 80]); beep(false); if (say) speak(say); };
@@ -264,12 +275,12 @@ async function onWaybill(wb, by) {
     else if (act === 'newFirst') no('다른 운송장입니다. 이 건이 아니면 ' + redo + ' 누른 뒤 찍어 주세요.', '다른 운송장');
     else if (act === 'ask') {
         const seq = parcelSeq, was = cur.wb;
-        const yes = await ask(`송장번호를 ${fmtWaybill(was || cur.had)} 에서 ${fmtWaybill(wb)} 로 바꿀까요? 넣은 상품 ${cur.items.length}줄과 직접 넣은 이름${cur.fee === null ? '' : `, 동봉(${feeText(cur.fee)})`}${flagText(cur) && `, ${flagText(cur)}`}은 그대로 둡니다. 다른 택배면 [취소]를 누르고 앞 건을 먼저 저장해 주세요.`,
+        const yes = await ask(`송장번호를 ${fmtWaybill(was || cur.had)} 에서 ${fmtWaybill(wb)} 로 바꿀까요? 넣은 상품 ${cur.items.length}줄과 직접 넣은 이름${cur.fee === null ? '' : `, 동봉(${feeText(cur.fee)})`}${flagText(cur) && `, ${flagText(cur)}`}${curOno() ? `, 주문번호(${curOno()})` : ''}은 그대로 둡니다. 다른 택배면 [취소]를 누르고 앞 건을 먼저 저장해 주세요.`,
             { title: '송장번호 바꾸기', okText: '번호만 바꾸기', enterOk: false });
         if (seq !== parcelSeq || cur.wb !== was || saving) return act;
         if (yes) take(wb, true);
         else if (!was && cur.had) setWb(cur.had);   // 칸을 지운 뒤였으면 앞 번호를 되돌린다 — 앞 건을 바로 저장할 수 있게
-        else $('ri-wb').value = fmtWaybill(was);
+        else back();
     } else take(wb);
     renderSave();
     return act;
@@ -285,23 +296,35 @@ function take(wb, keep = false) {
     setWb(wb, keep);
     if (cur.dup) return;   // 이미 기록된 송장 — setDup 이 알렸다
     dropEarly();   // 운송장보다 먼저 비춘 상품 — 계속 비추고 있어도 이제 받는다
-    setScanMsg(`${note || '운송장을 넣었습니다.'} 이제 상품을 찍어 주세요.`, 'ok');
+    const other = isOther();
+    setScanMsg(`${note || (other ? '타택배 송장을 넣었습니다. 주문번호 칸에 주문번호를 적을 수 있습니다.' : '운송장을 넣었습니다.')} 이제 상품을 찍어 주세요.`, 'ok');
     buzz();
     beep();
-    markForm({ title: '운송장을 찍었습니다', sub: fmtWaybill(cur.wb), note: '이제 상품을 찍어 주세요.' });
-    speak('운송장');
+    markForm({ title: other ? '타택배 송장을 넣었습니다' : '운송장을 찍었습니다', sub: fmtWaybill(cur.wb), note: '이제 상품을 찍어 주세요.' });
+    speak(other ? '타택배 운송장' : '운송장');
     focusSearch();
     if (stage === 'scan') openCheck('wb');
 }
 const dropEarly = () => { early.forEach(t => seen.drop(t)); early.clear(); };
-let typeTimer = null, committing = false;
+let typeTimer = null, committing = false, again = false;
+let offer = '';   // 송장 칸에 든 타택배 모양 번호 — [타택배 송장번호로 넣기]를 눌러야 송장이 된다(덜 친 CJ 번호나 다른 바코드가 송장이 되지 않게)
+let offered = '';   // Enter(스캐너)로 들어와 단추를 띄운 번호 — 이어서 또 찍어 뒤에 붙은 것을 가른다
+function setOffer(v) { offer = v; renderSave(); }
+const OFFER_TEXT = (t) => `CJ 송장번호(숫자 12자리)가 아닙니다(${codeShape(t)}). 다른 택배사 송장이면 [타택배 송장번호로 넣기]를 눌러 주세요.`;
 /** 송장 칸의 글자를 정한다 — Enter · 칸을 벗어남 · 12자리를 치고 잠깐 멈춤 · 저장 직전. enter = 상품 바코드를 찍은 것일 수 있다 */
 async function commitField(enter = false) {
     clearTimeout(typeTimer);
-    if (cur.editing || committing) return;
+    if (committing) { again = again || enter; return; }
+    if (cur.editing) return;
+    const one = $('ri-wb').value.replace(/[\s-]/g, '').toUpperCase();
+    if (!one.startsWith(offered)) offered = '';
+    else if (offered && !normWaybill(one)) {   // 같은 칸에 이어 찍음 — 뒤가 온전한 송장·상품일 때만 앞을 뗀다(사람이 이어 친 번호는 자르지 않는다)
+        const tail = one.slice(offered.length);
+        if (normAnyWb(tail) || UNKNOWN_CODE_RE.test(tail) || exactProduct(tail)) $('ri-wb').value = tail;
+    }
     const raw = $('ri-wb').value, t = raw.trim();
     if (!t) { if (cur.wb && !saving) setWb(''); return; }
-    const wb = fieldWaybill(t, cur.wb), seq = parcelSeq;
+    const wb = fieldWaybill(t, cur.wb) || wbOf(t), seq = parcelSeq;
     const code = /^[\d\s-]+$/.test(t) ? t.replace(/[\s-]/g, '') : t;   // 치는 동안 넣은 하이픈을 빼고 상품 바코드로 찾는다
     if (wb && wb === cur.wb && !enter) { $('ri-wb').value = fmtWaybill(wb); renderSave(); return; }
     committing = true;
@@ -313,9 +336,21 @@ async function commitField(enter = false) {
             await handleCode(code, 'manual');
             return;
         }
+        if (normOtherWb(t) && !exactProduct(code)) {
+            if (enter) offered = normOtherWb(t);
+            if ($('ri-wb').value !== raw) return;
+            setOffer(normOtherWb(t));
+            setScanMsg(OFFER_TEXT(t), 'warn');
+            if (enter) { buzz([80, 60, 80]); beep(false); $('ri-wb').select(); }   // 이어 찍으면 이 글자를 갈아 끼우게
+            return;
+        }
         setScanMsg(`송장번호가 아닙니다(${codeShape(t)}). 반품 송장번호는 숫자 12자리입니다.`, 'warn');
         if (enter) { $('ri-wb').value = fmtWaybill(cur.wb); buzz([80, 60, 80]); }
-    } finally { committing = false; renderSave(); }
+    } finally {
+        committing = false;
+        renderSave();
+        if (again) { again = false; commitField(true); }   // 상품 DB 를 받는 사이 또 찍음
+    }
 }
 /** 송장이 바뀌면 — 오늘 목록 먼저, 없으면 서버 문서로 '이미 기록됨'을 본다(고치는 중에는 안 봄) */
 async function onWbChange() {
@@ -389,7 +424,7 @@ function indexCarrier() {
 function lateCarrier() {
     if (cur.editing || saving) return;
     const hit = carrierLookup(carIdx, cur.wb);
-    if (cur.wb && !cur.dup && hit && hit.by === 'o' && hit.ret) { setWb(hit.ret); setScanMsg('원운송장번호가 들어 있어 반품 송장번호로 바꿨습니다.', 'ok'); return; }
+    if (cur.wb && !cur.dup && hit && hit.by === 'o' && hit.ret) { setWb(hit.ret, true); setScanMsg('원운송장번호가 들어 있어 반품 송장번호로 바꿨습니다.', 'ok'); return; }
     if (cur.wb && !cur.dup) onWbChange(); else applyCarrier();
 }
 /** 목록 지켜보기 — 기록 권한이 있고 [입고] 칸을 볼 때만 */
@@ -438,9 +473,10 @@ function renderCarrierMsg() {
             const got = [hit.orig ? '원운송장번호' : '', cur.senderSrc === 'list' ? '보내는분' : ''].filter(Boolean).join('와 ');
             msg = got ? `택배사 목록에서 ${got}${got.endsWith('호') ? '를' : '을'} 채웠습니다.` : '';
         }
-    } else if (carFail) msg = '택배사 목록을 못 읽었습니다. 그대로 저장할 수 있고, 원운송장번호와 보내는분은 직접 넣어도 됩니다.';
+    } else if (isOther()) msg = '타택배 송장입니다. 택배사 목록에 없어 보내는분이 자동으로 채워지지 않습니다.';
+    else if (carFail) msg = '택배사 목록을 못 읽었습니다. 그대로 저장할 수 있고, 원운송장번호와 보내는분은 직접 넣어도 됩니다.';
     else if (carIdx && !carIdx.size) msg = '올린 택배사 목록이 없습니다. 그대로 저장하면 나중에 목록을 올릴 때 원운송장번호와 보내는분이 채워집니다.';
-    else if (carIdx) { warn = true; msg = '택배사 목록에 없는 번호입니다. 라벨과 같은지 확인해 주세요. 맞으면 그대로 저장해도 됩니다.'; }
+    else if (carIdx) { warn = true; msg = '택배사 목록에 없는 번호입니다. 라벨과 같은지 확인해 주세요. 맞으면 그대로 저장해도 됩니다. 타택배 송장이면 주문번호를 적어 주세요.'; }
     if (cur.pairDup && !cur.dup) {
         warn = true;
         msg = `이 택배의 원운송장번호로 이미 기록된 건이 있습니다(${cur.pairDup.date} · ${cur.pairDup.box} 박스). 두 번 넣는 것이 아닌지 확인하세요. ${msg}`;
@@ -448,7 +484,25 @@ function renderCarrierMsg() {
     el.className = warn ? 'ri-alert warn' : 'ri-small t-2';
     el.textContent = msg;
     el.hidden = !msg;
+    renderOrder();
     renderCheck();
+}
+
+// ───────── 주문번호(타택배) — 건마다 하나, 손으로(2026-12-30 사용자 요청) ─────────
+function renderOrder() {
+    $('ri-ono-row').hidden = !wantOrder();
+    $('ri-wb-other').hidden = !offer || !!cur.editing;
+}
+/** 결과 확인 화면의 주문번호 칸 — 누르면 적는 창이 뜬다(화면이 다시 그려져도 치던 글자가 사라지지 않게 창에서 받는다) */
+const orderBox = () => (!wantOrder() ? '' : `<button type="button" class="ri-ono-box${curOno() ? ' on' : ''}" data-go="ono"${feeOff() ? ' disabled' : ''}><span>주문번호</span><b>${curOno() ? esc(curOno()) : '눌러서 적기'}</b></button>`);
+async function typeOrder() {
+    const seq = parcelSeq, wb = cur.wb;
+    if (feeOff() || asking) return;
+    asking++;
+    let v = null;
+    try { v = await askOrder({ ono: curOno(), sub: wbPairText({ ret: wb }) }); } finally { asking--; }
+    if (v && seq === parcelSeq && wb === cur.wb && !saving) { $('ri-ono').value = v.ono; renderSave(); }
+    focusSearch();
 }
 
 // ───────── 상품 찾기(js/return-defect.js 와 같은 방식) ─────────
@@ -458,7 +512,7 @@ const ensureCatalog = () => ensureSharedCatalog(db);
 const exactProduct = (t) => PS.products.size > 0 && findCandidates(PS.products, t, { limit: 1 }).items.some(c => c.match !== 'name');
 /** 카메라로 읽은 글자. gun = PC 스캐너 칸(찍은 만큼 넣고, 글자면 상품 이름으로도 찾는다) */
 async function onCam(text, gun = false) {
-    const t = gun ? scanCode(text) : String(text || '').trim(), wb = normWaybill(t);   // PC 키보드가 한글이어도 찍은 코드로 읽는다
+    const t = gun ? scanCode(text) : String(text || '').trim(), wb = wbOf(t);   // PC 키보드가 한글이어도 찍은 코드로 읽는다
     if (wb) {
         const act = await onWaybill(wb, gun ? 'gun' : 'cam');
         if (['saveFirst', 'newFirst', 'edit'].includes(act) || (act === 'ask' && cur.wb !== wb)) refused.add(text);
@@ -472,8 +526,18 @@ async function onCam(text, gun = false) {
     const code = normCode(t);
     const named = gun && itemTurn() && !/^[\d\s-]+$/.test(t) && !hangulBarcodeHint(t);   // PC 에서 친 상품 이름
     if (!named && !exactProduct(t) && !(code && UNKNOWN_CODE_RE.test(code))) {   // 카메라는 이름으로 찾지 않는다 — 라벨의 다른 바코드(분류코드 등)
+        const other = normOtherWb(t);
+        if (other && !itemTurn()) {   // 운송장 차례에 CJ 모양이 아닌 번호 — 타택배 송장일 수 있다. 단계 화면은 결과 확인 화면에서, 전체 입력 화면은 단추로 사람이 확인한다
+            if (stage === 'scan') { await onWaybill(other, gun ? 'gun' : 'cam'); return; }
+            if (lastSaved.includes(other)) { setScanMsg('방금 저장한 운송장입니다. 다음 운송장을 찍어 주세요.'); return; }
+            $('ri-wb').value = other;
+            setOffer(other);
+            setScanMsg(OFFER_TEXT(t), 'warn');
+            buzz();
+            return;
+        }
         if (gun && hangulBarcodeHint(t)) setScanMsg('바코드가 한글로 들어왔습니다. 한/영 키를 영문으로 바꾼 뒤 다시 찍어 주세요.', 'warn');
-        else setScanMsg(`${itemTurn() ? '상품' : '운송장'} 바코드가 아닙니다(${codeShape(t)}).`, 'warn');
+        else setScanMsg(`${itemTurn() ? '상품' : '운송장'} 바코드가 아닙니다(${codeShape(t)}).${other ? (cur.wb ? ' 다음 택배의 운송장이면 이 건을 먼저 저장해 주세요.' : ' 운송장이면 [운송장 찍기]를 먼저 눌러 주세요.') : ''}`, 'warn');
         return;
     }
     if (!gun && !itemTurn() && stage === 'scan' && Date.now() < lastTextsTill && lastTexts.has(t)) return;   // 방금 저장한 건의 상품을 아직 비추는 중
@@ -637,9 +701,10 @@ function renderSave() {
     if (!canEdit()) why = '기록 권한이 없습니다.';
     else if (!isOnline()) why = '연결 필요 — 인터넷이 연결되면 저장할 수 있습니다.';
     else if (!(cur.editing ? cur.editing.box : curBox())) why = '박스번호를 먼저 적어 주세요.';
-    else if (!cur.editing && wbPending()) why = '반품 송장번호 12자리를 확인해 주세요.';
+    else if (!cur.editing && wbPending()) why = offer ? '타택배 송장이면 [타택배 송장번호로 넣기]를 눌러 주세요.' : '반품 송장번호 12자리를 확인해 주세요.';
     else if (!cur.wb) why = '운송장을 찍거나 반품 송장번호 12자리를 넣어 주세요.';
     else if ($('ri-owb').value.trim() && !curOrig()) why = '원운송장번호는 12자리로 넣거나 비워 두세요.';
+    else if (curOno() && !normOrderNo(curOno())) why = ORDER_BAD;
     else if (cur.dup) why = '이미 기록된 송장입니다.';
     else if (!cur.items.length) why = '상품을 하나 이상 넣어 주세요.';
     btn.disabled = !!why || saving;
@@ -658,6 +723,7 @@ function renderSave() {
         b.disabled = feeOff();
     }
     emitState();
+    renderOrder();
     renderStep();
     renderCheck();
 }
@@ -685,7 +751,7 @@ async function typeFee() {
 }
 /** 모드 단추(교환반품 스캔)에 '작성 중'·'저장 중' 알리기 — 참거짓만(송장·이름은 넣지 않는다) */
 function emitState() {
-    const dirty = !!(cur.editing || cur.items.length || marked() || $('ri-wb').value.trim() || $('ri-owb').value.trim() || $('ri-sender').value.trim());
+    const dirty = !!(cur.editing || cur.items.length || marked() || $('ri-wb').value.trim() || $('ri-owb').value.trim() || curOno() || $('ri-sender').value.trim());
     try { window.dispatchEvent(new CustomEvent('return-scan:state', { detail: { dirty, busy: !!saving } })); } catch (_) { /* 표시만 */ }
 }
 async function save() {
@@ -720,7 +786,7 @@ async function save() {
     }
     // 고칠 때는 그 건의 박스 그대로(작업 박스 칸은 지금 여는 박스 — 건드리지 않는다)
     const x = { date: editing ? editing.date : kstDate(), box: editing ? editing.box : curBox(), wb: cur.wb, owb: editing && editing.old ? '' : curOrig(),
-        sender: typedSender($('ri-sender').value), items: cur.items, fee: cur.fee, kd: cur.kd, slip: cur.slip };
+        sender: typedSender($('ri-sender').value), items: cur.items, fee: cur.fee, kd: cur.kd, slip: cur.slip, ono: curOno() };
     const err = checkParcel(x);
     if (err) { showResult('bad', esc(err)); return; }
     let d;
@@ -731,7 +797,7 @@ async function save() {
     const what = `${esc(d.box)} 박스 · ${esc(editing && editing.old ? fmtWaybill(d.wb) : wbPairText({ ret: d.wb, orig: d.owb }))} · ${d.nItems}줄 ${d.qty}개${cur.fee === null || (editing && cur.fee === editing.fee) ? '' : ` · 동봉 ${esc(feeText(cur.fee))}`}${FLAGS.filter(f => cur[f.k] && !(editing && editing[f.k])).map(f => ` · ${f.label}`).join('')}`;   // 안 바꾼 동봉은 쓰지 않는다 — 그 사이 다른 기기가 고친 금액과 다를 수 있다
     saving = true;
     if (!editing) cur.tried.push(d.wb);
-    // 고칠 때 이 다섯 칸은 바꾼 것만 보낸다 — 고치는 사이 택배사 목록·다른 기기가 넣은 값을 덮지 않게.
+    // 고칠 때 이 여섯 칸은 바꾼 것만 보낸다 — 고치는 사이 택배사 목록·다른 기기가 넣은 값을 덮지 않게.
     //   한 번 보내 본 칸(sent)은 처음 값으로 되돌려도 보낸다 — 답이 늦어 실패로 보였어도 서버에는 들어갔을 수 있다(2026-12-29 리뷰)
     const send = {};
     if (editing) {
@@ -739,6 +805,7 @@ async function save() {
         put('sender', d.sender !== editing.sender, d.sender);
         if (!editing.old) put('owb', d.owb !== editing.owb, d.owb);
         put('fee', (d.fee ?? null) !== editing.fee, d.fee ?? deleteField());
+        put('ono', (d.ono || '') !== editing.ono, d.ono || deleteField());
         for (const { k } of FLAGS) put(k, !!d[k] !== editing[k], d[k] ? true : deleteField());
     }
     renderSave();
@@ -747,7 +814,7 @@ async function save() {
             const s = await tx.get(ref);
             if (editing) {
                 if (!s.exists()) return { gone: true };
-                if (normWaybill(s.data().wb) !== d.wb) return { gone: true };
+                if (normAnyWb(s.data().wb) !== d.wb) return { gone: true };
                 if (Number(s.data().v) >= 2) return { merged: true };   // 그 사이 새로고침 안 한 기기(합친 화면)가 고쳤다 — 덮으면 불량 정보가 빠진다(규칙도 막음)
                 tx.update(ref, { box: d.box, items: d.items, nItems: d.nItems, qty: d.qty, at: serverTimestamp(), email: d.email, by: d.by, ...send });
                 return { ok: true };
@@ -823,6 +890,8 @@ function resetParcel({ keepResult = false } = {}) {
     $('ri-owb').value = '';
     $('ri-owb').readOnly = false;
     $('ri-sender').value = '';
+    $('ri-ono').value = '';
+    offer = offered = '';
     $('ri-edit-tag').hidden = true;
     $('ri-edit-tag').textContent = '수정 중';
     $('ri-search').value = '';
@@ -843,7 +912,7 @@ function startEdit(id) {
     if (saving) return;
     toForm();
     resetParcel();
-    cur.editing = { id: r.id, wb: r.wb, owb: r.orig, old: r.old, sender: r.sender, date: r.date, box: r.box, fee: r.fee, kd: r.kd, slip: r.slip, sent: new Set() };
+    cur.editing = { id: r.id, wb: r.wb, owb: r.orig, old: r.old, sender: r.sender, date: r.date, box: r.box, fee: r.fee, kd: r.kd, slip: r.slip, ono: r.ono, sent: new Set() };
     cur.wb = r.wb;
     cur.items = r.items.map(it => ({ ...it }));
     cur.fee = r.fee;
@@ -853,6 +922,7 @@ function startEdit(id) {
     $('ri-owb').value = fmtWaybill(r.orig);
     $('ri-owb').readOnly = r.old;   // 옛 건은 송장이 곧 원운송장번호다 — 못 바꾼다(규칙도 막음)
     $('ri-sender').value = r.sender;
+    $('ri-ono').value = r.ono;
     renderScanBtn();
     renderCarrierMsg();
     $('ri-edit-tag').textContent = `${r.box} 박스 건 수정 중`;
@@ -939,8 +1009,8 @@ function renderList() {
         <div class="ri-group-head">${esc(g.box)} 박스 <span class="t-2">${g.n}건 · ${g.qty}개</span></div>
         ${g.parcels.map(r => `<div class="ri-parcel">
             <div class="ri-parcel-main">
-                <div class="ri-parcel-wb">${r.ret ? `<span class="t-2">반품</span> ${esc(fmtWaybill(r.ret))} ` : ''}<span class="t-2">${esc(r.sender || '-')}</span></div>
-                <div class="ri-parcel-sub">${r.orig ? `원운송장 ${esc(fmtWaybill(r.orig))}` : '원운송장번호 없음'}</div>
+                <div class="ri-parcel-wb">${r.ret ? `<span class="t-2">${normOtherWb(r.ret) ? '타택배' : '반품'}</span> ${esc(fmtWaybill(r.ret))} ` : ''}<span class="t-2">${esc(r.sender || '-')}</span></div>
+                <div class="ri-parcel-sub">${r.orig ? `원운송장 ${esc(fmtWaybill(r.orig))}` : '원운송장번호 없음'}${r.ono ? ` · 주문번호 ${esc(r.ono)}` : ''}</div>
                 <div class="ri-parcel-items">${r.items.map(it => esc(itemText(it))).join(' · ')}</div>${r.fee === null && !flagText(r) ? '' : `
                 <div class="ri-parcel-sub"><b>${[...FLAGS.filter(f => r[f.k]).map(f => f.label), r.fee === null ? '' : `동봉 ${esc(feeText(r.fee))}`].filter(Boolean).join(' · ')}</b></div>`}
                 <div class="ri-parcel-sub">${esc(r.by || '-')}${r.createdMs ? ' · ' + hhmm(r.createdMs) : ''}${edit && !view && r.v >= 2 ? ' · 합친 화면에서 저장(고치려면 관리자가 지우고 새로)' : ''}</div>
@@ -967,7 +1037,8 @@ const loadQrLib = () => {
     });
     return qrLibP;
 };
-let seen = makeSeen(), twice = makeTwice();
+const makeSteady = () => makeTwice(TWICE_MS, OTHER_READS);
+let seen = makeSeen(), twice = makeTwice(), steady = makeSteady();
 /** 카메라 단추 — 켜져 있으면 끄기, 꺼져 있으면 지금 차례(운송장·상품) */
 function renderScanBtn() {
     const on = $('ri-scan').getAttribute('aria-pressed') === 'true';
@@ -994,17 +1065,19 @@ const scanCam = cameraSession({
     config: { fps: 10, qrbox: (w, h) => ({ width: Math.floor(w * 0.96), height: Math.max(100, Math.min(170, Math.floor(h * 0.5))) }) },
     allow: () => canEdit(),
     onText: (text) => {
-        const now = Date.now(), wb = !!normWaybill(text);
+        const now = Date.now(), wb = !!wbOf(text), other = !wb && !itemTurn() && !!normOtherWb(text);
         if (check) { if (seen.has(text, now)) seen(text, now, true); return; }   // 결과 확인 화면(저장하는 사이 포함) — 받지 않고, 놓쳤다는 안내도 하지 않는다
         if (now < dropped.till && String(text).trim() === dropped.text) return;
         if (saving) {   // 카메라로 읽은 글자는 칸에 남지 않는다 — 저장 뒤 '다시 찍어' 안내(SAVED_MISSED)
-            const id = normWaybill(text);
+            const id = wbOf(text);
             if (id ? id === cur.wb || id === curOrig() : seen.has(text, now)) { if (!id) seen(text, now, true); return; }   // 이 건 라벨·앞에서 찍은 상품을 계속 비추는 중
             missedWhileSaving = true; setFindMsg(SAVING_PICK);
             return;
         }
         if (asking) { if (seen.has(text, now)) seen(text, now, true); return; }   // 확인창이 떠 있는 동안 — 받지 않고, 비추던 것은 창을 닫아도 바로 또 넣지 않게
+        const still = steady(text, now);   // 읽을 때마다 센다 — 사이에 다른 바코드가 읽히면 처음부터
         if (wb && !seen.has(text, now) && !twice(text, now)) return;
+        if (other && !seen.has(text, now) && !still && !exactProduct(String(text).trim())) return;
         if (seen(text, now, true)) {   // 같은 바코드를 비추는 동안은 한 번만 — 뗐다가 2.5초 뒤 다시 비추면 한 개 더(2026-12-30 전에는 계속 비추면 2.5초마다 늘었다)
             if (!itemTurn()) return;
             if (!camTexts.has(String(text).trim())) {
@@ -1032,7 +1105,7 @@ const scanCam = cameraSession({
 });
 function startScan() {
     if (scanCam.wanted() || !editOk('dash.defectEdit')) return;
-    seen = makeSeen(); twice = makeTwice();
+    seen = makeSeen(); twice = makeTwice(); steady = makeSteady();
     setScanUi(true);
     scanCam.start();
 }
@@ -1224,10 +1297,10 @@ function renderCheck() {
     let body = '', acts = '';
     if (check === 'wb') {
         const m = $('ri-carrier-msg');
-        body = `${top('ok', '✓', '운송장을 찍었습니다')}<div class="ri-check-in">
-            <div class="ri-check-big">${esc(fmtWaybill(cur.wb))}</div><div class="ri-check-sub">반품 송장번호</div>
+        body = `${top('ok', '✓', isOther() ? '타택배 송장을 찍었습니다' : '운송장을 찍었습니다')}<div class="ri-check-in">
+            <div class="ri-check-big">${esc(fmtWaybill(cur.wb))}</div><div class="ri-check-sub">${isOther() ? 'CJ 송장(숫자 12자리)이 아닙니다. 라벨의 송장번호와 같은지 확인하고, 다르면 [다시 스캔]을 눌러 주세요.' + (PS.products.size ? '' : ' 상품 DB 를 아직 못 받아 상품 바코드인지 확인하지 못했습니다.') : '반품 송장번호'}</div>${orderBox()}
             <dl class="ri-check-dl"><dt>보내는분</dt><dd>${esc($('ri-sender').value.trim() || '모름')}</dd><dt>원운송장번호</dt><dd>${esc(fmtWaybill(curOrig()) || '모름')}</dd><dt>박스</dt><dd>${esc(curBox())}</dd></dl>
-            ${cur.items.length ? `<div class="ri-alert warn">담은 상품 ${itemsQty(cur.items)}개에 이 송장번호를 붙입니다. 같은 택배가 맞는지 확인해 주세요.</div>` : ''}
+            ${cur.items.length ? `<div class="ri-alert warn">담은 상품 ${itemsQty(cur.items)}개${curOno() ? '와 적어 둔 주문번호' : ''}에 이 송장번호를 붙입니다. 같은 택배가 맞는지 확인해 주세요.</div>` : ''}
             ${m.hidden ? '' : `<div class="${m.classList.contains('warn') ? 'ri-alert warn' : 'ri-small t-2'}">${esc(m.textContent)}</div>`}</div>`;
         acts = btn('ok', '확인<small>' + (cur.items.length ? '담은 상품 확인으로' : '상품 스캔으로') + key + '</small>', okCls) + btn('again', '다시 스캔');
     } else if (check === 'dup') {
@@ -1246,6 +1319,7 @@ function renderCheck() {
         body = `${it ? itemTop(it) : top('ok', '✓', '담은 상품')}<div class="ri-check-in">
             <ul class="ri-items">${itemRows(cur.items)}</ul>
             <div class="ri-small t-2">${esc(curBox())} 박스 · ${late ? '송장번호 아직 없음' : `반품 ${esc(fmtWaybill(cur.wb))} · ${esc($('ri-sender').value.trim() || '보내는분 모름')}`}</div>
+            ${orderBox()}
             ${bad.hidden ? '' : `<div class="${esc(bad.className)}" role="alert">${bad.innerHTML}</div>`}
             ${why ? `<div class="ri-alert warn">${esc(why)}</div>` : ''}</div>`;
         acts = flagBtn(FLAGS[0]) + btn('fee', feeLabel(), `ri-fee${cur.fee === null ? '' : ' on'}`, feeOff())
@@ -1263,6 +1337,7 @@ async function onCheckTap(e) {
     const act = b.dataset.go, kind = check;
     if (saving) return;
     if (act === 'fee') { await typeFee(); return; }
+    if (act === 'ono') { await typeOrder(); return; }
     const flag = FLAGS.find(f => f.k === act);
     if (flag) { toggleFlag(flag); return; }
     if (act === 'ok' && kind === 'item') { await save(); return; }   // 저장되면 resetParcel 이 이 화면을 닫고 운송장 차례가 된다. 실패하면 까닭이 여기 보인다
@@ -1308,12 +1383,28 @@ function wire() {
         const v = $('ri-wb').value, f = fmtWaybillTyping(v);
         if (f !== v) $('ri-wb').value = f;
         clearTimeout(typeTimer);
+        offer = '';
+        if (normOtherWb(f) && normOtherWb(f) !== cur.wb) typeTimer = setTimeout(() => commitField(), 1500);   // 타택배 — 다 친 것인지 알 수 없어 더 기다린다
         if (normWaybill(f) && normWaybill(f) !== cur.wb) typeTimer = setTimeout(() => commitField(), 700);   // 휴대폰은 저장 단추를 눌러도 칸을 벗어나지 않는다. 스캐너가 더 긴 바코드를 치는 중일 수 있어 잠깐 기다린다
         renderSave();
     });
     $('ri-wb').addEventListener('focus', () => { if (!cur.editing) try { $('ri-wb').select(); } catch (_) { /* 표시만 */ } });   // 번호가 든 칸에 스캐너로 찍으면 이어 붙지 않게
     $('ri-wb').addEventListener('change', () => commitField());
     $('ri-wb').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitField(true); } });
+    $('ri-wb-other').addEventListener('click', async () => {
+        const wb = offer;
+        if (!wb || saving || asking || cur.editing || normOtherWb($('ri-wb').value) !== wb) return;
+        await onWaybill(wb, 'field');
+    });
+    $('ri-ono').addEventListener('input', () => renderSave());
+    $('ri-ono').addEventListener('change', () => { const v = normOrderNo(curOno()); if (v) $('ri-ono').value = v; renderSave(); });
+    $('ri-ono').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        const t = scanCode(curOno());
+        if ((cur.wb && normAnyWb(t) === cur.wb) || carrierLookup(carIdx, t) || exactProduct(t) || UNKNOWN_CODE_RE.test(normCode(t) || '')) { $('ri-ono').value = ''; setScanMsg('주문번호 칸에 바코드가 찍혔습니다. 넣지 않았으니 상품 칸에 다시 찍어 주세요.', 'warn'); renderSave(); return; }
+        focusSearch();
+    });
     $('ri-owb').addEventListener('input', () => {
         const v = $('ri-owb').value, f = fmtWaybillTyping(v);
         if (f !== v) $('ri-owb').value = f;

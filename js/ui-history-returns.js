@@ -15,8 +15,8 @@ import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994
 import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc, updateDoc, serverTimestamp, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE, FIX, BOX_NONE } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
 import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange,
-    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol, wbCell } from './lib/return-defect-stats.js?v=aab6c1a6bf1c-c9639bc6';
-import { normWaybill } from './lib/return-intake.js?v=9d8be459094a-1420d050';
+    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol, wbCell } from './lib/return-defect-stats.js?v=4fc29f729338-c9639bc6';
+import { normWaybill } from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';

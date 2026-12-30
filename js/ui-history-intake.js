@@ -13,15 +13,15 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { kstDate, DATE_RE } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
-import { fromOfRange } from './lib/return-defect-stats.js?v=aab6c1a6bf1c-c9639bc6';
-import { parcelRowOf, wbPairText, feeTotals, EXPIRE_DAYS } from './lib/return-intake.js?v=9d8be459094a-1420d050';
+import { fromOfRange } from './lib/return-defect-stats.js?v=4fc29f729338-c9639bc6';
+import { parcelRowOf, wbPairText, feeTotals, EXPIRE_DAYS } from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
-import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, kdCount, KD_LABEL, slipCount, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
-    cutPartialDay, sheetsOf, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=9b626583a729-4e15ddeb';
+import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, hasOrder, isGraded, kdCount, KD_LABEL, slipCount, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
+    cutPartialDay, sheetsOf, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=40ac7b17a01e-e5bf5028';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
-import { deleteParcel } from './return-parcel-delete.js?v=a93011e2cc5c-14e420fa';
+import { deleteParcel } from './return-parcel-delete.js?v=602f4180dd9b-14e420fa';
 import { watchNas, paintNas, stopNas, sendNas } from './return-nas-save.js?v=7823c69ea252-8e2c90ff';
 import { groupByCode } from './lib/product-label.js?v=9401103adfca-f19613f7';
 
@@ -116,11 +116,12 @@ function headTh(c) {
                 title="${esc(c.label)} 필터" aria-label="${esc(c.label)} 필터">▼${fOn ? `<span class="ml-0.5 font-bold">${filterCount(filters[c.k])}</span>` : ''}</button>
         </span></th>`;
 }
-const cols = () => colsFor(!!(cache && cache.graded));   // 정상·불량을 같이 적은 건(12/21~22)이 없는 기간이면 결과·수선 열이 없다
-/** 결과·수선 열이 없는 기간 — 그 열에 걸린 필터·정렬을 푼다(안 보이는 필터로 목록이 비지 않게) */
+const cols = () => colsFor(!!(cache && cache.graded), !!(cache && cache.order));   // 정상·불량을 같이 적은 건(12/21~22)이 없는 기간이면 결과·수선 열이 없다
+/** 결과·수선(·주문번호) 열이 없는 기간 — 그 열에 걸린 필터·정렬을 푼다(안 보이는 필터로 목록이 비지 않게) */
 function setCols() {
     cache.graded = isGraded(cache.parcels);   // 그릴 때마다 — 지우고 나면 달라질 수 있다
-    const gone = cache.graded ? [] : GRADE_COLS;
+    cache.order = hasOrder(cache.parcels);
+    const gone = [...(cache.graded ? [] : GRADE_COLS), ...(cache.order ? [] : ['ono'])];
     if (gone.some(k => filters[k])) filters = Object.fromEntries(Object.entries(filters).filter(([k]) => !gone.includes(k)));
     if (sort && gone.includes(sort.k)) sort = null;
 }
@@ -132,7 +133,7 @@ function listHtml(list) {
     const pickTh = `<th class="px-3 py-2"><input type="checkbox" id="rih-pick-all" class="w-4 h-4 align-middle" aria-label="보이는 건 모두 고르기" ${off} ${shown.length && shown.every(x => picked.has(x.pid)) ? 'checked' : ''}></th>`;
     const body = shown.map(x => `<tr class="border-t border-gray-100${picked.has(x.pid) ? ' bg-blue-50' : ''}">
         ${td(`<input type="checkbox" class="rih-pick w-4 h-4 align-middle" data-rih-pid="${esc(x.pid)}" aria-label="이 건 고르기" ${off} ${picked.has(x.pid) ? 'checked' : ''}>`)}
-        ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'ret') || '-'), 'tabular-nums')}${td(esc(cellOf(x, 'orig') || '-'), 'tabular-nums')}${td(esc(x.sender))}
+        ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'ret') || '-'), 'tabular-nums')}${td(esc(cellOf(x, 'orig') || '-'), 'tabular-nums')}${cache.order ? td(esc(x.ono), 'tabular-nums') : ''}${td(esc(x.sender))}
         ${td(esc(x.name || '-'), 'max-w-[18rem] truncate')}${td(esc(cellOf(x, 'option')))}${td(esc(x.code))}${td(n(x.qty), 'text-right font-bold')}
         ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}${td(esc(cellOf(x, 'slip')))}${td(esc(cellOf(x, 'fee')), 'text-right')}${td(esc(cellOf(x, 'kd')), 'text-red-600 font-bold')}
     </tr>`).join('');
