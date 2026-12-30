@@ -18,8 +18,8 @@
 // ⚠️ role=dialog·data-act 금지(업무마감봇 선택자). 직원 이름·금액을 콘솔에 찍지 않는다.
 
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=7618672b03ee-ef63fd43';
-import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=7618672b03ee-81b2dbb2';
+import { renderHistoryDateListByMode, updateGranularityButtons } from './app-history-logic.js?v=d729f1f9dc4c-ef63fd43';
+import { setTreeVisible, showPanelLoadError, clearPanelLoadError } from './history-list-controller.js?v=d729f1f9dc4c-81b2dbb2';
 import { saveView } from './view-state.js?v=8331254f97b8-0da8b754';
 import { currentPerm, onPerm } from './feature-gate.js?v=4fdc7446f788-cda21766';
 import { can } from './lib/perm.js?v=7441e494479c-88f180a3';

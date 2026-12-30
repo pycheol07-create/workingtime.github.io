@@ -2,7 +2,7 @@
 // 입고 건(ReturnParcels — js/lib/return-intake.js parcelRowOf)을 기간으로 모아 상품 줄로 펴고, 세고, 엑셀 표를 만든다.
 //   결과(정상·불량 사유)·수선은 입고·불량을 한 화면에서 적은 건(v 2, 2026-12-21 오후 ~ 12-22)에만 있다. 그 밖의 건(v 1 — 불량은 [불량] 칸에 따로)은 '미기록' — 정상으로 세지 않는다.
 //     기간에 v 2 건이 없으면(isGraded) 결과·수선 열과 카드를 아예 내지 않는다(화면 colsFor · 엑셀 periodSheet).
-//   엑셀: 스캔 화면에 있던 하루치 엑셀(2026-12-16, 12-21 뺌)의 8열에서 송장번호를 두 열(반품 송장번호·원운송장번호, 2026-12-23)로 나누고 앞에 날짜, 뒤에 결과·수선 열(사진은 2026-12-23 부터 저장하지 않는다).
+//   엑셀: 스캔 화면에 있던 하루치 엑셀(2026-12-16, 12-21 뺌)의 8열에서 송장번호를 두 열(반품 송장번호·원운송장번호, 2026-12-23)로 나누고 앞에 날짜를 붙였다. 상품코드 뒤에 있을 때만 내는 열, 한 칸 띄고 합계(2026-12-30 — periodSheet).
 //     [박스별로 받기](2026-12-23): 날짜·박스마다 같은 표 하나씩(boxSheets) — 합계는 그 박스만. NAS 업로드 프로그램(앱\반품입고저장)도 boxSheets·bookOf 를 node 로 부른다(내용·파일 이름이 화면과 같게).
 //     합계 3칸(박스·건수·상품 수)은 날짜마다 그날 첫 줄에. 박스번호는 날마다 다시 쓰이므로 날짜를 섞어 묶지 않는다.
 // 기록한 사람(email·by)은 화면·엑셀에 내지 않는다.
@@ -117,37 +117,44 @@ export function cutPartialDay(dates, limit = PARCEL_LIMIT) {
 }
 
 // ───────── 엑셀 ─────────
-export const SHEET_HEAD = Object.freeze(['날짜', '박스번호', '구분', '반품 송장번호', '원운송장번호', '상품정보', '상품코드', '총 박스수량', '총 건수', '총 상품수']);
+// 열 차례(2026-12-30 사용자 요청): 날짜 … 상품코드 · [동봉금액 · 까대기불량 · 결과 · 수선 · 주문번호] · 빈 열 하나 · 합계 3칸. [] 은 적은 건이 있는 표에만
+export const SHEET_HEAD = Object.freeze(['날짜', '박스번호', '구분', '반품 송장번호', '원운송장번호', '상품정보', '상품코드']);
+export const SHEET_SUM_HEAD = Object.freeze(['', '총 박스수량', '총 건수', '총 상품수']);   // 앞의 빈칸 = 띄운 열
 export const SHEET_GRADE_HEAD = Object.freeze(['결과', '수선']);   // 정상·불량을 같이 적은 건이 있는 기간에만
-export const SHEET_FEE_HEAD = '동봉금액';   // 동봉을 적은 건이 있는 표에만 맨 뒤에(없는 박스는 NAS 에 이미 올린 파일과 같은 표) — 건의 첫 줄에만(열을 더하면 합계), 모르면 글자 '금액 모름'. 까대기불량(KD_LABEL)·주문번호(ORDER_LABEL, 모든 줄에)도 적은 건이 있는 표에만
-const WIDTHS = [11, 10, 12, 18, 18, 40, 14, 10, 8, 10], GRADE_WIDTHS = [22, 9];   // 열 폭(글자 수)
+export const SHEET_FEE_HEAD = '동봉금액';   // 건의 첫 줄에만(열을 더하면 합계), 모르면 글자 '금액 모름'. 까대기불량(KD_LABEL)도 첫 줄에만, 주문번호(ORDER_LABEL)는 모든 줄에
+const WIDTHS = [11, 10, 12, 18, 18, 40, 14], SUM_WIDTHS = [3, 11, 8, 10];   // 열 폭(글자 수)
 /**
  * 엑셀 표 → { aoa, widths(열 폭 — 글자 수), textCols(글자 칸 — 0부터) }. all = 열을 정할 때 볼 건들(시트를 나눠도 두 시트의 열이 같게)
  */
 export function periodSheet(rows, all = rows) {
     const days = byDay(rows);
-    const graded = isGraded(all), fee = hasFee(all), kd = kdCount(all) > 0, order = hasOrder(all);
-    const head = [...SHEET_HEAD, ...(graded ? SHEET_GRADE_HEAD : []), ...(fee ? [SHEET_FEE_HEAD] : []), ...(kd ? [KD_LABEL] : []), ...(order ? [ORDER_LABEL] : [])], widths = [...WIDTHS, ...(graded ? GRADE_WIDTHS : []), ...(fee ? [11] : []), ...(kd ? [11] : []), ...(order ? [22] : [])];
-    const aoa = [head];
+    // 있을 때만 내는 열 — { head, w, of(건, 상품 줄, 줄 번호) }
+    const opt = [
+        ...(hasFee(all) ? [{ head: SHEET_FEE_HEAD, w: 11, of: (r, it, i) => (i ? '' : r.fee || feeText(r.fee)) }] : []),
+        ...(kdCount(all) ? [{ head: KD_LABEL, w: 11, of: (r, it, i) => (!i && r.kd ? KD_MARK : '') }] : []),
+        ...(isGraded(all) ? [{ head: SHEET_GRADE_HEAD[0], w: 22, of: (r, it) => resultText(r, it) },
+            { head: SHEET_GRADE_HEAD[1], w: 9, of: (r, it) => (it && it.g === 'd' ? repairLabel(it.rp) : '') }] : []),
+        ...(hasOrder(all) ? [{ head: ORDER_LABEL, w: 22, text: true, of: (r) => str(r.ono) }] : []),
+    ];
+    const aoa = [[...SHEET_HEAD, ...opt.map(c => c.head), ...SHEET_SUM_HEAD]];
     for (const d of days) {
         const t = dayTotals(d.rows);
         let first = true;
         for (const g of d.groups) for (const r of g.parcels) {
             for (const [i, it] of (r.items.length ? r.items : [null]).entries()) {
                 aoa.push([r.date, r.box, r.sender, fmtWaybill(r.ret), fmtWaybill(r.orig), it ? itemText(it) : '', it ? it.c : '',
-                    first ? t.boxes : '', first ? t.parcels : '', first ? t.qty : '',
-                    ...(graded ? [resultText(r, it), it && it.g === 'd' ? repairLabel(it.rp) : ''] : []),
-                    ...(fee ? [i ? '' : r.fee || feeText(r.fee)] : []), ...(kd ? [!i && r.kd ? KD_MARK : ''] : []), ...(order ? [str(r.ono)] : [])]);
+                    ...opt.map(c => c.of(r, it, i)),
+                    '', first ? t.boxes : '', first ? t.parcels : '', first ? t.qty : '']);
                 first = false;
             }
         }
     }
-    return { aoa, widths, textCols: [3, 4, ...(order ? [head.length - 1] : [])] };
+    return { aoa, widths: [...WIDTHS, ...opt.map(c => c.w), ...SUM_WIDTHS], textCols: [3, 4, ...opt.flatMap((c, i) => (c.text ? [WIDTHS.length + i] : []))] };
 }
 export const SHEET_ONE = 'Sheet1', SHEET_SLIP = '반품서 동봉', SHEET_NOSLIP = '반품서 없음';
 /**
  * 엑셀 파일 하나의 시트들 → [{ name, ...periodSheet }] (2026-12-30 사용자 요청: 반품서가 든 건과 아닌 건을 나눈다).
- *   반품서를 표시한 건이 있으면 늘 두 시트(한쪽이 비면 머리글만), 합계 3칸은 그 시트의 건만. 하나도 없으면 전과 같은 한 시트 — NAS 에 이미 올린 파일의 해시가 그대로.
+ *   반품서를 표시한 건이 있으면 늘 두 시트(한쪽이 비면 머리글만), 합계 3칸은 그 시트의 건만. 하나도 없으면 한 시트.
  */
 export function sheetsOf(rows) {
     const all = list(rows);
