@@ -1,6 +1,6 @@
 // === js/item-name-ask.js — 이름을 못 찾은 상품의 상품명·옵션을 사람이 적는 창(교환반품 스캔 입고·불량)과 동봉 금액 창(입고) — 2026-12-29 사용자 요청 ===
 import { escapeHtml as esc } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { normWaybill, parseFee, FEE_MAX } from './lib/return-intake.js?v=ca6b7b2f637b-3fc07680';
+import { normWaybill, parseFee, FEE_MAX } from './lib/return-intake.js?v=9d8be459094a-1420d050';
 import { scanCode } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 
 const LEN = 100;

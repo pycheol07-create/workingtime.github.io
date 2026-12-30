@@ -30,22 +30,22 @@ import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { itemFromLoc, rememberItem } from './loc-item-name.js?v=91b4ec341c50-a6a98558';
-import { askItemName, askFee } from './item-name-ask.js?v=158651af8cd4-9425a192';
+import { askItemName, askFee } from './item-name-ask.js?v=f728a45bd560-9425a192';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, typedSender,
     parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
     groupByBox, dayTotals, itemText, wbPairText, feeText, ITEMS_MAX
-} from './lib/return-intake.js?v=ca6b7b2f637b-3fc07680';
-import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill } from './lib/waybill-scan.js?v=240217ede72a-5a3d2193';
+} from './lib/return-intake.js?v=9d8be459094a-1420d050';
+import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill } from './lib/waybill-scan.js?v=8d999adea9a9-5a3d2193';
 import { hangulBarcodeHint } from './lib/supplies-io.js?v=65b598bfbf30-bb085af2';
 import { scanCode, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { boxGate } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
-import { deleteParcel } from './return-parcel-delete.js?v=8252097fa4dd-14e420fa';
-import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=9ae3499fdf95-eb415d81';
-import { watchCarrier, sweepExpired } from './return-carrier-store.js?v=a38dfa6c2be2-a577d6ca';
+import { deleteParcel } from './return-parcel-delete.js?v=a93011e2cc5c-14e420fa';
+import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=64385d0c94c9-eb415d81';
+import { watchCarrier, sweepExpired } from './return-carrier-store.js?v=7237b2c7aae4-a577d6ca';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import {
     doc, getDoc, getDocs, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp, deleteField
@@ -99,16 +99,20 @@ let unwatch = null;
 // 지금 만드는(또는 고치는) 건 — 송장·이름은 이 변수와 입력칸에만(기기 저장 없음)
 //   wb = 정해진 반품 송장번호(칸에 치는 중인 글자는 commitField 가 정할 때까지 여기 없다) · owbSrc = 원운송장번호를 누가 넣었나(''|hand|list)
 //   senderSrc = 보내는분을 누가 넣었나(''|hand|list) · handWb = 사람이 이름을 고쳤을 때의 송장
-//   fee = 동봉된 교환반품비(null 없음 · 0 금액 모름 · 금액) · kd = 까대기불량 체크
+//   fee = 동봉된 교환반품비(null 없음 · 0 금액 모름 · 금액) · slip = 반품서 동봉 · kd = 까대기불량(FLAGS — 누르면 켜고 다시 누르면 끈다)
 //   dup = 이미 기록된 같은 송장 · pairDup = 이 건의 원운송장번호를 송장으로 적은 건(원운송장번호를 따로 모르는 건) · pairOk = 그래도 저장한다고 답함 · had = 마지막으로 정했던 송장(칸을 지워도 남음)
-const newParcel = () => ({ editing: null, items: [], fee: null, kd: false, wb: '', had: '', owbSrc: '', dup: null, pairDup: null, pairOk: false, senderSrc: '', handWb: '', skip: false, first: false, tried: [] });
+const newParcel = () => ({ editing: null, items: [], fee: null, slip: false, kd: false, wb: '', had: '', owbSrc: '', dup: null, pairDup: null, pairOk: false, senderSrc: '', handWb: '', skip: false, first: false, tried: [] });
 let cur = newParcel();
 /** 상품을 찍을 차례인가 — 운송장을 정했거나 [상품 먼저 찍기]로 미뤘다(skip). 운송장은 저장 전에 꼭 넣는다(2026-12-29 사용자 결정). first = 이 건은 상품부터 찍었다 — 운송장을 다시 찍어도 담은 상품을 지우지 않는다 */
 const itemTurn = () => !!cur.wb || cur.skip;
+/** 누르면 켜고 다시 누르면 끄는 체크 — k = 저장 칸, id = 전체 입력 화면의 단추(js/lib/return-intake.js PARCEL_OPT_KEYS) */
+const FLAGS = [{ k: 'slip', id: 'ri-form', label: '반품서 동봉' }, { k: 'kd', id: 'ri-kd', label: '까대기불량' }];
+/** 켜 둔 체크를 글로 */
+const flagText = (x) => FLAGS.filter(f => x[f.k]).map(f => f.label).join(', ');
 /** 이 건에 담은 것(글자) — 없으면 '' */
-const loadText = () => [cur.items.length ? `담은 상품 ${itemsQty(cur.items)}개` : '', cur.fee === null ? '' : `동봉(${feeText(cur.fee)})`, cur.kd ? '까대기불량' : ''].filter(Boolean).join(', ');
+const loadText = () => [cur.items.length ? `담은 상품 ${itemsQty(cur.items)}개` : '', flagText(cur), cur.fee === null ? '' : `동봉(${feeText(cur.fee)})`].filter(Boolean).join(', ');
 /** 상품 말고 이 건에 표시한 것이 있나 */
-const marked = () => cur.fee !== null || cur.kd;
+const marked = () => cur.fee !== null || FLAGS.some(f => cur[f.k]);
 /** 운송장만 버리고 담은 것은 둘까 — 상품부터 찍은 건만. tried(저장을 눌러 본 송장)면 두지 않는다: 답이 늦었을 뿐 저장됐을 수 있어, 남기면 같은 상품이 다음 송장에 또 붙는다 */
 const keepLoad = () => cur.first && !!loadText() && !cur.tried.includes(cur.wb);
 /** 담은 것을 지우게 되는 단추 — 상품부터 찍은 건이면 묻는다 */
@@ -240,7 +244,7 @@ async function onWaybill(wb, by) {
     const hit = carrierLookup(carIdx, wb), now = carrierLookup(carIdx, cur.wb);
     const fix = !now || now.by !== 'o' ? false : hit && hit.by === 'r' ? hit.orig === cur.wb : !hit && !now.many;   // 원운송장번호가 먼저 들어간 건
     const act = scanAction({ wb, cam, typed: by === 'field', saving, editing: !!cur.editing, listed: !!hit, product: exactProduct(wb), had: cur.had, fix, hand: cur.senderSrc === 'hand' || cur.owbSrc === 'hand' || marked(),
-        ret: cur.wb, orig: curOrig(), items: cur.items.length || (marked() ? 1 : 0), last: lastSaved });   // 동봉·까대기불량만 적은 건도 상품이 있는 건처럼 — 다음 건에 섞이거나 말없이 사라지지 않게
+        ret: cur.wb, orig: curOrig(), items: cur.items.length || (marked() ? 1 : 0), last: lastSaved });   // 동봉·체크만 적은 건도 상품이 있는 건처럼 — 다음 건에 섞이거나 말없이 사라지지 않게
     if (act === 'product') return act;
     if (by === 'field' && act !== 'take' && act !== 'ask') $('ri-wb').value = fmtWaybill(cur.wb);
     if (act === 'same') { if (!cam) focusSearch(); if (by === 'gun') setScanMsg('같은 운송장입니다. 이제 상품을 찍어 주세요.'); return act; }
@@ -253,7 +257,7 @@ async function onWaybill(wb, by) {
     else if (act === 'newFirst') no('다른 운송장입니다. 이 건이 아니면 ' + redo + ' 누른 뒤 찍어 주세요.', '다른 운송장');
     else if (act === 'ask') {
         const seq = parcelSeq, was = cur.wb;
-        const yes = await ask(`송장번호를 ${fmtWaybill(was || cur.had)} 에서 ${fmtWaybill(wb)} 로 바꿀까요? 넣은 상품 ${cur.items.length}줄과 직접 넣은 이름${cur.fee === null ? '' : `, 동봉(${feeText(cur.fee)})`}${cur.kd ? ', 까대기불량' : ''}은 그대로 둡니다. 다른 택배면 [취소]를 누르고 앞 건을 먼저 저장해 주세요.`,
+        const yes = await ask(`송장번호를 ${fmtWaybill(was || cur.had)} 에서 ${fmtWaybill(wb)} 로 바꿀까요? 넣은 상품 ${cur.items.length}줄과 직접 넣은 이름${cur.fee === null ? '' : `, 동봉(${feeText(cur.fee)})`}${flagText(cur) && `, ${flagText(cur)}`}은 그대로 둡니다. 다른 택배면 [취소]를 누르고 앞 건을 먼저 저장해 주세요.`,
             { title: '송장번호 바꾸기', okText: '번호만 바꾸기', enterOk: false });
         if (seq !== parcelSeq || cur.wb !== was || saving) return act;
         if (yes) take(wb, true);
@@ -631,11 +635,13 @@ function renderSave() {
     fee.innerHTML = feeLabel();
     fee.classList.toggle('on', cur.fee !== null);
     fee.disabled = feeOff();
-    const kd = $('ri-kd');
-    kd.textContent = kdLabel();
-    kd.classList.toggle('on', cur.kd);
-    kd.setAttribute('aria-pressed', cur.kd ? 'true' : 'false');
-    kd.disabled = feeOff();
+    for (const f of FLAGS) {
+        const b = $(f.id);
+        b.textContent = flagLabel(f);
+        b.classList.toggle('on', cur[f.k]);
+        b.setAttribute('aria-pressed', cur[f.k] ? 'true' : 'false');
+        b.disabled = feeOff();
+    }
     emitState();
     renderStep();
     renderCheck();
@@ -643,13 +649,14 @@ function renderSave() {
 // ───────── 동봉(교환반품비) — 건마다 하나(2026-12-29 사용자 요청) ─────────
 const feeLabel = () => (cur.fee === null ? '동봉(교환반품비) 추가' : `동봉 ${esc(feeText(cur.fee))} · 고치기`);
 const feeOff = () => saving || !!cur.dup || !canEdit();
-// 까대기불량 — 누르면 켜고 다시 누르면 끈다(건마다 하나, 2026-12-29 사용자 요청)
-const kdLabel = () => (cur.kd ? '✓ 까대기불량' : '까대기불량');
-function toggleKd() {
+// 까대기불량(2026-12-29)·반품서 동봉(12-30) — 누르면 켜고 다시 누르면 끈다(건마다 하나, 사용자 요청)
+const flagLabel = (f) => `${cur[f.k] ? '✓ ' : ''}${f.label}`;
+const flagBtn = (f) => `<button type="button" class="d-btn ${f.id}${cur[f.k] ? ' on' : ''}" data-go="${f.k}" aria-pressed="${cur[f.k]}"${feeOff() ? ' disabled' : ''}>${flagLabel(f)}</button>`;
+function toggleFlag(f) {
     if (feeOff() || asking) return;
-    cur.kd = !cur.kd;
+    cur[f.k] = !cur[f.k];
     renderSave();
-    $('ri-kd').blur();   // 단추에 커서가 남으면 스캐너의 Enter 가 다시 눌러 말없이 꺼진다(카메라가 켜져 있으면 focusSearch 가 옮기지 않는다)
+    $(f.id).blur();   // 단추에 커서가 남으면 스캐너의 Enter 가 다시 눌러 말없이 꺼진다(카메라가 켜져 있으면 focusSearch 가 옮기지 않는다)
     focusSearch();
 }
 async function typeFee() {
@@ -698,7 +705,7 @@ async function save() {
     }
     // 고칠 때는 그 건의 박스 그대로(작업 박스 칸은 지금 여는 박스 — 건드리지 않는다)
     const x = { date: editing ? editing.date : kstDate(), box: editing ? editing.box : curBox(), wb: cur.wb, owb: editing && editing.old ? '' : curOrig(),
-        sender: typedSender($('ri-sender').value), items: cur.items, fee: cur.fee, kd: cur.kd };
+        sender: typedSender($('ri-sender').value), items: cur.items, fee: cur.fee, kd: cur.kd, slip: cur.slip };
     const err = checkParcel(x);
     if (err) { showResult('bad', esc(err)); return; }
     let d;
@@ -706,10 +713,10 @@ async function save() {
     if (!editing && x.date !== watchDate) startWatch();   // 자정을 넘김 — 새 날짜로 구독
     const ref = doc(db, COL, editing ? editing.id : parcelIdOf(d.wb));
     const pairRef = !editing && d.owb && d.owb !== d.wb && !cur.pairOk ? doc(db, COL, parcelIdOf(d.owb)) : null;
-    const what = `${esc(d.box)} 박스 · ${esc(editing && editing.old ? fmtWaybill(d.wb) : wbPairText({ ret: d.wb, orig: d.owb }))} · ${d.nItems}줄 ${d.qty}개${cur.fee === null || (editing && cur.fee === editing.fee) ? '' : ` · 동봉 ${esc(feeText(cur.fee))}`}${cur.kd && !(editing && editing.kd) ? ' · 까대기불량' : ''}`;   // 안 바꾼 동봉은 쓰지 않는다 — 그 사이 다른 기기가 고친 금액과 다를 수 있다
+    const what = `${esc(d.box)} 박스 · ${esc(editing && editing.old ? fmtWaybill(d.wb) : wbPairText({ ret: d.wb, orig: d.owb }))} · ${d.nItems}줄 ${d.qty}개${cur.fee === null || (editing && cur.fee === editing.fee) ? '' : ` · 동봉 ${esc(feeText(cur.fee))}`}${FLAGS.filter(f => cur[f.k] && !(editing && editing[f.k])).map(f => ` · ${f.label}`).join('')}`;   // 안 바꾼 동봉은 쓰지 않는다 — 그 사이 다른 기기가 고친 금액과 다를 수 있다
     saving = true;
     if (!editing) cur.tried.push(d.wb);
-    // 고칠 때 이 네 칸은 바꾼 것만 보낸다 — 고치는 사이 택배사 목록·다른 기기가 넣은 값을 덮지 않게.
+    // 고칠 때 이 다섯 칸은 바꾼 것만 보낸다 — 고치는 사이 택배사 목록·다른 기기가 넣은 값을 덮지 않게.
     //   한 번 보내 본 칸(sent)은 처음 값으로 되돌려도 보낸다 — 답이 늦어 실패로 보였어도 서버에는 들어갔을 수 있다(2026-12-29 리뷰)
     const send = {};
     if (editing) {
@@ -717,7 +724,7 @@ async function save() {
         put('sender', d.sender !== editing.sender, d.sender);
         if (!editing.old) put('owb', d.owb !== editing.owb, d.owb);
         put('fee', (d.fee ?? null) !== editing.fee, d.fee ?? deleteField());
-        put('kd', !!d.kd !== editing.kd, d.kd ? true : deleteField());
+        for (const { k } of FLAGS) put(k, !!d[k] !== editing[k], d[k] ? true : deleteField());
     }
     renderSave();
     try {
@@ -819,11 +826,11 @@ function startEdit(id) {
     if (saving) return;
     toForm();
     resetParcel();
-    cur.editing = { id: r.id, wb: r.wb, owb: r.orig, old: r.old, sender: r.sender, date: r.date, box: r.box, fee: r.fee, kd: r.kd, sent: new Set() };
+    cur.editing = { id: r.id, wb: r.wb, owb: r.orig, old: r.old, sender: r.sender, date: r.date, box: r.box, fee: r.fee, kd: r.kd, slip: r.slip, sent: new Set() };
     cur.wb = r.wb;
     cur.items = r.items.map(it => ({ ...it }));
     cur.fee = r.fee;
-    cur.kd = r.kd;
+    for (const { k } of FLAGS) cur[k] = r[k];
     $('ri-wb').value = r.old ? '' : fmtWaybill(r.ret);
     $('ri-wb').readOnly = true;
     $('ri-owb').value = fmtWaybill(r.orig);
@@ -917,8 +924,8 @@ function renderList() {
             <div class="ri-parcel-main">
                 <div class="ri-parcel-wb">${r.ret ? `<span class="t-2">반품</span> ${esc(fmtWaybill(r.ret))} ` : ''}<span class="t-2">${esc(r.sender || '-')}</span></div>
                 <div class="ri-parcel-sub">${r.orig ? `원운송장 ${esc(fmtWaybill(r.orig))}` : '원운송장번호 없음'}</div>
-                <div class="ri-parcel-items">${r.items.map(it => esc(itemText(it))).join(' · ')}</div>${r.fee === null && !r.kd ? '' : `
-                <div class="ri-parcel-sub"><b>${[r.fee === null ? '' : `동봉 ${esc(feeText(r.fee))}`, r.kd ? '까대기불량' : ''].filter(Boolean).join(' · ')}</b></div>`}
+                <div class="ri-parcel-items">${r.items.map(it => esc(itemText(it))).join(' · ')}</div>${r.fee === null && !flagText(r) ? '' : `
+                <div class="ri-parcel-sub"><b>${[...FLAGS.filter(f => r[f.k]).map(f => f.label), r.fee === null ? '' : `동봉 ${esc(feeText(r.fee))}`].filter(Boolean).join(' · ')}</b></div>`}
                 <div class="ri-parcel-sub">${esc(r.by || '-')}${r.createdMs ? ' · ' + hhmm(r.createdMs) : ''}${edit && !view && r.v >= 2 ? ' · 합친 화면에서 저장(고치려면 관리자가 지우고 새로)' : ''}</div>
             </div>
             ${edit && editableRow(r) ? `<button type="button" class="d-btn d-btn-sm" data-edit="${esc(r.id)}">수정</button>` : ''}
@@ -1217,8 +1224,8 @@ function renderCheck() {
             <div class="ri-small t-2">${esc(curBox())} 박스 · ${late ? '송장번호 아직 없음' : `반품 ${esc(fmtWaybill(cur.wb))} · ${esc($('ri-sender').value.trim() || '보내는분 모름')}`}</div>
             ${bad.hidden ? '' : `<div class="${esc(bad.className)}" role="alert">${bad.innerHTML}</div>`}
             ${why ? `<div class="ri-alert warn">${esc(why)}</div>` : ''}</div>`;
-        acts = btn('fee', feeLabel(), `ri-fee${cur.fee === null ? '' : ' on'}`, feeOff())
-            + `<button type="button" class="d-btn ri-kd${cur.kd ? ' on' : ''}" data-go="kd" aria-pressed="${cur.kd}"${feeOff() ? ' disabled' : ''}>${kdLabel()}</button>`
+        acts = flagBtn(FLAGS[0]) + btn('fee', feeLabel(), `ri-fee${cur.fee === null ? '' : ' on'}`, feeOff())
+            + flagBtn(FLAGS[1])
             + (late ? btn('wb', `운송장 찍기<small>송장번호를 넣어야 저장됩니다${key}</small>`, okCls, saving) : btn('ok', saving ? '저장 중…' : `확인<small>저장하고 다음 운송장으로${key}</small>`, okCls, saving || $('ri-save').disabled)) + (it ? btn('undo', '다시 스캔', '', saving) : '') + btn('more', '상품 더 스캔', '', saving);
     }
     setHtml($('ri-check-body'), body);
@@ -1232,7 +1239,8 @@ async function onCheckTap(e) {
     const act = b.dataset.go, kind = check;
     if (saving) return;
     if (act === 'fee') { await typeFee(); return; }
-    if (act === 'kd') { toggleKd(); return; }
+    const flag = FLAGS.find(f => f.k === act);
+    if (flag) { toggleFlag(flag); return; }
     if (act === 'ok' && kind === 'item') { await save(); return; }   // 저장되면 resetParcel 이 이 화면을 닫고 운송장 차례가 된다. 실패하면 까닭이 여기 보인다
     if (act === 'wb') { wbTurn(); return; }
     if (act === 'ok' && cur.items.length) { openItems(); return; }   // 상품을 먼저 담은 건 — 이제 저장할 수 있다
@@ -1330,7 +1338,7 @@ function wire() {
     $('ri-step-items').addEventListener('click', openItems);
     $('ri-check').addEventListener('click', onCheckTap);
     $('ri-fee').addEventListener('click', typeFee);
-    $('ri-kd').addEventListener('click', toggleKd);
+    for (const f of FLAGS) $(f.id).addEventListener('click', () => toggleFlag(f));
     $('ri-gun').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); onGun(); } });
     $('ri-step-cam').addEventListener('click', () => { if (scanCam.wanted()) stopScan(); else startScan(); renderStep(); focusGun(); });
     document.addEventListener('keydown', onPcKey, true);

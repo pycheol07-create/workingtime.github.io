@@ -7,9 +7,9 @@
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { histCan, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
-import { fmtWaybill, kstDate } from './lib/return-intake.js?v=ca6b7b2f637b-3fc07680';
-import { MAX_FILE, KEEP_DAYS, DONE, readBook, union, missing } from './lib/return-carrier.js?v=9ae3499fdf95-eb415d81';
-import { readCarrier, saveCarrier, sweepExpired, receivedOf, fillParcels } from './return-carrier-store.js?v=a38dfa6c2be2-a577d6ca';
+import { fmtWaybill, kstDate } from './lib/return-intake.js?v=9d8be459094a-1420d050';
+import { MAX_FILE, KEEP_DAYS, DONE, readBook, union, missing } from './lib/return-carrier.js?v=64385d0c94c9-eb415d81';
+import { readCarrier, saveCarrier, sweepExpired, receivedOf, fillParcels } from './return-carrier-store.js?v=7237b2c7aae4-a577d6ca';
 
 const LIST_MAX = 500;
 const canView = () => histCan('data.intake');

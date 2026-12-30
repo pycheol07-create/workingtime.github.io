@@ -2,7 +2,7 @@
 // 반품 박스를 열 때 건(택배 한 개)마다 운송장 바코드(반품 송장번호)를 찍고, 든 상품을 바코드로 찍어 한 건으로 저장한다.
 //   wb = 반품 송장번호(문서 이름·중복 기준), owb = 원운송장번호(택배사 반품 목록에서 찾음). 2026-12-23 전에는 라벨 사진 글자를 읽어 원운송장번호를 wb 에 적었다.
 // 저장: ReturnParcels/{parcelIdOf(송장)} — 문서 이름에 송장번호를 넣지 않는다(16자리 hex). 한 건 = 송장 하나(같은 송장은 두 번 못 넣음).
-//   칸 13개(PARCEL_KEYS) + owb·photos·fee·kd(PARCEL_OPT_KEYS) — firestore.rules 'ReturnParcels' 의 rpShapeOk 와 같은 목록·모양(tests/return-intake.test.js · 규칙테스트.js).
+//   칸 13개(PARCEL_KEYS) + owb·photos·fee·kd·slip(PARCEL_OPT_KEYS) — firestore.rules 'ReturnParcels' 의 rpShapeOk 와 같은 목록·모양(tests/return-intake.test.js · 규칙테스트.js).
 //   보내는분은 가린 이름(maskName)만, 숫자는 넣지 않는다(전화번호가 섞이지 않게 — 규칙도 숫자를 막는다). 공급처·원가 칸은 없다.
 //   expireAt(90일 뒤)는 TTL 정책용 — 콘솔에서 TTL 을 켜야 실제로 지워진다.
 // 입고·불량을 합쳐 쓴 때(2026-12-21 오후 ~ 12-22, 앱 2026.12.21c~12.22)의 건은 v 2 — 줄마다 g 'n'(정상)|'d'(불량) + 불량 줄은 r 사유 id · rl 사유 이름 · m 메모 · rp 수선 · cl 분류.
@@ -26,8 +26,9 @@ export const SOURCES = Object.freeze(['scan', 'manual', 'ocr']);   // 줄을 어
 export const PARCEL_KEYS = Object.freeze(['v', 'date', 'box', 'wb', 'sender', 'items', 'nItems', 'qty', 'createdAt', 'at', 'email', 'by', 'expireAt']);
 // 있을 수도 없을 수도 있는 칸 — photos: 옛 건(2026-12-16 ~ 12-23)의 사진 이름(규칙이 새로 넣기·바꾸기를 막고 화면은 읽지 않는다)
 //   owb: 원운송장번호(12자리, 모르면 ''). 새 건은 모를 때도 '' 로 꼭 넣는다 — 이 칸이 없으면 wb 에 원운송장번호를 적던 옛 건이다(2026-12-23 전)
-export const PARCEL_OPT_KEYS = Object.freeze(['photos', 'owb', 'fee', 'kd']);
+export const PARCEL_OPT_KEYS = Object.freeze(['photos', 'owb', 'fee', 'kd', 'slip']);
 //   kd: 까대기불량으로 체크한 건(2026-12-29) — true 만 저장한다. 칸이 없음 = 아님(또는 이 기능 전의 건)
+//   slip: 반품서가 들어 있는 건(2026-12-30) — kd 와 같은 방식(true 만). 엑셀은 이 칸으로 시트를 나눈다(return-intake-stats.js sheetsOf)
 //   fee: 상자에 동봉된 교환반품비(원, 2026-12-29) — 칸이 없음 = 없거나 안 적음 · 0 = 동봉은 있는데 금액 모름 · 1~FEE_MAX = 금액. 화면·엑셀에는 0 을 내지 않는다(feeText)
 export const FEE_MAX = 1000000;
 export const ITEM_KEYS = Object.freeze(['c', 'n', 'o', 'q', 's']);
@@ -199,7 +200,7 @@ export function checkParcel(x) {
     return '';
 }
 /**
- * 저장할 칸(createdAt·at·expireAt 제외 — 화면이 serverTimestamp·Timestamp 를 넣는다). PARCEL_KEYS 중 10개 + owb(+ 동봉이 있으면 fee · 까대기불량이면 kd).
+ * 저장할 칸(createdAt·at·expireAt 제외 — 화면이 serverTimestamp·Timestamp 를 넣는다). PARCEL_KEYS 중 10개 + owb(+ 동봉이 있으면 fee · 까대기불량이면 kd · 반품서가 있으면 slip).
  * 검사(checkParcel)에 걸리면 Error 를 던진다 — 틀린 문서를 만들지 않게.
  */
 export function parcelDocOf(x, { by = '', email = '' } = {}) {
@@ -220,6 +221,7 @@ export function parcelDocOf(x, { by = '', email = '' } = {}) {
         by: oneLine(by).slice(0, BY_MAX),
         ...(x.fee != null ? { fee: x.fee } : {}),
         ...(x.kd === true ? { kd: true } : {}),
+        ...(x.slip === true ? { slip: true } : {}),
     };
 }
 /**
@@ -267,7 +269,7 @@ export function parcelRowOf(id, d) {
     const old = d.owb === undefined;
     return {
         id: str(id), v: Number(d.v) || 1, date: str(d.date), box: str(d.box), wb, old, ret: old ? '' : wb, orig: old ? wb : normWaybill(d.owb), sender: str(d.sender),   // v 2 = 입고·불량을 합쳐 쓴 때의 건(줄에 g)
-        items, nItems: items.length, qty: itemsQty(items), fee: feeOk(d.fee) ? d.fee : null, kd: d.kd === true,
+        items, nItems: items.length, qty: itemsQty(items), fee: feeOk(d.fee) ? d.fee : null, kd: d.kd === true, slip: d.slip === true,
         email: str(d.email), by: str(d.by),
         createdMs: tsMs(d.createdAt), atMs: tsMs(d.at),
     };

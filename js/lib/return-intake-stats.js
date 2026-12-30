@@ -7,7 +7,7 @@
 //     합계 3칸(박스·건수·상품 수)은 날짜마다 그날 첫 줄에. 박스번호는 날마다 다시 쓰이므로 날짜를 섞어 묶지 않는다.
 // 기록한 사람(email·by)은 화면·엑셀에 내지 않는다.
 import { detailText, optionCell, repairLabel } from './return-defect.js?v=5aabb4b09e8f-12214634';
-import { groupByBox, dayTotals, itemText, fmtWaybill, feeText, feeTotals } from './return-intake.js?v=ca6b7b2f637b-3fc07680';
+import { groupByBox, dayTotals, itemText, fmtWaybill, feeText, feeTotals } from './return-intake.js?v=9d8be459094a-1420d050';
 import { makeColTable, textCmp } from './col-table.js?v=9c0887492aed-b281858d';
 
 const str = (v) => (v == null ? '' : String(v));
@@ -36,7 +36,7 @@ export function lineRows(rows) {
     const out = [];
     for (const d of byDay(rows)) for (const g of d.groups) for (const r of g.parcels) {
         (r.items.length ? r.items : [null]).forEach(it => out.push({
-            pid: r.id, date: r.date, box: r.box, ret: r.ret, orig: r.orig, sender: r.sender, fee: r.fee ?? null, kd: r.kd === true,
+            pid: r.id, date: r.date, box: r.box, ret: r.ret, orig: r.orig, sender: r.sender, fee: r.fee ?? null, kd: r.kd === true, slip: r.slip === true,
             code: it ? it.c : '', name: it ? it.n : '', option: it ? it.o : '', qty: it ? it.q : 0,
             bad: !!it && it.g === 'd', result: resultText(r, it), repair: it && it.g === 'd' ? repairLabel(it.rp) : '',
         }));
@@ -61,19 +61,21 @@ export function totalsOf(rows) {
 export const isGraded = (rows) => { const t = totalsOf(rows); return t.ok + t.bad > 0; };
 
 // ───────── 목록 ─────────
-export const KD_LABEL = '까대기불량', KD_MARK = '불량';
+export const KD_LABEL = '까대기불량', KD_MARK = '불량', SLIP_LABEL = '반품서', SLIP_MARK = '동봉';
 export const LIST_COLS = Object.freeze([
     { k: 'date', label: '날짜' }, { k: 'box', label: '박스번호' }, { k: 'ret', label: '반품 송장번호' }, { k: 'orig', label: '원운송장번호' }, { k: 'sender', label: '보내는분' },
     { k: 'name', label: '상품명' }, { k: 'option', label: '옵션' }, { k: 'code', label: '상품코드' }, { k: 'qty', label: '수량', num: true },
-    { k: 'result', label: '결과' }, { k: 'repair', label: '수선' }, { k: 'fee', label: '동봉', num: true }, { k: 'kd', label: KD_LABEL },
+    { k: 'result', label: '결과' }, { k: 'repair', label: '수선' }, { k: 'slip', label: SLIP_LABEL }, { k: 'fee', label: '동봉', num: true }, { k: 'kd', label: KD_LABEL },
 ].map(Object.freeze));
 export const GRADE_COLS = Object.freeze(['result', 'repair']);
-/** 보일 열 — 정상·불량이 없는 기간이면 결과·수선을 뺀다. 동봉·까대기불량은 적은 건이 없어도 늘 보인다(2026-12-29 사용자 요청 — 여부를 이력에서 봐야 한다) */
+/** 보일 열 — 정상·불량이 없는 기간이면 결과·수선을 뺀다. 반품서·동봉·까대기불량은 적은 건이 없어도 늘 보인다(2026-12-29 사용자 요청 — 여부를 이력에서 봐야 한다) */
 export const colsFor = (graded) => LIST_COLS.filter(c => graded || !GRADE_COLS.includes(c.k));
 /** 이 기간에 동봉(교환반품비)을 적은 건이 있나 */
 export const hasFee = (rows) => feeTotals(rows).n > 0;
 /** 까대기불량으로 체크한 건수 */
 export const kdCount = (rows) => list(rows).filter(r => r.kd === true).length;
+/** 반품서가 들어 있는 건수 */
+export const slipCount = (rows) => list(rows).filter(r => r.slip === true).length;
 export function cellOf(x, k) {
     switch (k) {
         case 'ret': case 'orig': return fmtWaybill(x[k]);
@@ -81,6 +83,7 @@ export function cellOf(x, k) {
         case 'qty': return Number(x.qty) || 0;
         case 'fee': return feeText(x.fee);
         case 'kd': return x.kd ? KD_MARK : '';
+        case 'slip': return x.slip ? SLIP_MARK : '';
         default: return str(x[k]);
     }
 }
@@ -115,11 +118,11 @@ export const SHEET_GRADE_HEAD = Object.freeze(['결과', '수선']);   // 정상
 export const SHEET_FEE_HEAD = '동봉금액';   // 동봉을 적은 건이 있는 표에만 맨 뒤에(없는 박스는 NAS 에 이미 올린 파일과 같은 표) — 건의 첫 줄에만(열을 더하면 합계), 모르면 글자 '금액 모름'. 까대기불량(KD_LABEL)도 같은 방식
 const WIDTHS = [11, 10, 12, 18, 18, 40, 14, 10, 8, 10], GRADE_WIDTHS = [22, 9];   // 열 폭(글자 수)
 /**
- * 엑셀 표 → { aoa, widths(열 폭 — 글자 수), textCols(글자 칸 — 0부터) }.
+ * 엑셀 표 → { aoa, widths(열 폭 — 글자 수), textCols(글자 칸 — 0부터) }. all = 열을 정할 때 볼 건들(시트를 나눠도 두 시트의 열이 같게)
  */
-export function periodSheet(rows) {
+export function periodSheet(rows, all = rows) {
     const days = byDay(rows);
-    const graded = isGraded(rows), fee = hasFee(rows), kd = kdCount(rows) > 0;
+    const graded = isGraded(all), fee = hasFee(all), kd = kdCount(all) > 0;
     const head = [...SHEET_HEAD, ...(graded ? SHEET_GRADE_HEAD : []), ...(fee ? [SHEET_FEE_HEAD] : []), ...(kd ? [KD_LABEL] : [])], widths = [...WIDTHS, ...(graded ? GRADE_WIDTHS : []), ...(fee ? [11] : []), ...(kd ? [11] : [])];
     const aoa = [head];
     for (const d of days) {
@@ -137,19 +140,32 @@ export function periodSheet(rows) {
     }
     return { aoa, widths, textCols: [3, 4] };
 }
-/** 박스마다 표 하나 → [{ date, box, name(파일 이름), n(건수), sheet(periodSheet) }] — 날짜가 다르면 같은 박스번호도 따로 */
-export function boxSheets(rows) {
-    return byDay(rows).flatMap(d => d.groups.map(g => ({ date: d.date, box: g.box, name: boxFileName(d.date, g.box), n: g.parcels.length, sheet: periodSheet(g.parcels) })));
+export const SHEET_ONE = 'Sheet1', SHEET_SLIP = '반품서 동봉', SHEET_NOSLIP = '반품서 없음';
+/**
+ * 엑셀 파일 하나의 시트들 → [{ name, ...periodSheet }] (2026-12-30 사용자 요청: 반품서가 든 건과 아닌 건을 나눈다).
+ *   반품서를 표시한 건이 있으면 늘 두 시트(한쪽이 비면 머리글만), 합계 3칸은 그 시트의 건만. 하나도 없으면 전과 같은 한 시트 — NAS 에 이미 올린 파일의 해시가 그대로.
+ */
+export function sheetsOf(rows) {
+    const all = list(rows);
+    if (!slipCount(all)) return [{ name: SHEET_ONE, ...periodSheet(all) }];
+    return [[SHEET_SLIP, true], [SHEET_NOSLIP, false]].map(([name, on]) => ({ name, ...periodSheet(all.filter(r => (r.slip === true) === on), all) }));
 }
-/** 표 → 엑셀 통합문서(XLSX = SheetJS). 송장번호는 글자 칸 — 엑셀이 숫자·날짜로 바꾸지 않게 */
-export function bookOf(XLSX, sheet) {
-    const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(sheet.aoa.map(r => r.map(v => (v === '' ? null : v))));
-    ws['!cols'] = sheet.widths.map(w => ({ wch: w }));
-    for (const c of sheet.textCols) for (let r = 1; r < sheet.aoa.length; r++) {
-        const cell = ws[XLSX.utils.encode_cell({ r, c })];
-        if (cell) cell.z = '@';
+/** 박스마다 파일 하나 → [{ date, box, name(파일 이름), n(건수), sheets(sheetsOf) }] — 날짜가 다르면 같은 박스번호도 따로 */
+export function boxSheets(rows) {
+    return byDay(rows).flatMap(d => d.groups.map(g => ({ date: d.date, box: g.box, name: boxFileName(d.date, g.box), n: g.parcels.length, sheets: sheetsOf(g.parcels) })));
+}
+/** 시트들(sheetsOf) → 엑셀 통합문서(XLSX = SheetJS). 송장번호는 글자 칸 — 엑셀이 숫자·날짜로 바꾸지 않게 */
+export function bookOf(XLSX, sheets) {
+    const wb = XLSX.utils.book_new();
+    for (const sheet of sheets) {
+        const ws = XLSX.utils.aoa_to_sheet(sheet.aoa.map(r => r.map(v => (v === '' ? null : v))));
+        ws['!cols'] = sheet.widths.map(w => ({ wch: w }));
+        for (const c of sheet.textCols) for (let r = 1; r < sheet.aoa.length; r++) {
+            const cell = ws[XLSX.utils.encode_cell({ r, c })];
+            if (cell) cell.z = '@';
+        }
+        XLSX.utils.book_append_sheet(wb, ws, sheet.name);
     }
-    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
     return wb;
 }
 export const boxFileName = (date, box) => `교환반품입고_${str(date)}_${str(box)}.xlsx`;   // 박스번호는 영문·숫자·줄표뿐(BOX_RE) — 파일 이름에 못 쓰는 글자가 없다

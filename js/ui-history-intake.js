@@ -3,7 +3,7 @@
 //   읽기: where date 범위 + orderBy date(단일 칸 — 복합 색인 없음), 최대 PARCEL_LIMIT 건(넘치면 덜 읽힌 날은 통째로 뺌). 같은 기간은 [새로고침] 전까지 다시 읽지 않는다.
 //     끝일이 오늘이면 엑셀은 누를 때 다시 읽는다(화면을 연 뒤 저장한 건이 빠지지 않게). 서버 답이 없으면(이 기기 사본) 실패로 본다 — '기록 없음'으로 오해하지 않게.
 //   화면: 요약 카드 · 상품 줄 목록(최대 500줄, 머리글 정렬·필터·찾기). 기록한 사람은 내지 않는다. 사진은 2026-12-23 부터 저장하지 않는다.
-//   엑셀: SheetJS(history.html 이 불러 둔 것), 표는 js/lib/return-intake-stats.js periodSheet. 콘솔에는 오류 코드만.
+//   엑셀: SheetJS(history.html 이 불러 둔 것), 표는 js/lib/return-intake-stats.js sheetsOf(반품서가 든 건과 아닌 건을 두 시트로). 콘솔에는 오류 코드만.
 //     [박스별로 받기](2026-12-23): 날짜·박스마다 엑셀 하나씩을 zip 하나로(JSZip 은 누를 때 불러온다).
 //     [NAS 업로드](2026-12-29): 고른 기간의 박스별 엑셀을 사무실 PC 가 NAS 에 올린다(js/return-nas-save.js — 누를 때만. 전에는 업무 마감 뒤 자동).
 //     [바코드 출력](2026-12-23): 고른 건의 상품을 이지어드민 라벨 양식대로 인쇄(js/product-label-print.js, 누를 때 불러온다).
@@ -13,15 +13,15 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { kstDate, DATE_RE } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
-import { fromOfRange } from './lib/return-defect-stats.js?v=b20ace5771aa-c9639bc6';
-import { parcelRowOf, wbPairText, feeTotals, EXPIRE_DAYS } from './lib/return-intake.js?v=ca6b7b2f637b-3fc07680';
+import { fromOfRange } from './lib/return-defect-stats.js?v=aab6c1a6bf1c-c9639bc6';
+import { parcelRowOf, wbPairText, feeTotals, EXPIRE_DAYS } from './lib/return-intake.js?v=9d8be459094a-1420d050';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
-import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, kdCount, KD_LABEL, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
-    cutPartialDay, periodSheet, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=a03246f3d68c-bf31538f';
+import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, isGraded, kdCount, KD_LABEL, slipCount, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
+    cutPartialDay, sheetsOf, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=9b626583a729-4e15ddeb';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
 import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=94e85e337437-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
-import { deleteParcel } from './return-parcel-delete.js?v=8252097fa4dd-14e420fa';
+import { deleteParcel } from './return-parcel-delete.js?v=a93011e2cc5c-14e420fa';
 import { watchNas, paintNas, stopNas, sendNas } from './return-nas-save.js?v=7823c69ea252-8e2c90ff';
 import { groupByCode } from './lib/product-label.js?v=9401103adfca-f19613f7';
 
@@ -134,7 +134,7 @@ function listHtml(list) {
         ${td(`<input type="checkbox" class="rih-pick w-4 h-4 align-middle" data-rih-pid="${esc(x.pid)}" aria-label="이 건 고르기" ${off} ${picked.has(x.pid) ? 'checked' : ''}>`)}
         ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'ret') || '-'), 'tabular-nums')}${td(esc(cellOf(x, 'orig') || '-'), 'tabular-nums')}${td(esc(x.sender))}
         ${td(esc(x.name || '-'), 'max-w-[18rem] truncate')}${td(esc(cellOf(x, 'option')))}${td(esc(x.code))}${td(n(x.qty), 'text-right font-bold')}
-        ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}${td(esc(cellOf(x, 'fee')), 'text-right')}${td(esc(cellOf(x, 'kd')), 'text-red-600 font-bold')}
+        ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}${td(esc(cellOf(x, 'slip')))}${td(esc(cellOf(x, 'fee')), 'text-right')}${td(esc(cellOf(x, 'kd')), 'text-red-600 font-bold')}
     </tr>`).join('');
     const empty = narrowed() ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 입고 기록이 없습니다.';
     return `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full">
@@ -166,11 +166,12 @@ function toolbar(p) {
     <div id="rih-nas-msg" class="text-xs text-gray-500" role="status"></div>`;
 }
 function cardsHtml(t) {
-    const f = feeTotals(cache.parcels), kd = kdCount(cache.parcels);
+    const f = feeTotals(cache.parcels), kd = kdCount(cache.parcels), slip = slipCount(cache.parcels);
     return card('입고 건수', `${n(t.parcels)}건`) + card('상품 수량', `${n(t.qty)}개`)
         + (cache.graded ? card('정상', `${n(t.ok)}개`, 'text-green-700') + card('불량', `${n(t.bad)}개`, 'text-red-600')
             + (t.none ? card(RESULT_NONE, `${n(t.none)}개`, 'text-gray-500', '불량을 따로 적은 기록') : '') : '')
         + card('박스', `${n(t.boxes)}개`, 'text-gray-800', '날짜마다 따로 셈') + card('기록한 날', `${n(t.days)}일`)
+        + (slip ? card('반품서 동봉', `${n(slip)}건`) : '')
         + (f.n ? card('동봉(교환반품비)', `${n(f.n)}건`, 'text-gray-800', `합계 ${n(f.sum)}원${f.unknown ? ` · 금액 모름 ${n(f.unknown)}건` : ''}`) : '')
         + (kd ? card(KD_LABEL, `${n(kd)}건`, 'text-red-600') : '');
 }
@@ -290,15 +291,15 @@ async function exportXlsx(container, byBox = false) {
         if (byBox) {
             const Zip = await withTimeout(loadZip(), READ_MS, '압축 도구 불러오기');
             const zip = new Zip(), files = boxSheets(data.parcels);
-            for (const f of files) zip.file(f.name, XLSX.write(bookOf(XLSX, f.sheet), { type: 'array', bookType: 'xlsx' }));
+            for (const f of files) zip.file(f.name, XLSX.write(bookOf(XLSX, f.sheets), { type: 'array', bookType: 'xlsx' }));
             const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
             if (!alive()) return;   // 그 사이 계정이 바뀜
             saveBlob(blob, boxZipName(data.from, data.to, data.partial));
             got = `박스 파일 ${n(files.length)}개`;
         } else {
-            const sheet = periodSheet(data.parcels);
-            XLSX.writeFile(bookOf(XLSX, sheet), periodFileName(data.from, data.to, data.partial));
-            got = `${n(sheet.aoa.length - 1)}줄`;
+            const sheets = sheetsOf(data.parcels);
+            XLSX.writeFile(bookOf(XLSX, sheets), periodFileName(data.from, data.to, data.partial));
+            got = `${n(sheets.reduce((a, s) => a + s.aoa.length - 1, 0))}줄`;
         }
         say(`${narrowed() ? '필터·찾기와 상관없이 기간 전체 ' : ''}${n(data.parcels.length)}건 · ${got} 받았습니다.`
             + (data.partial ? ` 기록이 많아 앞 ${n(PARCEL_LIMIT)}건만 들어 있습니다(합계도 일부).` : ''));
