@@ -13,14 +13,14 @@
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(규칙도 같은 기능). 사유 목록 저장·줄 지우기는 관리자.
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
+import { memberNameFor } from './app-shell-data.js?v=fc4259913f0f-220faae5';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { itemFromLoc, rememberItem } from './loc-item-name.js?v=91b4ec341c50-a6a98558';
-import { askItemName } from './item-name-ask.js?v=7fae86450d38-8b4fec17';
+import { askItemName } from './item-name-ask.js?v=290a5804747c-8b4fec17';
 import { scanMark, beep } from './scan-mark.js?v=56ab22214856-378bc077';
-import { makeSeen } from './lib/waybill-scan.js?v=844bc4ff60a9-35a6c37d';
+import { makeSeen } from './lib/waybill-scan.js?v=fda0aabdffdc-35a6c37d';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
@@ -34,7 +34,7 @@ import {
     doc, getDoc, getDocs, setDoc, collection, query, where, onSnapshot, increment, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=4fdc7446f788-cda21766';
+import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=c661165a0dfb-cda21766';
 
 const { db, auth } = initializeFirebase();
 const COL = 'ReturnDefects';

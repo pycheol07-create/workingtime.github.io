@@ -6,10 +6,10 @@
 // ⚠️ 대화상자 역할 속성·act 데이터 속성 금지(업무마감봇·업무예상알림 선택자 — tests/history-sections.test.js 가 본다).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
-import { histCan, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
-import { fmtWaybill, kstDate } from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
-import { MAX_FILE, KEEP_DAYS, DONE, readBook, union, missing } from './lib/return-carrier.js?v=8df369e01af8-eb415d81';
-import { readCarrier, saveCarrier, sweepExpired, receivedOf, fillParcels } from './return-carrier-store.js?v=99428d2fa1f7-a577d6ca';
+import { histCan, histEditOk } from './history-perm.js?v=e195fd1729f1-de6b3da0';
+import { fmtWaybill, kstDate } from './lib/return-intake.js?v=64bec2ec4560-8f0b5baf';
+import { MAX_FILE, KEEP_DAYS, DONE, readBook, union, missing } from './lib/return-carrier.js?v=f53eb27dd3d7-eb415d81';
+import { readCarrier, saveCarrier, sweepExpired, receivedOf, fillParcels } from './return-carrier-store.js?v=8ae5adfdedbd-a577d6ca';
 
 const LIST_MAX = 500;
 const canView = () => histCan('data.intake');

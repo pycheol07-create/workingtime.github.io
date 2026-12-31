@@ -194,6 +194,8 @@ export function feeTotals(rows) {
     for (const r of (Array.isArray(rows) ? rows : [])) if (r && feeOk(r.fee)) { t.n++; t.sum += r.fee; if (!r.fee) t.unknown++; }
     return t;
 }
+/** 상품 줄 비교용 글자 — 고치는 사이 다른 곳에서 상품을 바꿨는지(스캔 화면·데이터 관리 수정 창) */
+export const itemsKey = (items) => JSON.stringify(items.map(x => [x.c, x.n, x.o, x.q, x.s]));
 /** 줄 수량 합 */
 export const itemsQty = (items) => (Array.isArray(items) ? items : []).reduce((s, it) => s + (Number(it && it.q) || 0), 0);
 

@@ -1,6 +1,7 @@
 // === js/ui-history-returns.js ===
 // 데이터 관리 '교환반품 이력'(2026-12-11) — 교환반품 불량 기록(return-defect.html)이 쌓은 ReturnDefects 를 기간으로 모아 본다.
 //   지우기(2026-12-11 사용자 요청): 관리자만(규칙 ReturnDefects delete = isAdmin) — 상세 목록에서 골라 [선택 삭제]. 되돌릴 수 없음(확인 창).
+//   고치기(2026-12-31): 줄의 [수정] — 교환반품 편집 권한(js/return-edit.js). 입고 건과 이어진 줄(p, 12/21~22)은 못 고친다.
 //   읽기: where date 범위 + orderBy date(단일 칸 — 복합 색인 없음), 최대 PERIOD_LIMIT 줄. 같은 기간은 [새로고침] 전까지 다시 읽지 않는다
 //         (묶기·검색·엑셀은 받아 둔 줄로). 계산은 js/lib/return-defect-stats.js, 줄 모양은 js/lib/return-defect.js rowOf.
 //   화면: 요약 카드 · 묶기(일자·상품·사유·박스·분류·수선) 표 · 상세 목록(최대 500줄). 기록한 사람(email·by)은 내지 않는다.
@@ -15,20 +16,17 @@ import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994
 import { collection, getDocs, query, where, orderBy, limit as fsLimit, writeBatch, doc, updateDoc, serverTimestamp, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { rowOf, kstDate, clsLabel, detailText, optionCell, repairLabel, DATE_RE, FIX, BOX_NONE } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
 import { RANGES, DEFAULT_RANGE, BYS, PERIOD_LIMIT, periodRows, totalsOf, groupRows, matchSearch, periodAoa, groupAoa, periodFileName, fromOfRange,
-    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol, wbCell } from './lib/return-defect-stats.js?v=4fc29f729338-c9639bc6';
-import { normWaybill } from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
+    LIST_COLS, pickValues, tableRows, nextSort, sortGroups, fixLabel, filterOnCol, wbCell } from './lib/return-defect-stats.js?v=6e05a6fe6179-c9639bc6';
+import { normWaybill } from './lib/return-intake.js?v=64bec2ec4560-8f0b5baf';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
+import { histCan, histIsAdmin, histEditOk } from './history-perm.js?v=e195fd1729f1-de6b3da0';
 import { supplierLookup, isTouchDevice } from './return-defect-sup.js?v=3978aabce892-6f0d3e5f';
-import { S as PS, loadCatalog } from './products-store.js?v=242b0d96a46a-cc078cfc';
+import { ensureCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
+import { lockedDefect } from './lib/return-edit.js?v=7ce6ac7de14c-7394531c';
 
 const LIST_MAX = 500;
-let catalogP = null;   // 상품 DB 는 이 화면에서 한 번만 받는다(엑셀 거래처용)
-const ensureCatalogOnce = () => {
-    if (!PS.db) PS.db = State.db;
-    if (!catalogP) catalogP = loadCatalog().catch(e => { catalogP = null; throw e; });
-    return catalogP;
-};
+const ensureCatalogOnce = () => ensureCatalog(State.db);   // 상품 DB 는 고치기 창과 같이 한 번만 받는다(엑셀 거래처용)
+let editor = null;     // 고치기 창 모듈(처음 누를 때 불러온다)
 const canView = () => histCan('data.returns');
 
 let range = DEFAULT_RANGE;     // 날짜 수 또는 0(직접 입력)
@@ -161,13 +159,14 @@ function fixCell(r) {
 }
 function listHtml(rows) {
     const list = tableRows(rows, { filters, sort: lsort }).filter(r => matchSearch(r, search));
-    const adm = histIsAdmin();
+    const adm = histIsAdmin(), edit = histCan('dash.defectEdit');
     const shown = list.slice(0, LIST_MAX);
     const allOn = adm && shown.length > 0 && shown.every(r => picked.has(r.id));
     const head = LIST_COLS.map(c => sortTh(c.label, c.k, lsort, 'data-rdh-sort', c.k === 'qty' ? 'text-right' : 'text-left', c.k));
+    if (edit) head.unshift(th('수정', 'text-left'));
     if (adm) head.unshift(th(`<input type="checkbox" id="rdh-pick-all" class="w-4 h-4 align-middle" aria-label="보이는 기록 모두 고르기" ${allOn ? 'checked' : ''}>`));
     const body = shown.map(r => `<tr class="border-t border-gray-100${adm && picked.has(r.id) ? ' bg-red-50' : ''}">
-        ${adm ? td(`<input type="checkbox" class="rdh-pick w-4 h-4 align-middle" data-rdh-id="${esc(r.id)}" aria-label="이 기록 고르기" ${picked.has(r.id) ? 'checked' : ''}>`) : ''}
+        ${adm ? td(`<input type="checkbox" class="rdh-pick w-4 h-4 align-middle" data-rdh-id="${esc(r.id)}" aria-label="이 기록 고르기" ${picked.has(r.id) ? 'checked' : ''}>`) : ''}${edit ? td(`<button type="button" data-rdh-edit="${esc(r.id)}" class="text-xs bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-2 rounded min-h-[32px] disabled:opacity-40" ${lockedDefect(r) ? 'disabled title="12월 21~22일에 입고와 같이 적은 기록이라 여기서 고칠 수 없습니다"' : deleting || fixBusy.has(r.id) ? 'disabled' : ''}>수정</button>`) : ''}
         ${td(esc(r.date))}${td(esc(clsLabel(r.cls)))}${td(esc(r.name || '-'), 'max-w-[18rem] truncate')}${td(esc(optionCell(r.option)))}
         ${td(esc(r.code))}${td(n(r.qty), 'text-right font-bold')}${td(esc(r.box || BOX_NONE))}${td(esc(detailText(r)))}
         ${td(esc(repairLabel(r.repair)), r.repair === 'no' ? 'text-red-600 font-bold' : '')}
@@ -354,9 +353,40 @@ async function setFix(id, val, container) {
     }
 }
 
+/** 한 줄 고치기 — 저장하면 받아 둔 기록에서 그 줄만 바꿔 다시 그린다 */
+async function editRow(id) {
+    if (deleting || !cache || fixBusy.has(id) || !histEditOk('dash.defectEdit')) return;
+    const row = cache.rows.find(r => r.id === id), user = State.auth && State.auth.currentUser;
+    if (!row || lockedDefect(row) || !user) return;
+    const alive = () => State.auth.currentUser === user && !!wired.getClientRects().length;
+    let done = null;
+    try {
+        editor = editor || await import('./return-edit.js?v=e7f4d26ae11f-9d78cae8');
+        if (!alive()) return;
+        done = await editor.openDefectEdit({ db: State.db, row, alive, who: { email: String(user.email || '').toLowerCase(), by: String((State.appState && State.appState.currentUser) || '').slice(0, 40) } });
+    } catch (e) {
+        console.error('[교환반품 이력] 수정 창 실패:', e && (e.code || e.message));
+        showToast('수정 창을 열지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.', true);
+    }
+    if (!done || State.auth.currentUser !== user) return;
+    if (done.fail) { showToast(done.fail, true); return; }   // 저장하는 사이 다른 화면으로 간 경우
+    if (done.same) { showToast('바뀐 내용이 없습니다.'); return; }
+    if (cache) {
+        const [f, t] = cache.key.split('|'), r = done.row;
+        cache.rows = cache.rows.filter(x => x.id !== done.oldId && x.id !== r.id).concat(r.date >= f && r.date <= t ? [r] : []);
+        if (r.id !== done.oldId) picked.delete(done.oldId);
+        if (!loading) { rerenderList(); rerenderSums(); }
+    }
+    if (loading) renderReturnsHistory(wired, { force: true });   // 창이 떠 있는 사이 시작된 읽기는 고치기 전 값일 수 있다
+    showToast('기록을 고쳤습니다.');
+}
+
 function wire(container) {
     if (wired === container) return;
     wired = container;
+    const shut = () => { if (editor) editor.closeEdit(); };
+    window.addEventListener('hashchange', shut);   // 다른 화면으로 옮김(뒤로 가기)·계정이 바뀜 — 수정 창을 닫는다
+    try { State.auth.onAuthStateChanged(shut); } catch (_) { /* 로그인 전이면 화면도 없다 */ }
     window.addEventListener('return-parcels-deleted', () => { cache = null; });   // 입고 이력에서 건을 지움(불량 줄도 같이 없어짐) — 다음에 열 때 다시 읽는다
     container.addEventListener('change', (e) => {
         const t = e.target;
@@ -384,6 +414,8 @@ function wire(container) {
     });
     container.addEventListener('click', (e) => {
         const t = e.target;
+        const ed = t.closest('[data-rdh-edit]');
+        if (ed) { editRow(ed.dataset.rdhEdit); return; }
         const ls = t.closest('[data-rdh-sort]'), gs = t.closest('[data-rdh-gsort]');
         if (ls) { lsort = nextSort(lsort, ls.dataset.rdhSort); closeFloatingFilter(); rerenderList(); return; }
         const fb = t.closest('[data-rdh-filter]');

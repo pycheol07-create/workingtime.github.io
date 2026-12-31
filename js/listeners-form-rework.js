@@ -5,7 +5,7 @@ import {
     onReworkCauseChange, onReworkRespChange, updateReworkSum, runReworkFind, onReworkPickClick, startReworkScan, stopScan,
     onReworkPackChange, onReworkSupInput, addReworkPhotos, removeReworkPhoto, saveRework, deleteRework, toggleReworkLog, reloadReworkSelected,
     openReworkSettings, closeReworkSettings, setReworkSettingsTab, addReworkSettingsRow, saveReworkSettings
-} from './rework-logic.js?v=4babaddb0b6a-5f042b6a';
+} from './rework-logic.js?v=2f54f6616ebd-5f042b6a';
 
 const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
 

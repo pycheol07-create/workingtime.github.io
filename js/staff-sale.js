@@ -12,9 +12,9 @@ import {
     onSnapshot, doc, getDoc, getDocFromServer, getDocsFromServer, collection, query, where, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, onPerm } from './feature-gate.js?v=4fdc7446f788-cda21766';
+import { canFeature, currentPerm, onPerm } from './feature-gate.js?v=c661165a0dfb-cda21766';
 import { setShellContext, onBeforeLeave, leaveAlreadyConfirmed } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
+import { memberNameFor } from './app-shell-data.js?v=fc4259913f0f-220faae5';
 import { showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS, loadLoc, locOf, tsMs, fmtDateTime } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
@@ -27,9 +27,9 @@ import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { CHECK_DOC, parseCheck, judge, isStale, spotOf } from './lib/sale-check.js?v=ba3a526830aa-e8ba0718';
 import { itemFromSpots, locSpots } from './loc-item-name.js?v=91b4ec341c50-a6a98558';
-import { kstDate } from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
+import { kstDate } from './lib/return-intake.js?v=64bec2ec4560-8f0b5baf';
 import { cameraSession, LOST_TEXT as CAM_LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
-import { makeSeen } from './lib/waybill-scan.js?v=844bc4ff60a9-35a6c37d';
+import { makeSeen } from './lib/waybill-scan.js?v=fda0aabdffdc-35a6c37d';
 import {
     COL, FEATURE, VIEW_FEATURE, QTY_MAX, UNIT_MAX, LINES_MAX, clean, splitCode, codeInNumber, isBad, won, isDate, unitOf, numIn, addLine, fillUnits, lineAmount, totals, checkSale, bodyOf, sameBody,
     kindOf, sameLine, pastBuy, autoUnit, rowOf, peopleOf, findPeople, recentBuyers, otherDepts, deptChoices

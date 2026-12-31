@@ -5,7 +5,7 @@
 //   하루 한 문서(그날 또 올리면 합침, mergeDay). 10일(KEEP_DAYS)은 건마다 '마지막으로 파일에 있던 날'부터 — 같은 건은 최신 날짜가 이긴다(union).
 //   모양·한도는 firestore.rules 'ReturnCarrierList' 의 rcShapeOk 와 같은 글자다(tests/return-carrier.test.js 가 맞춰 본다) — 한쪽만 바꾸면 올리기가 거부된다.
 // ⚠️ 이 파일의 함수는 원래 이름을 돌려주거나 오류 글에 넣지 않는다.
-import { normWaybill, maskName } from './return-intake.js?v=855433dffb7c-077cd1e2';
+import { normWaybill, maskName } from './return-intake.js?v=64bec2ec4560-8f0b5baf';
 
 export const COL_CARRIER = 'ReturnCarrierList';
 export const KEEP_DAYS = 10;

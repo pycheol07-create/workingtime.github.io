@@ -1,7 +1,7 @@
 // === js/app-shell-data.js ===
 // 공통 상단바(js/app-shell.js)가 쓰는 고정 데이터와 경로 계산. 순수 모듈(의존은 lib 의 mibal2-mode.js·feature-catalog.js, 테스트: tests/app-shell.test.js).
 import { MIBAL2_LIVE, MIBAL2_MENU_NAME, MIBAL2_OLD_MENU_NAME } from './lib/mibal2-mode.js?v=1dd1153363a5-6723d239';
-import { subFeaturesOf } from './lib/feature-catalog.js?v=2df2737af4d1-4e92faf3';
+import { subFeaturesOf } from './lib/feature-catalog.js?v=c59a95dfd814-d5dc5266';
 
 // 메뉴의 '보이는 이름'만 바꾼 것(2026-11-04). 저장값·권한·연결(ACTION_MENU_NAMES·memberMenuAccess·dashboardMenu)은 왼쪽 옛 이름 그대로다.
 //   사이드바(js/ui-main-dashboard.js)·공통 상단바 메뉴·검색에서 보일 때만 오른쪽 이름으로 쓴다.

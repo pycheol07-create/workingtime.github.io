@@ -71,7 +71,7 @@ export const FEATURES = [
     //   2026-12-14 입고·불량을 한 화면 return-scan.html(교환반품 스캔)로 합쳐 이름을 바꿨다 — id 는 그대로(역할에 준 권한·규칙이 그대로 이어지게).
     //   사유 목록 설정·줄 지우기는 관리자만(기능 id 없음). 새 기능이라 직원에게 저절로 주지 않는다(legacyAdminOnly) — 관리자가 역할·예외로 준다
     F('dash.defect',     '교환반품 스캔(보기)', 'returns', 'func', 'return-scan.html', { legacyAdminOnly: true }),
-    F('dash.defectEdit', '교환반품 편집(입고·불량 기록 / 이력 보기와 함께면 수선 진행·택배사 목록 올리기)', 'returns', 'func', 'return-scan.html', { editOf: 'dash.defect', rule: 'yes', legacyAdminOnly: true }),
+    F('dash.defectEdit', '교환반품 편집(입고·불량 기록 / 이력 보기와 함께면 지난 기록 고치기·수선 진행·택배사 목록 올리기)', 'returns', 'func', 'return-scan.html', { editOf: 'dash.defect', rule: 'yes', legacyAdminOnly: true }),
 
     // 데이터 관리(history.html) — 옛 권한에서는 관리자 전용이었다(app.js 가 버튼을 숨겼다)
     //   2026-12-28 화면마다 기능 하나(사용자 요청). 옛 id 는 한 화면만 뜻하게 남기고 나머지를 새 id 로 나눴다 — 이미 준 권한은 SPLIT_V3(아래)로 이어진다.

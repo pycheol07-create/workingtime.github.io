@@ -1,7 +1,7 @@
 // === js/lib/waybill-scan.js — 교환반품 [입고] 운송장·상품 바코드 가려 받기(2026-12-23) 순수 함수 ===
 // 카메라·USB 스캐너 하나로 운송장(숫자 12자리 = 반품 송장번호)과 상품 바코드를 이어 찍는다. 읽은 글자를 어떻게 할지 여기서만 정한다(화면 js/return-intake.js).
 //   12자리보다 길거나 글자가 붙은 바코드에서 12자리를 잘라 쓰지 않는다 — 분류코드나 13자리 상품 바코드가 송장번호가 된다.
-import { normWaybill } from './return-intake.js?v=855433dffb7c-077cd1e2';
+import { normWaybill } from './return-intake.js?v=64bec2ec4560-8f0b5baf';
 
 export const SEEN_MS = 2500;    // 같은 글자를 다시 받지 않는 시간
 export const TWICE_MS = 1000;   // 운송장은 이 안에 같은 번호가 두 번 읽혀야 받는다(긴 바코드가 일부만 읽힌 것을 거름)

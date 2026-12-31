@@ -12,7 +12,7 @@ import { collection, doc, getDocsFromServer, query, runTransaction, serverTimest
 import { kstDate } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histEditOk } from './history-perm.js?v=94e85e337437-de6b3da0';
+import { histCan, histEditOk } from './history-perm.js?v=e195fd1729f1-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import { watchLocUpload, paintLocUpload } from './loc-upload-stamp.js?v=7ec85bff74e4-4bcaec2c';
 import { watchSheet, paintSheet, sendSheet } from './staff-sale-sheet.js?v=59cc585f873c-2b88115e';

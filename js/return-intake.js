@@ -25,34 +25,34 @@
 // 권한: 보기 dash.defect · 기록 dash.defectEdit(교환반품 불량 기록과 같은 기능, 규칙도 같음). 지우기는 관리자가 오늘 건만(지난 날짜는 데이터 관리 '교환반품 입고 이력' [선택 삭제], 2026-12-22).
 import { initializeFirebase } from './config.js?v=f37aaf429f84-7da08469';
 import { setShellContext } from './app-shell-bridge.js?v=46a1a2e45ae0-82102f28';
-import { memberNameFor } from './app-shell-data.js?v=9b61ce78b3b7-220faae5';
+import { memberNameFor } from './app-shell-data.js?v=fc4259913f0f-220faae5';
 import { escapeHtml as esc, showAlert, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { S as PS } from './products-store.js?v=242b0d96a46a-cc078cfc';
 import { ensureCatalog as ensureSharedCatalog } from './return-catalog.js?v=9d3791d6be69-191a38c9';
 import { itemFromLoc, rememberItem } from './loc-item-name.js?v=91b4ec341c50-a6a98558';
-import { askItemName, askFee, askOrder } from './item-name-ask.js?v=7fae86450d38-8b4fec17';
+import { askItemName, askFee, askOrder } from './item-name-ask.js?v=290a5804747c-8b4fec17';
 import { scanMark, beep } from './scan-mark.js?v=56ab22214856-378bc077';
 import { findCandidates, quickPick } from './lib/insp-manual.js?v=e7093e5181c4-1dd53053';
 import { cameraSession, LOST_TEXT } from './lib/camera-session.js?v=655639a4302c-f3894323';
 import {
     normBox, normCode, kstDate, DATE_RE, normWaybill, fmtWaybill, fmtWaybillTyping, typedSender,
-    parcelIdOf, addItem, bumpItem, removeItem, itemsQty, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
+    parcelIdOf, addItem, bumpItem, removeItem, itemsQty, itemsKey, checkParcel, parcelDocOf, parcelRowOf, editableRow, expireAtMs,
     groupByBox, dayTotals, itemText, wbPairText, feeText, ITEMS_MAX, normOtherWb, normAnyWb, normOrderNo, ORDER_BAD
-} from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
-import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill, TWICE_MS, OTHER_READS } from './lib/waybill-scan.js?v=844bc4ff60a9-35a6c37d';
+} from './lib/return-intake.js?v=64bec2ec4560-8f0b5baf';
+import { codeShape, makeSeen, makeTwice, makeGunKeys, scanAction, fieldWaybill, TWICE_MS, OTHER_READS } from './lib/waybill-scan.js?v=fda0aabdffdc-35a6c37d';
 import { hangulBarcodeHint } from './lib/supplies-io.js?v=65b598bfbf30-bb085af2';
 import { scanCode, keyChar } from './lib/hangul-keys.js?v=a55695793692-11a77aee';
 import { findOpenModal } from './lib/noti-popup.js?v=a01e8d07acd1-85d726e6';
 import { boxGate } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
-import { deleteParcel } from './return-parcel-delete.js?v=602f4180dd9b-14e420fa';
-import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=8df369e01af8-eb415d81';
-import { watchCarrier, sweepExpired } from './return-carrier-store.js?v=99428d2fa1f7-a577d6ca';
+import { deleteParcel } from './return-parcel-delete.js?v=20c4702eaf36-14e420fa';
+import { union, indexOf as carrierIndex, lookup as carrierLookup, senderFill, namesDiffer } from './lib/return-carrier.js?v=f53eb27dd3d7-eb415d81';
+import { watchCarrier, sweepExpired } from './return-carrier-store.js?v=8ae5adfdedbd-a577d6ca';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
 import {
     doc, getDoc, getDocs, collection, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp, deleteField
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=4fdc7446f788-cda21766';
+import { canFeature, currentPerm, editOk, onPerm } from './feature-gate.js?v=c661165a0dfb-cda21766';
 
 const { db, auth } = initializeFirebase();
 const COL = 'ReturnParcels';
@@ -807,6 +807,9 @@ async function save() {
         put('fee', (d.fee ?? null) !== editing.fee, d.fee ?? deleteField());
         put('ono', (d.ono || '') !== editing.ono, d.ono || deleteField());
         for (const { k } of FLAGS) put(k, !!d[k] !== editing[k], d[k] ? true : deleteField());
+        // 상품도 바꾼 것만, 박스는 안 보낸다 — 데이터 관리 이력에서 고친 박스·상품을 되돌리지 않게(2026-12-31). 보내 본 상품 줄은 sentItems 에 남긴다(답이 늦어 이미 들어갔을 수 있다)
+        put('items', itemsKey(d.items) !== editing.items, d.items);
+        if (send.items) { send.nItems = d.nItems; send.qty = d.qty; }
     }
     renderSave();
     try {
@@ -816,8 +819,13 @@ async function save() {
                 if (!s.exists()) return { gone: true };
                 if (normAnyWb(s.data().wb) !== d.wb) return { gone: true };
                 if (Number(s.data().v) >= 2) return { merged: true };   // 그 사이 새로고침 안 한 기기(합친 화면)가 고쳤다 — 덮으면 불량 정보가 빠진다(규칙도 막음)
-                tx.update(ref, { box: d.box, items: d.items, nItems: d.nItems, qty: d.qty, at: serverTimestamp(), email: d.email, by: d.by, ...send });
-                return { ok: true };
+                if (send.items) {
+                    const now = itemsKey(parcelRowOf(s.id, s.data()).items);
+                    if (now !== editing.items && !editing.sentItems.has(now)) return { moved: true };
+                    editing.sentItems.add(itemsKey(d.items));
+                }
+                tx.update(ref, { at: serverTimestamp(), email: d.email, by: d.by, ...send });
+                return { ok: true, box: String(s.data().box || '') };
             }
             if (s.exists()) return { dup: parcelRowOf(s.id, s.data()) || { date: '?', box: '?' } };
             if (pairRef) {
@@ -840,8 +848,9 @@ async function save() {
             return;
         }
         if (r.merged) { showResult('bad', MERGED_TEXT); resetKeepScan({ keepResult: true }); return; }
+        if (r.moved) { showResult('bad', '그 사이 다른 곳에서 이 건의 상품을 고쳤습니다. 저장하지 않았습니다 — 오늘 기록에서 다시 [수정]을 눌러 주세요.'); resetKeepScan({ keepResult: true }); return; }
         if (r.gone) { showResult('bad', '그 건이 지워졌거나 바뀌었습니다 — 새 건으로 다시 넣어 주세요.'); resetKeepScan({ keepResult: true }); return; }
-        showResult('ok', `<b>${editing ? '고쳤습니다' : '저장됨'}</b> — ${what}`);
+        showResult('ok', `<b>${editing ? '고쳤습니다' : '저장됨'}</b> — ${editing && !send.items ? `${esc(r.box)} 박스 · 상품은 그대로` : what.replace(`${esc(d.box)} 박스`, `${esc(r.box || d.box)} 박스`)}`);   // 고칠 때 안 보낸 박스·상품은 지금 문서의 값이 맞다
         speak(editing ? '수정 저장' : `저장. ${d.qty}개`);
         buzz([40, 60, 40]);
         lastSaved = editing ? [] : [d.wb, d.owb].filter(Boolean);
@@ -912,7 +921,7 @@ function startEdit(id) {
     if (saving) return;
     toForm();
     resetParcel();
-    cur.editing = { id: r.id, wb: r.wb, owb: r.orig, old: r.old, sender: r.sender, date: r.date, box: r.box, fee: r.fee, kd: r.kd, slip: r.slip, ono: r.ono, sent: new Set() };
+    cur.editing = { id: r.id, wb: r.wb, owb: r.orig, old: r.old, sender: r.sender, date: r.date, box: r.box, fee: r.fee, kd: r.kd, slip: r.slip, ono: r.ono, items: itemsKey(r.items), sent: new Set(), sentItems: new Set() };
     cur.wb = r.wb;
     cur.items = r.items.map(it => ({ ...it }));
     cur.fee = r.fee;

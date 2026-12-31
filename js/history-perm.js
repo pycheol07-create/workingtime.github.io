@@ -5,8 +5,8 @@
 //   ⚠️ 화면 문지기다. 데이터는 firestore.rules 가 지킨다(history 쓰기는 로그인 전원 — 실수 방지용).
 //   ⚠️ 안내는 토스트로만(role="dialog"·data-act 금지 — 업무마감봇·업무예상알림 선택자).
 import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
-import { can } from './lib/perm.js?v=7441e494479c-88f180a3';
-import { currentPerm, denyNotice, pendingNotice } from './feature-gate.js?v=4fdc7446f788-cda21766';
+import { can } from './lib/perm.js?v=2f694aaeff46-88f180a3';
+import { currentPerm, denyNotice, pendingNotice } from './feature-gate.js?v=c661165a0dfb-cda21766';
 import { canMoney } from './lib/ops-report-route.js?v=f4cd75f93783-fc575c46';
 import { showToast } from './utils.js?v=a4954994ca3e-a6b412f1';
 

@@ -1,5 +1,5 @@
 // === js/ui-history-intake.js ===
-// 데이터 관리 '교환반품 입고 이력'(2026-12-22) — 교환반품 스캔이 저장한 입고 건(ReturnParcels)을 기간으로 모아 본다. 고치기는 스캔 화면(당일), 관리자는 여기서 건을 골라 지운다([선택 삭제] — 불량 줄까지, js/return-parcel-delete.js).
+// 데이터 관리 '교환반품 입고 이력'(2026-12-22) — 교환반품 스캔이 저장한 입고 건(ReturnParcels)을 기간으로 모아 본다. 고치기 = 줄의 [수정](2026-12-31, 교환반품 편집 권한 — js/return-edit.js) 또는 스캔 화면(당일), 관리자는 여기서 건을 골라 지운다([선택 삭제] — 불량 줄까지, js/return-parcel-delete.js).
 //   읽기: where date 범위 + orderBy date(단일 칸 — 복합 색인 없음), 최대 PARCEL_LIMIT 건(넘치면 덜 읽힌 날은 통째로 뺌). 같은 기간은 [새로고침] 전까지 다시 읽지 않는다.
 //     끝일이 오늘이면 엑셀은 누를 때 다시 읽는다(화면을 연 뒤 저장한 건이 빠지지 않게). 서버 답이 없으면(이 기기 사본) 실패로 본다 — '기록 없음'으로 오해하지 않게.
 //   화면: 요약 카드 · 상품 줄 목록(최대 500줄, 머리글 정렬·필터·찾기). 기록한 사람은 내지 않는다. 사진은 2026-12-23 부터 저장하지 않는다.
@@ -13,15 +13,15 @@ import * as State from './state.js?v=c7f5fc984ef9-a2ce38c0';
 import { escapeHtml as esc, showToast, showConfirm } from './utils.js?v=a4954994ca3e-a6b412f1';
 import { collection, getDocs, query, where, orderBy, limit as fsLimit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { kstDate, DATE_RE } from './lib/return-defect.js?v=5aabb4b09e8f-12214634';
-import { fromOfRange } from './lib/return-defect-stats.js?v=4fc29f729338-c9639bc6';
-import { parcelRowOf, wbPairText, feeTotals, EXPIRE_DAYS } from './lib/return-intake.js?v=855433dffb7c-077cd1e2';
+import { fromOfRange } from './lib/return-defect-stats.js?v=6e05a6fe6179-c9639bc6';
+import { parcelRowOf, wbPairText, feeTotals, EXPIRE_DAYS } from './lib/return-intake.js?v=64bec2ec4560-8f0b5baf';
 import { filterOnCol, nextSort } from './lib/col-table.js?v=9c0887492aed-b281858d';
 import { RANGES, DEFAULT_RANGE, PARCEL_LIMIT, RESULT_NONE, GRADE_COLS, colsFor, hasOrder, isGraded, kdCount, KD_LABEL, slipCount, lineRows, totalsOf, cellOf, pickValues, tableRows, matchSearch,
-    cutPartialDay, sheetsOf, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=144f07b22088-b9b43362';
+    cutPartialDay, sheetsOf, periodFileName, boxSheets, bookOf, boxZipName } from './lib/return-intake-stats.js?v=1871af622e4a-24577a68';
 import { filterCount, openFloatingFilter, closeFloatingFilter } from './table-filter.js?v=fd197c3531ef-b92b1b78';
-import { histCan, histIsAdmin, histAdminOk } from './history-perm.js?v=94e85e337437-de6b3da0';
+import { histCan, histIsAdmin, histAdminOk, histEditOk } from './history-perm.js?v=e195fd1729f1-de6b3da0';
 import { withTimeout } from './lib/with-timeout.js?v=bafa3d517bec-c5f70181';
-import { deleteParcel } from './return-parcel-delete.js?v=602f4180dd9b-14e420fa';
+import { deleteParcel } from './return-parcel-delete.js?v=20c4702eaf36-14e420fa';
 import { watchNas, paintNas, stopNas, sendNas } from './return-nas-save.js?v=7823c69ea252-8e2c90ff';
 import { groupByCode } from './lib/product-label.js?v=9401103adfca-f19613f7';
 
@@ -64,6 +64,7 @@ let expMsg = '';
 let deleting = 0;              // 지우는 회차(0 = 안 지움)
 let delSeq = 0;
 const picked = new Set();      // 고른 건 id — [바코드 출력](모두)·[선택 삭제](관리자). 보이는 줄의 건만 쓴다
+let editor = null;             // 고치기 창 모듈(처음 누를 때 불러온다)
 let label = null;              // 바코드 출력 창 모듈(처음 누를 때 불러온다)
 let labelBusy = false;
 let wired = null;
@@ -129,18 +130,18 @@ const filterOn = () => cols().some(c => filterOnCol(filters, c.k));
 const narrowed = () => !!search.trim() || filterOn();
 const shownLines = () => (cache ? tableRows(cache.lines, { filters, sort }).filter(x => matchSearch(x, search)) : []);
 function listHtml(list) {
-    const shown = list.slice(0, LIST_MAX), off = deleting ? 'disabled' : '';
+    const shown = list.slice(0, LIST_MAX), off = deleting ? 'disabled' : '', edit = histCan('dash.defectEdit');
     const pickTh = `<th class="px-3 py-2"><input type="checkbox" id="rih-pick-all" class="w-4 h-4 align-middle" aria-label="보이는 건 모두 고르기" ${off} ${shown.length && shown.every(x => picked.has(x.pid)) ? 'checked' : ''}></th>`;
     const body = shown.map(x => `<tr class="border-t border-gray-100${picked.has(x.pid) ? ' bg-blue-50' : ''}">
-        ${td(`<input type="checkbox" class="rih-pick w-4 h-4 align-middle" data-rih-pid="${esc(x.pid)}" aria-label="이 건 고르기" ${off} ${picked.has(x.pid) ? 'checked' : ''}>`)}
+        ${td(`<input type="checkbox" class="rih-pick w-4 h-4 align-middle" data-rih-pid="${esc(x.pid)}" aria-label="이 건 고르기" ${off} ${picked.has(x.pid) ? 'checked' : ''}>`)}${edit ? td(`<button type="button" data-rih-edit="${esc(x.pid)}" class="text-xs bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold px-2 rounded min-h-[32px] disabled:opacity-40" ${deleting || exporting ? 'disabled' : ''}>수정</button>`) : ''}
         ${td(esc(x.date))}${td(esc(x.box))}${td(esc(cellOf(x, 'ret') || '-'), 'tabular-nums')}${td(esc(cellOf(x, 'orig') || '-'), 'tabular-nums')}${cache.order ? td(esc(x.ono), 'tabular-nums') : ''}${td(esc(x.sender))}
         ${td(esc(x.name || '-'), 'max-w-[18rem] truncate')}${td(esc(cellOf(x, 'option')))}${td(esc(x.code))}${td(n(x.qty), 'text-right font-bold')}
         ${!cache.graded ? '' : td(esc(x.result), x.bad ? 'text-red-600 font-bold' : x.result === RESULT_NONE ? 'text-gray-400' : 'text-gray-700') + td(esc(x.repair))}${td(esc(cellOf(x, 'slip')))}${td(esc(cellOf(x, 'fee')), 'text-right')}${td(esc(cellOf(x, 'kd')), 'text-red-600 font-bold')}
     </tr>`).join('');
     const empty = narrowed() ? '찾는 기록이 없습니다.' : '이 기간에 교환반품 입고 기록이 없습니다.';
     return `<div class="overflow-x-auto border border-gray-200 rounded-lg bg-white"><table class="min-w-full">
-        <thead class="bg-gray-50"><tr>${pickTh}${cols().map(headTh).join('')}</tr></thead>
-        <tbody>${body || `<tr><td colspan="${cols().length + 1}" class="text-center text-gray-400 py-6 text-sm">${empty}</td></tr>`}</tbody></table></div>`
+        <thead class="bg-gray-50"><tr>${pickTh}${edit ? '<th class="px-3 py-2 text-xs font-bold text-gray-600 whitespace-nowrap text-left">수정</th>' : ''}${cols().map(headTh).join('')}</tr></thead>
+        <tbody>${body || `<tr><td colspan="${cols().length + (edit ? 2 : 1)}" class="text-center text-gray-400 py-6 text-sm">${empty}</td></tr>`}</tbody></table></div>`
         + (list.length > LIST_MAX ? `<div class="text-xs text-gray-500 mt-1">앞 ${n(LIST_MAX)}줄만 보입니다(전체 ${n(list.length)}줄${narrowed() ? '' : '은 엑셀로 받으세요'}).</div>` : '');
 }
 const countText = (list) => `${n(new Set(list.map(x => x.pid)).size)}건 · ${n(list.length)}줄`;
@@ -266,6 +267,7 @@ function resetAll(container) {
     closeFloatingFilter();
     stopNas();
     if (label) label.closeLabelPrint(true);
+    if (editor) editor.closeEdit();
     container.innerHTML = '<div class="text-center text-gray-500 py-10">계정이 바뀌어 화면을 비웠습니다. 메뉴에서 다시 열어 주세요.</div>';
 }
 
@@ -317,6 +319,11 @@ async function exportXlsx(container, byBox = false) {
 async function uploadNas() {
     if (exporting || deleting || loading || !cache) return;
     const p = period(), uid = uidNow();
+    if (cache.key !== keyOf(p)) {   // 켜 둔 채 자정을 넘김 — 보이는 목록은 어제 것인데 새 '오늘'만 올라간다
+        showToast('날짜가 바뀌어 목록을 새로 읽었습니다. 올릴 기간을 확인하고 다시 눌러 주세요.', true);
+        renderIntakeHistory(wired, { force: true });
+        return;
+    }
     const yes = await showConfirm(`입고한 날 ${p.from === p.to ? p.from : `${p.from} ~ ${p.to}`} 기록을 박스마다 엑셀 하나씩 NAS에 올립니다.${narrowed() ? ' 필터·찾기와 상관없이 기간 전체를 올립니다.' : ''}\n직원이 고친 파일은 덮지 않습니다. NAS에서 지우거나 옮긴 파일은 다시 만들어집니다.`,
         { title: 'NAS에 올릴까요?', okText: '올리기' });
     if (!yes || uidNow() !== uid || !canView()) return;
@@ -345,6 +352,40 @@ async function printLabels() {
         labelBusy = false;
         rerenderList();
     }
+}
+
+// ───────── 고치기 ─────────
+/** 한 건 고치기 — 저장하면 받아 둔 기록에서 그 건만 바꿔 다시 그린다(기간을 다시 읽지 않는다) */
+async function editRow(container, id) {
+    if (deleting || exporting || loading || !cache || !histEditOk('dash.defectEdit')) return;
+    const row = cache.parcels.find(r => r.id === id), uid = uidNow();
+    if (!row) return;
+    let done = null;
+    try {
+        editor = editor || await import('./return-edit.js?v=e7f4d26ae11f-9d78cae8');
+        if (uidNow() !== uid || !wired.getClientRects().length) return;   // 불러오는 사이 계정·화면이 바뀜
+        done = await editor.openParcelEdit({ db: State.db, row, admin: histIsAdmin(),
+            who: { email: String(State.auth.currentUser.email || '').toLowerCase(), by: String((State.appState && State.appState.currentUser) || '').slice(0, 40) } });
+    } catch (e) {
+        console.error('[교환반품 입고 이력] 수정 창 실패:', e && (e.code || e.message));
+        showToast('수정 창을 열지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.', true);
+    }
+    if (!done || uidNow() !== uid) return;
+    if (done.fail) { showToast(done.fail, true); return; }   // 저장하는 사이 다른 화면으로 간 경우
+    if (done.same) { showToast('바뀐 내용이 없습니다.'); return; }
+    if (row.v >= 2) window.dispatchEvent(new CustomEvent('return-parcels-deleted'));   // 교환반품 이력에도 이 건의 보내는분이 보인다 — 다시 읽게
+    if (cache) {
+        const r = done.row;
+        cache.parcels = cache.parcels.filter(x => x.id !== done.oldId && x.id !== r.id).concat(r.date >= cache.from && r.date <= cache.to ? [r] : []);
+        cache.lines = lineRows(cache.parcels);
+        if (r.id !== done.oldId) picked.delete(done.oldId);
+    }
+    if (loading) await renderIntakeHistory(container, { force: true });   // 창이 떠 있는 사이 시작된 읽기는 고치기 전 값일 수 있다
+    else if (cache) draw(container);
+    if (!cache) return;
+    setMsg('기록을 고쳤습니다.' + (done.row.date < cache.from || done.row.date > cache.to ? ' 지금 고른 기간 밖의 날짜라 목록에서는 빠졌습니다.' : '')
+        + ' 이미 NAS에 올린 날이면 [NAS 업로드]를 다시 눌러야 파일도 바뀝니다(직원이 고친 파일은 그대로 두거나 (2)로 따로 올라갑니다).'
+        + (done.row.date !== row.date || done.row.box !== row.box ? ' 옮기기 전 날짜·박스의 파일은 NAS에 남아 있을 수 있으니 확인해 주세요.' : ''));
 }
 
 // ───────── 지우기(관리자) ─────────
@@ -404,7 +445,7 @@ function wire(container) {
     if (wired === container) return;
     wired = container;
     window.addEventListener('return-parcels-filled', () => { filled = true; refill(); });
-    window.addEventListener('hashchange', () => { closeFloatingFilter(); if (label) label.closeLabelPrint(); });   // 다른 화면으로 옮김(뒤로 가기)
+    window.addEventListener('hashchange', () => { closeFloatingFilter(); if (label) label.closeLabelPrint(); if (editor) editor.closeEdit(); });   // 다른 화면으로 옮김(뒤로 가기)
     try { State.auth.onAuthStateChanged((u) => { if (owner && (!u || u.uid !== owner)) resetAll(container); }); } catch (_) { /* 로그인 전이면 화면도 없다 */ }
     container.addEventListener('change', (e) => {
         const t = e.target;
@@ -445,6 +486,7 @@ function wire(container) {
                 onChange: (v) => { if (v == null) delete filters[k]; else filters[k] = v; rerenderList(); } });
         }
         else if (at('#rih-fclear')) { filters = {}; sort = null; closeFloatingFilter(); rerenderList(); }
+        else if (at('[data-rih-edit]')) editRow(container, at('[data-rih-edit]').dataset.rihEdit);
         else if (at('#rih-label')) printLabels();
         else if (at('#rih-del')) deletePicked(container);
         else if (at('#rih-refresh')) renderIntakeHistory(container, { force: true });

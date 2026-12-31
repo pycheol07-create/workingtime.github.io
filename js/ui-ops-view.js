@@ -15,10 +15,10 @@ import { aliasHistoryView } from './lib/task-alias-view.js?v=2e131477eb8e-af660c
 import { buildOpsModel, opsModelInputs, staffMonthsOf, OPS_VIEW_LEVELS } from './lib/ops-view-model.js?v=939353bfe7a7-a7c181af';
 import { revenueTotalOf } from './revenue-channels.js?v=553320652df2-c473a26d';
 import { D, alpha } from './d-chart.js?v=e918595219dd-dfe55644';
-import { histCan } from './history-perm.js?v=94e85e337437-de6b3da0';
-import { renderStaffingOutlook } from './ui-history-staffing.js?v=a15e19c88852-f7ed7707';
-import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=ea1cac943e55-6bc28a33';
-import { fetchPlannedData } from './history-data-manager.js?v=ea1cac943e55-a2851752';
+import { histCan } from './history-perm.js?v=e195fd1729f1-de6b3da0';
+import { renderStaffingOutlook } from './ui-history-staffing.js?v=985f8966de68-f7ed7707';
+import { ensureMibalHistory, ensureCorrectCtx } from './ui-history-prediction.js?v=8a419de47772-6bc28a33';
+import { fetchPlannedData } from './history-data-manager.js?v=8a419de47772-a2851752';
 import { renderFillErrorSection, destroyFillErrorCharts } from './ui-history-productivity.js?v=7684d237627b-a604e855';
 import { renderReportDaily, renderReportWeekly, renderReportMonthly, renderReportYearly } from './ui-history-reports.js?v=4e29f28b48f3-9b003c86';
 import { taskListOf } from './lib/task-owner.js?v=82e303e4c972-e73c99c8';
@@ -26,7 +26,7 @@ import { TASK, tName } from './task-names.js?v=33eb5ccd69bc-26ab8ff7';
 import { higherOpenThan } from './modal-above.js?v=d7d701b363ef-215d273f';
 import { buildOwnerAdvice, adviceForOutput } from './lib/plan-owner-advice.js?v=875cdd255ede-7e84deed';
 import { PEOPLE_NOTE } from './lib/plan-skills.js?v=a7320a75001a-166a535f';
-import { nextWeekAvailable } from './ui-ops-plan-people.js?v=ed19949dedb3-808bebb0';
+import { nextWeekAvailable } from './ui-ops-plan-people.js?v=d6b12bf2d732-808bebb0';
 
 const $ = (id) => document.getElementById(id);
 
@@ -760,7 +760,7 @@ function bindOnce() {
             const host = $('ops-milestones-widget');
             if (host && !host.dataset.done) {
                 host.dataset.done = '1';
-                import('./ui-history-milestones.js?v=64c5b4c63f3f-99af0425').then(mod => mod.renderMilestonesInsightWidget(host))
+                import('./ui-history-milestones.js?v=387c65f1eba4-99af0425').then(mod => mod.renderMilestonesInsightWidget(host))
                     .catch(err => { console.warn('milestones widget load failed:', err && err.message); host.innerHTML = empty('마일스톤을 불러오지 못했습니다.'); });
             }
         }

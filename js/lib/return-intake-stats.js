@@ -7,14 +7,14 @@
 //     합계 3칸(박스·건수·상품 수)은 날짜마다 그날 첫 줄에. 박스번호는 날마다 다시 쓰이므로 날짜를 섞어 묶지 않는다.
 // 기록한 사람(email·by)은 화면·엑셀에 내지 않는다.
 import { detailText, optionCell, repairLabel } from './return-defect.js?v=5aabb4b09e8f-12214634';
-import { groupByBox, dayTotals, itemText, fmtWaybill, feeText, feeTotals } from './return-intake.js?v=855433dffb7c-077cd1e2';
+import { groupByBox, dayTotals, itemText, fmtWaybill, feeText, feeTotals } from './return-intake.js?v=64bec2ec4560-8f0b5baf';
 import { makeColTable, textCmp } from './col-table.js?v=9c0887492aed-b281858d';
 
 const str = (v) => (v == null ? '' : String(v));
 const list = (rows) => (Array.isArray(rows) ? rows : []).filter(Boolean);
 
 export const RANGES = Object.freeze([1, 7, 30, 90]);   // 날짜 수(1 = 오늘)
-export const DEFAULT_RANGE = 7;
+export const DEFAULT_RANGE = 1;   // 처음 열면 오늘(2026-12-31 사용자 요청) — [NAS 업로드]·엑셀도 이 기간
 export const PARCEL_LIMIT = 3000;    // 한 번에 읽는 최대 건수
 export const RESULT_NONE = '미기록';
 
